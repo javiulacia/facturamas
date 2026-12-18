@@ -42,9 +42,13 @@ export function reduceTabs(state: Workspace, action: Action): Workspace {
     case 'select':
       return select(state, action.id)
     case 'return': {
-      const match = tabs.find(tab => tab.path === action.path)
+      // When there are several filtered copies, return to the last one visited.
+      const lists = tabs.filter(tab => tab.path === action.path)
+      const match = lists.reduce<Tab | undefined>((latest, tab) =>
+        !latest || state.back.lastIndexOf(tab.id) > state.back.lastIndexOf(latest.id) ? tab : latest, undefined)
       if (!match) return reduceTabs(state, { ...action, type: 'replace' })
-      return select(reduceTabs(state, { type: 'close', id: action.id }), match.id)
+      const closed = reduceTabs(state, { type: 'close', id: action.id })
+      return active === action.id ? select(closed, match.id) : closed
     }
     case 'replace':
       return { ...state, tabs: tabs.map(tab => tab.id === action.id ? { id: tab.id, path: action.path } : tab) }

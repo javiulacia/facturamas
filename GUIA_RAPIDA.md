@@ -6,10 +6,10 @@
 
 Necesitas Git, las herramientas de línea de comandos de Xcode, Node.js 24 o posterior con npm y Go 1.26 o posterior. Si te faltan las herramientas de Xcode, ejecuta `xcode-select --install`. La primera compilación requiere conexión a internet.
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 1.7.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 1.7.1, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v1.7.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v1.7.1 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -27,11 +27,25 @@ La firma local está pensada para tu Mac. Consulta las [instrucciones completas 
 
 1. Abre Facturamas desde Aplicaciones y autoriza el acceso con macOS.
 2. En **Crea tu primer perfil**, selecciona **Sociedad** o **Autónomo**. Completa los datos de facturación y revisa la serie. Para recuperar un JSON, elige **Restaurar una copia** en esta misma pantalla.
-3. Pulsa **Crear perfil**. En el resumen, selecciona **Añadir un cliente** y guarda su ficha.
+3. Pulsa **Crear perfil**. En el resumen, selecciona **Añadir un cliente**, completa la ficha en la nueva pestaña y pulsa **Crear cliente**.
 4. Abre **Nueva factura**, elige el cliente y añade conceptos, cantidades y precios. Revisa las fechas y los impuestos antes de emitirla.
 5. En **Facturas**, busca un cliente para descargar sus PDF con **Descargar todas**.
 
 Puedes añadir otro perfil desde la esquina inferior izquierda. La barra lateral se pliega con **⌘B**. Usa **⌘T** para abrir una pestaña, **⌘K** para buscar una vista y **⌃⌘L** para bloquear la aplicación.
+
+## Trabajar con listados y fichas
+
+En la barra lateral, elige una sección. Busca por texto o pulsa una cabecera de la tabla para ordenar. En ventanas estrechas, los registros se muestran como tarjetas.
+
+| Sección | Abrir una ficha nueva | Qué puedes buscar |
+| --- | --- | --- |
+| [Clientes](https://github.com/javiulacia/facturamas/wiki/Agenda-y-finanzas) | **Nuevo cliente** | Nombre, NIF/CIF, dirección, localidad, código postal, país o correo. |
+| [Contactos](https://github.com/javiulacia/facturamas/wiki/Agenda-y-finanzas) | **Nuevo contacto** | Nombre, empresa, cargo, teléfono o correo. |
+| [Programaciones](https://github.com/javiulacia/facturamas/wiki/Presupuestos-y-programaciones) | **Nueva programación** o **Facturas → Programar** | Nombre de la programación, cliente, identificador fiscal, frecuencia o estado. |
+
+Para editar una ficha, pulsa su nombre o el lápiz. El formulario se abre en otra pestaña. **Guardar cambios** actualiza la ficha y vuelve al listado. **Cancelar** pide confirmación si has hecho cambios. Si una ficha guardada no aparece, borra la búsqueda y comprueba el perfil activo.
+
+**Antes de guardar una programación**, revisa la primera emisión, el intervalo y el total estimado. La emisión automática está marcada por defecto e incluye las fechas pendientes. Desmárcala si quieres guardar la programación en pausa.
 
 ## Guardar una copia y actualizar
 

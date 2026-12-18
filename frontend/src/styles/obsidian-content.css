@@ -168,18 +168,44 @@
   .fm-page td button.bg-red-600:not([title]) { color: var(--doc-negative); }
   .fm-page td button:is(.bg-blue-600, .bg-red-600):not([title]):enabled:hover { background-color: #ffffff0f; }
 
-  /* Follow available tab width, including when the sidebar is expanded. */
-  @container page (width > 62rem) {
-    .fm-page .grid.gap-6:has(> form) { grid-template-columns: minmax(320px, 29%) minmax(0, 1fr); }
-    .fm-page .grid.gap-6:has(input[name="interval"]) { grid-template-columns: minmax(400px, 38%) minmax(0, 1fr); }
+  .fm-record-list { border-collapse: separate; border-spacing: 0; }
+  .fm-record-list tbody tr + tr td { border-top: 1px solid var(--doc-line); }
+  .fm-record-list td { overflow-wrap: anywhere; }
+  .fm-record-list th button svg { flex: none; }
+  @container page (min-width: 62rem) {
+    .fm-record-list th button { white-space: nowrap; }
   }
+
+  /* Follow available tab width, including when the sidebar is expanded. */
   @container page (max-width: 68rem) {
     .fm-page .grid.gap-6:has(iframe) { grid-template-columns: minmax(0, 1fr); }
   }
-  @container page (max-width: 62rem) {
-    .fm-page .grid.gap-6:has(> form) { grid-template-columns: minmax(0, 1fr); }
-  }
   @container page (max-width: 49rem) {
+    /* One set of links and actions, whether a row is a table row or a card. */
+    .fm-page .fm-record-list { display: block; box-shadow: none; background: transparent; overflow: visible; }
+    .fm-record-list thead { display: none; }
+    .fm-record-list tbody { display: grid; gap: 12px; }
+    .fm-record-list tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      background: var(--doc-panel);
+      border: 1px solid var(--doc-line);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .fm-page .fm-record-list tbody tr td { padding: 0; border-top: 0; }
+    .fm-record-list td:last-child { grid-column: 2; grid-row: 1; }
+    .fm-record-list td[data-label] {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: right;
+    }
+    .fm-record-list td[data-label]::before { content: attr(data-label); color: var(--doc-muted); flex-shrink: 0; }
     .fm-page :is(.lg\:grid-cols-4, .xl\:grid-cols-4) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .fm-page .lg\:grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
     .fm-page .md\:hidden.space-y-4 { display: block; }

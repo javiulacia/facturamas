@@ -20,11 +20,25 @@ La compilación de escritorio usa la API local en el puerto 3001 y obtiene `VITE
 | Ruta | Función |
 | --- | --- |
 | `src/App.tsx` y `src/workspace/` | Primer inicio, selección de perfil, pestañas, favoritos, navegación y atajos. |
-| `src/pages/` | Facturas, presupuestos, finanzas, agenda, configuración y copias. |
+| `src/pages/` | Facturas, presupuestos, programaciones, finanzas, agenda, configuración y copias. |
 | `src/components/` | Controles reutilizables y avisos. |
 | `src/services/api.ts` | Cliente HTTP y cabecera de perfil activo. |
 | `src/hooks/`, `src/utils/` y `src/types/` | Carga de datos, validaciones, cálculos, fechas y tipos. |
 | `src/styles/` y `public/accent.css` | Estilos del espacio de trabajo y color compartido con la pantalla de bloqueo. |
+
+## Listados y formularios en pestañas
+
+[ViewPane](src/workspace/ViewPane.tsx) asigna a cada pestaña su propia ruta. [RecordList](src/components/RecordList.tsx) comparte el buscador, la ordenación y las acciones de fila. [RecordForm](src/components/RecordForm.tsx) proporciona la cabecera y los controles de guardado y cancelación.
+
+| Listado | Alta | Edición | Formulario |
+| --- | --- | --- | --- |
+| `/clients` | `/clients/new` | `/clients/:id/edit` | [AddressBookForm](src/pages/AddressBookForm.tsx) |
+| `/contacts` | `/contacts/new` | `/contacts/:id/edit` | [AddressBookForm](src/pages/AddressBookForm.tsx) |
+| `/invoice-schedules` | `/invoice-schedules/new` | `/invoice-schedules/:id/edit` | [InvoiceScheduleForm](src/pages/InvoiceScheduleForm.tsx) |
+
+El editor consulta la ficha por identificador y desactiva la recarga automática del borrador. Si la lectura falla, muestra **Reintentar**. Al guardar, el [cliente HTTP](src/services/api.ts) registra la escritura y el listado se actualiza al volver a su pestaña. La búsqueda y el orden pertenecen a la pestaña del listado.
+
+Para probar la navegación y la protección de borradores, ejecuta `npm test --prefix frontend -- --run src/pages/RecordNavigation.test.tsx src/workspace/tabs.test.ts` desde la raíz.
 
 ## Comprobaciones
 

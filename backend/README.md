@@ -106,6 +106,8 @@ DELETE /api/invoice-schedules/:id
 POST   /api/invoice-schedules/:id/generate-due
 ```
 
+Al consultar `GET /api/invoice-schedules`, el servicio procesa las emisiones pendientes del perfil antes de devolver la lista. Para editar una ficha concreta usa `GET /api/invoice-schedules/:id`. Al enviar la ficha completa por `PUT`, omite `nextRunDate` si la próxima emisión no ha cambiado en el formulario. Así se conserva la fecha que haya calculado el servidor mientras la pestaña estaba abierta.
+
 ### Finanzas
 
 ```text

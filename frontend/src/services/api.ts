@@ -78,6 +78,7 @@ export const profilesAPI = {
 
 export const clientsAPI = {
   listClients: (signal?: AbortSignal) => apiClient.get<Client[]>('/clients', { signal }),
+  getClient: (id: string, signal?: AbortSignal) => apiClient.get<Client>(`/clients/${id}`, { signal }),
   createClient: (client: Client) => apiClient.post<Client>('/clients', client),
   updateClient: (id: string, client: Client) => apiClient.put<Client>(`/clients/${id}`, client),
   deleteClient: (id: string) => apiClient.delete(`/clients/${id}`),
@@ -85,6 +86,7 @@ export const clientsAPI = {
 
 export const contactsAPI = {
   listContacts: (signal?: AbortSignal) => apiClient.get<Contact[]>('/contacts', { signal }),
+  getContact: (id: string, signal?: AbortSignal) => apiClient.get<Contact>(`/contacts/${id}`, { signal }),
   createContact: (contact: Contact) => apiClient.post<Contact>('/contacts', contact),
   updateContact: (id: string, contact: Contact) => apiClient.put<Contact>(`/contacts/${id}`, contact),
   deleteContact: (id: string) => apiClient.delete(`/contacts/${id}`),
@@ -121,6 +123,7 @@ export const budgetsAPI = {
 
 export const invoiceSchedulesAPI = {
   listSchedules: (signal?: AbortSignal) => apiClient.get<InvoiceSchedule[]>('/invoice-schedules', { signal }),
+  getSchedule: (id: string, signal?: AbortSignal) => apiClient.get<InvoiceSchedule>(`/invoice-schedules/${id}`, { signal }),
   createSchedule: (schedule: InvoiceSchedule) => apiClient.post<InvoiceSchedule>('/invoice-schedules', schedule),
   updateSchedule: (id: string, schedule: InvoiceSchedule) => apiClient.put<InvoiceSchedule>(`/invoice-schedules/${id}`, schedule),
   deleteSchedule: (id: string) => apiClient.delete(`/invoice-schedules/${id}`),

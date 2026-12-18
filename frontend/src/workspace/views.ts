@@ -27,12 +27,20 @@ export const shortcuts = [
   { path: '/invoices/new', name: 'Nueva factura', icon: FilePlus2 },
   { path: '/budgets/new', name: 'Nuevo presupuesto', icon: FilePenLine },
 ]
-export const views = [dashboard, ...groups.flatMap(group => group.views), settings, ...shortcuts]
+const recordForms = [
+  { path: '/invoice-schedules/new', name: 'Nueva programación', editName: 'Editar programación', icon: Repeat2 },
+  { path: '/clients/new', name: 'Nuevo cliente', editName: 'Editar cliente', icon: Users },
+  { path: '/contacts/new', name: 'Nuevo contacto', editName: 'Editar contacto', icon: BookUser },
+]
+export const views = [dashboard, ...groups.flatMap(group => group.views), settings, ...shortcuts, ...recordForms]
 const empty = { path: blank, name: 'Nueva pestaña', icon: Plus }
 
 export function describe({ path, number }: Pick<Tab, 'path' | 'number'>): View {
   const exact = views.find(view => view.path === path)
   if (exact) return exact
+  const edit = path.match(/^(\/[\w-]+)\/[\w-]+\/edit$/)
+  const form = edit && recordForms.find(view => view.path === edit[1] + '/new')
+  if (form) return { path, name: number ? `${form.editName} · ${number}` : form.editName, icon: form.icon }
   const match = path.match(/^\/(invoices|budgets)\/([\w-]+)(\/edit)?$/)
   if (!match) return empty
   const invoice = match[1] === 'invoices'

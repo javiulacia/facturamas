@@ -2,9 +2,15 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 1.7.0 · Apple Silicon (arm64) · macOS 14 o posterior.** A partir de esta versión, el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 1.7.1 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
-[Guía rápida](GUIA_RAPIDA.md) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
+[Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
+
+## Novedades de la versión 1.7.1
+
+En **Programaciones, Clientes y Contactos**, el listado ocupa todo el ancho de la pestaña. Busca una ficha y pulsa su nombre o el lápiz para editarla en otra pestaña. También puedes abrir un formulario nuevo desde **⌘K**. Si mantienes abierto el listado, al volver encontrarás la misma búsqueda y el mismo orden.
+
+Consulta la [guía de uso de las tres vistas](GUIA_RAPIDA.md#trabajar-con-listados-y-fichas) y las [notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v1.7.1).
 
 ## Compilar e instalar en macOS
 
@@ -37,7 +43,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir esta versión exacta desde un clon nuevo, ejecuta `git switch --detach v1.7.0` antes de instalar las dependencias.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir esta versión exacta desde un clon nuevo, ejecuta `git switch --detach v1.7.1` antes de instalar las dependencias.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -99,9 +105,9 @@ Si habías seleccionado una etiqueta con `--detach`, vuelve a la rama con `git s
 | Perfiles | Configurar datos fiscales, logotipo, serie, moneda, IVA y retención por emisor. |
 | Facturas | Crear, editar, duplicar, marcar como pagadas y obtener el PDF. La fecha de vencimiento parte de la fecha de emisión. Al filtrar por un cliente, **Descargar todas** reúne sus PDF en un ZIP. |
 | Presupuestos | Crear presupuestos con numeración propia y convertirlos en facturas. |
-| Programaciones | Configurar facturación semanal o mensual. El servicio comprueba las emisiones pendientes al arrancar. |
+| Programaciones | Buscar por nombre o cliente, consultar el total estimado y la próxima emisión y configurar facturas semanales o mensuales. El servicio comprueba las emisiones pendientes al arrancar y al cargar la lista. |
 | Finanzas | Registrar gastos con adjuntos, consultar movimientos bancarios y revisar el calendario fiscal orientativo. |
-| Agenda | Gestionar clientes y contactos por perfil. La sincronización manual añade las fichas que faltan. |
+| Agenda | Buscar, ordenar y editar clientes y contactos del perfil activo en pestañas independientes. La sincronización manual añade las fichas que faltan en cada perfil. |
 | Acceso | Bloquear con **⌃⌘L** o al suspender el equipo, bloquear la sesión o superar el tiempo configurado de inactividad. |
 
 ## Datos y copias de seguridad
@@ -161,6 +167,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 1.7.1 | Listados a todo el ancho y formularios en pestañas independientes para Programaciones, Clientes y Contactos. | [v1.7.1](https://github.com/javiulacia/facturamas/tree/v1.7.1) |
 | 1.7.0 | Desarrollo exclusivo para macOS, retirada del instalador de Windows y actualización de las instrucciones de compilación. | [v1.7.0](https://github.com/javiulacia/facturamas/tree/v1.7.0) |
 | 1.6.2 | Primer inicio vacío, creación o restauración del primer perfil y motor local incluido en el paquete. | [v1.6.2](https://github.com/javiulacia/facturamas/tree/v1.6.2) |
 | 1.6.1 | Auditoría, sesión local, reservas de numeración y protección de la instalación anterior. | Sin etiqueta |
@@ -179,7 +186,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 | 1.0.1 | Flujo de notarización de macOS y ajustes del servicio de escritorio. | [v1.0.1](https://github.com/javiulacia/facturamas/tree/v1.0.1) |
 | 1.0.0 | Primera versión etiquetada, avisos de actualización y empaquetado para Mac. | [v1.0.0](https://github.com/javiulacia/facturamas/tree/v1.0.0) |
 
-Para comparar la edición exclusiva de macOS con la anterior, consulta [los cambios de v1.6.2 a v1.7.0](https://github.com/javiulacia/facturamas/compare/v1.6.2...v1.7.0).
+Consulta los [cambios de v1.7.0 a v1.7.1](https://github.com/javiulacia/facturamas/compare/v1.7.0...v1.7.1) o la [transición a macOS de v1.6.2 a v1.7.0](https://github.com/javiulacia/facturamas/compare/v1.6.2...v1.7.0).
 
 ## Licencia y contacto
 

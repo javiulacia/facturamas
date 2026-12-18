@@ -163,7 +163,7 @@ function Welcome({ showSummary }: { showSummary: () => void }) {
       <div className="overview-start">
         <Link to="/invoices/new"><FilePlus2 />Crear una factura</Link>
         <Link to="/budgets/new"><FileText />Preparar un presupuesto</Link>
-        <Link to="/clients"><UserPlus />Añadir un cliente</Link>
+        <Link to="/clients/new"><UserPlus />Añadir un cliente</Link>
         <Link to="/settings#backups"><Import />Importar una copia de seguridad</Link>
       </div>
       <button className="overview-link" onClick={showSummary}>Ver resumen anual <ArrowRight /></button>

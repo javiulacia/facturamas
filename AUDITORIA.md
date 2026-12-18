@@ -2,6 +2,14 @@
 
 18 de diciembre de 2026 · macOS Apple Silicon
 
+## Seguimiento de la versión 1.7.1
+
+Se revisaron las altas y ediciones de Programaciones, Clientes y Contactos en pestañas independientes. Las pruebas cubrieron la conservación del filtro, la confirmación al descartar cambios y el bloqueo de la edición cuando falla la carga de la ficha. En la aplicación compilada se comprobó con dos perfiles ficticios que las nuevas fichas se guardaban en el perfil seleccionado.
+
+Pasaron las pruebas Go con detección de carreras y MongoDB temporal, 46 pruebas de interfaz, 26 de escritorio y dos de ventana. Las auditorías de npm de ambos proyectos y `govulncheck` terminaron sin avisos. Se verificó la firma local del paquete para Apple Silicon.
+
+En un entorno temporal de Electron, con puertos propios y autorización simulada, se probaron el primer inicio, la emisión de una factura, la generación de PDF y la restauración de una copia. Al actualizar desde 1.7.0 se conservaron el perfil activo y los identificadores del cliente, el contacto, la programación y la factura de prueba. También se comprobó la creación de la copia previa a la actualización.
+
 ## Seguimiento de la versión 1.7.0
 
 Se retiraron el instalador de Windows y sus dependencias directas. En un clon limpio de la versión 1.7.0, las auditorías completas de npm de escritorio e interfaz y `govulncheck` terminaron sin avisos. El comando `bash scripts/check.sh --audit` incluye ahora las dependencias de desarrollo de escritorio. Los resultados son los obtenidos en la fecha de la revisión.

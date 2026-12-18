@@ -20,6 +20,12 @@ Si ya tienes una copia JSON, puedes elegir **Restaurar una copia** antes de crea
 
 Una actualización mantiene los perfiles existentes. Si falla la lectura de la lista de perfiles, la interfaz permite reintentar la conexión. El formulario inicial aparece únicamente cuando el servidor confirma que la lista está vacía.
 
+## Pestañas y borradores
+
+En **Clientes**, **Contactos** y **Programaciones**, abre una ficha desde su nombre o el lápiz. El listado queda en su pestaña con la búsqueda y el orden seleccionados. Usa **⌘K** para abrir directamente **Nuevo cliente**, **Nuevo contacto** o **Nueva programación**.
+
+Guarda los cambios antes de salir con **⌘Q**. El aviso al cancelar una edición o cerrar una pestaña protege el borrador durante la sesión. Puedes consultar los [atajos y la navegación](https://github.com/javiulacia/facturamas/wiki/Espacio-de-trabajo) en la wiki.
+
 ## Acceso en macOS
 
 Al abrir Facturamas, macOS solicita autorización antes de iniciar la base de datos y la API locales. Si Touch ID está disponible, utiliza la huella. Las alternativas de autenticación las ofrece macOS en su propio diálogo. Si cancelas, la ventana permanece bloqueada y puedes volver a intentarlo.

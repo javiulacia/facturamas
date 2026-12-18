@@ -35,3 +35,11 @@ test('reordering keeps the selected tab and its navigation history', () => {
   expect(state.active).toBe(3)
   expect(reduceTabs(state, { type: 'back' }).active).toBe(2)
 })
+
+test('returning to a filtered list prefers the last copy and never steals focus after a background save', () => {
+  const secondList: Action = { type: 'open', path: '/clients', duplicate: true }
+  const edit: Action = { type: 'open', path: '/clients/abc/edit' }
+  const saved: Action = { type: 'return', path: '/clients', id: 4 }
+  expect(run(clients, secondList, edit, saved).active).toBe(3)
+  expect(run(clients, secondList, edit, invoices, saved).active).toBe(5)
+})

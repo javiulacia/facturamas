@@ -13,6 +13,8 @@ const InvoiceForm = lazy(() => import('../pages/InvoiceForm'))
 const BudgetsList = lazy(() => import('../pages/BudgetsList'))
 const BudgetForm = lazy(() => import('../pages/BudgetForm'))
 const InvoiceSchedulesPage = lazy(() => import('../pages/InvoiceSchedulesPage'))
+const InvoiceScheduleForm = lazy(() => import('../pages/InvoiceScheduleForm'))
+const AddressBookForm = lazy(() => import('../pages/AddressBookForm'))
 const FinancePage = lazy(() => import('../pages/FinancePage'))
 const ClientsPage = lazy(() => import('../pages/ClientsPage'))
 const ContactsPage = lazy(() => import('../pages/ContactsPage'))
@@ -66,10 +68,15 @@ export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles,
   const navigator = useMemo<Navigator>(() => ({
     createHref: href,
     go: delta => dispatch({ type: delta < 0 ? 'back' : 'forward' }),
-    replace: to => dispatch({ type: 'replace', id, path: href(to) }),
+    replace: to => {
+      const target = href(to)
+      // Saving returns to the existing list without the discard prompt used by Cancel.
+      const toList = path.startsWith(target + '/') && target.split('/').length === 2
+      dispatch({ type: toList ? 'return' : 'replace', id, path: target })
+    },
     push: to => {
       const target = href(to)
-      if (/^\/(invoices|budgets)\//.test(path) && target.split('/')[1] === path.split('/')[1]) {
+      if (path.split('/').length > 2 && target.split('/')[1] === path.split('/')[1]) {
         if (dirty && !window.confirm('¿Descartar los cambios sin guardar?')) return
         if (target.split('/').length === 2) {
           dispatch({ type: 'return', id, path: target })
@@ -97,6 +104,11 @@ export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles,
                   <Route path="/invoice-schedules" element={<InvoiceSchedulesPage activeProfile={profile} />} />
                   <Route path="/contacts" element={<ContactsPage activeProfile={profile} />} />
                   <Route path="/clients" element={<ClientsPage activeProfile={profile} />} />
+                  {['new', ':id/edit'].map(suffix => [
+                    <Route key={'s' + suffix} path={'/invoice-schedules/' + suffix} element={<InvoiceScheduleForm activeProfile={profile} />} />,
+                    <Route key={'c' + suffix} path={'/clients/' + suffix} element={<AddressBookForm kind="clients" activeProfile={profile} />} />,
+                    <Route key={'p' + suffix} path={'/contacts/' + suffix} element={<AddressBookForm kind="contacts" activeProfile={profile} />} />,
+                  ])}
                   <Route path="/expenses" element={<FinancePage kind="expenses" profileId={profile.id!} />} />
                   <Route path="/bank-movements" element={<FinancePage kind="bank-movements" profileId={profile.id!} />} />
                   <Route path="/settings" element={<Settings activeProfile={profile} onProfileUpdated={reloadProfiles} openBackups={openBackups} />} />

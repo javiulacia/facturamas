@@ -306,7 +306,7 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/invoice-schedules')}
+            onClick={() => navigate('/invoice-schedules/new')}
             className="rounded-md border border-blue-300 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
           >
             Programar
