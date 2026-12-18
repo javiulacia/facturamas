@@ -115,3 +115,7 @@ El [script de notarización](scripts/notarize-mac.mjs) admite también una clave
 ## Borradores con Apple Intelligence · 1.8.0
 
 El ejecutable Swift `bin/facturamas-assistant` se compila con `npm run build:assistant` desde desktop. Foundation Models se enlaza de forma débil. El proceso comprueba versión, disponibilidad e idioma en cada solicitud. El puente IPC solo acepta el marco principal desbloqueado del origen local. Una sesión nueva procesa cada texto por entrada estándar, con un límite de 4000 caracteres y 60 segundos. El bloqueo cancela las tareas. Los datos del borrador pasan por un esquema de validación y la API conserva el control de numeración e impuestos.
+
+## Consultas de facturación · 1.9.0
+
+El modelo interpreta la pregunta sin recibir los registros de facturación. El cliente valida los filtros, calcula las fechas de calendario y consulta `GET /api/reports/invoices`. Go comprueba el identificador de perfil explícito, suma céntimos por moneda y devuelve una proyección sin líneas ni direcciones. La consulta evita la emisión de programaciones pendientes.

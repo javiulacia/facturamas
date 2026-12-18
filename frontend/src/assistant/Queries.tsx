@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { isAxiosError } from 'axios'
+import { invoicesAPI } from '../services/api'
+import { formatCurrency as money, formatDate } from '../utils'
+import { downloadFile } from '../utils/download'
+import { consult, singleCustomer } from './reports'
+
+type Answer = Awaited<ReturnType<typeof consult>>
+
+function Result({ answer }: { answer: Answer }) {
+  const { question, filters, data, query } = answer
+  const { items, totals, ranking } = data
+  const [limit, setLimit] = useState(20)
+  const [busy, setBusy] = useState(false)
+  const [error, fail] = useState('')
+  const customer = singleCustomer(items)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  async function download() {
+    if (!customer || busy) return
+    setBusy(true)
+    fail('')
+    try {
+      const result = await invoicesAPI.downloadZip(items.map(item => item.id), customer.name, customer.taxId)
+      if (result.data.type !== 'application/zip' || !result.data.size) throw Error()
+      if (mounted.current) downloadFile(result.data, decodeURIComponent(result.headers['x-archive-name'] || 'facturas.zip'))
+    } catch { fail('No se pudo preparar el ZIP. Revisa la selección en Facturas.') }
+    finally { setBusy(false) }
+  }
+  return <section className="ai-answer">
+    <h2>{question}</h2>
+    <p>{filters}</p>
+    <div role="status">{items.length ? totals.map(t =>
+      <strong key={t.currency}>{money(t.amount, t.currency)} · {t.count} facturas</strong>) : 'No hay facturas con estos filtros.'}</div>
+    {query.accion === 'ranking' && <ol>{ranking.slice(0, limit).map((r, i) =>
+      <li key={i}>{r.client.name} · {r.count} facturas · {money(r.amount, r.currency)}</li>)}</ol>}
+    {query.accion !== 'ranking' && items.slice(0, limit).map(row =>
+      <Link to={'/invoices/' + row.id} key={row.id}>
+        <span>{row.number} · {row.client.name}</span><span>{formatDate(row.issueDate)} · {row.status === 'paid' ? 'Cobrada' : 'Pendiente'}</span>
+        <b>{money(row.grandTotal, row.currency)}</b>
+      </Link>)}
+    {limit < (query.accion === 'ranking' ? ranking.length : items.length) &&
+      <button className="prefs-btn" onClick={() => setLimit(limit + 20)}>Ver más</button>}
+    {customer ? <button className="prefs-btn" disabled={busy} onClick={download}>
+      {busy ? 'Preparando…' : 'Descargar ZIP de ' + customer.name}</button> :
+      query.accion === 'zip' && <p>Para preparar un ZIP, filtra por un único cliente.</p>}
+    {error && <p role="alert">{error}</p>}
+  </section>
+}
+
+export default function Queries({ profileId }: { profileId: string }) {
+  const [question, setQuestion] = useState('')
+  const [answers, remember] = useState<Answer[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, fail] = useState('')
+  const job = useRef<AbortController>()
+  useEffect(() => () => job.current?.abort(), [])
+  async function ask() {
+    if (!question.trim() || busy) return
+    const controller = new AbortController()
+    job.current = controller
+    setBusy(true)
+    fail('')
+    try {
+      const answer = await consult(profileId, question.trim(), controller.signal)
+      if (!controller.signal.aborted) {
+        remember(history => [answer, ...history.slice(0, 4)])
+        setQuestion('')
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) fail(reason instanceof Error && !isAxiosError(reason)
+        ? reason.message : 'No se pudo consultar el informe de facturas.')
+    } finally { if (!controller.signal.aborted) setBusy(false) }
+  }
+  return <>
+    <form onSubmit={event => { event.preventDefault(); void ask() }}>
+      <label>Pregunta por fechas de emisión, importes, clientes o cobros
+        <textarea value={question} maxLength={4000} placeholder="¿Cuánto he facturado este trimestre?"
+          onChange={event => setQuestion(event.target.value)} disabled={busy}
+          onKeyDown={event => { if (event.key === 'Enter' && event.metaKey) { event.preventDefault(); void ask() } }} />
+      </label>
+      <footer>
+        <span>Comprueba los filtros de cada respuesta. Las consultas son independientes.</span>
+        {busy ? <button type="button" className="prefs-btn" onClick={() => { job.current?.abort(); setBusy(false) }}>Cancelar</button> :
+          <button type="submit" className="prefs-btn primary" disabled={!question.trim()}>Consultar</button>}
+      </footer>
+      {busy && <p role="status">Consultando…</p>}
+      {error && <p role="alert">{error}</p>}
+    </form>
+    {answers.length > 0 && <button className="justify-self-start text-blue-600" onClick={() => remember([])}>Limpiar conversación</button>}
+    {answers.map((answer, i) => <Result key={answer.question + (answers.length - i)} answer={answer} />)}
+  </>
+}

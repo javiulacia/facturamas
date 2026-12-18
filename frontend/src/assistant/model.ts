@@ -11,7 +11,8 @@ export const draftSchema = z.object({
 })
 export type AssistantDraft = z.infer<typeof draftSchema> & { prompt: string }
 export type DraftKind = 'invoices' | 'budgets'
-export type Task = 'status' | 'draft'
+export type Task = 'status' | 'draft' | 'query'
+export type AssistantMode = DraftKind | 'query'
 export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
 
 const subscribers = new Set<() => void>()

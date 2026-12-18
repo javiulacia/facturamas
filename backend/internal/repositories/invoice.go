@@ -61,6 +61,15 @@ func (r *MongoInvoiceRepository) ListWithoutPDF(ctx context.Context, profileID s
 	return r.findInvoices(ctx, bson.M{"profileId": profileID}, options.Find().SetProjection(bson.M{"originalPDF": 0}))
 }
 
+// Only read the columns needed for reporting. New invoice fields are excluded
+// by default, as are contact details, line descriptions and attachments.
+func (r *MongoInvoiceRepository) ListForReport(ctx context.Context, profileID string) ([]domain.Invoice, error) {
+	return r.findInvoices(ctx, bson.M{"profileId": profileID}, options.Find().SetProjection(bson.M{
+		"profileId": 1, "number": 1, "issueDate": 1, "dueDate": 1, "status": 1,
+		"client.id": 1, "client.name": 1, "client.taxId": 1, "currency": 1, "grandTotal": 1,
+	}).SetSort(bson.D{{Key: "issueDate", Value: -1}, {Key: "_id", Value: -1}}))
+}
+
 func (r *MongoInvoiceRepository) GetAll(ctx context.Context, profileID string) ([]domain.Invoice, error) {
 	filter := bson.M{}
 	if profileID != "" {

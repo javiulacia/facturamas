@@ -8,10 +8,10 @@ Necesitas Git, las herramientas de línea de comandos de Xcode, Node.js 24 o pos
 
 Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 26 o posterior. Comprueba la versión con `xcrun --show-sdk-version`. En tiempo de ejecución se comprueban macOS 26 o posterior, la disponibilidad del modelo local y el idioma español. Si falta algún requisito, los formularios manuales siguen disponibles desde macOS 14.
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 1.8.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 1.9.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v1.8.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v1.9.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -72,3 +72,11 @@ La base de datos se guarda en `~/Library/Application Support/Facturamas/`. Cada 
 4. Comprueba el cliente, el concepto, las cantidades, las fechas y los impuestos. Si hay varias coincidencias o falta información, completa la ficha. Solo se guarda al confirmar el formulario.
 
 El modelo puede equivocarse. La frase permanece en memoria durante la revisión. El asistente local funciona sin claves de API ni servicios de IA externos.
+
+## Consultas de facturación
+
+En **Asistente → Consultar facturas** escribe una pregunta completa. Prueba «¿Cuánto he facturado este trimestre?», «Facturas pendientes de octubre de 2026» o «Principales clientes del año pasado». Comprueba encima de cada resultado el estado, el cliente, el periodo y el importe mínimo interpretados.
+
+- Las fechas se refieren a la emisión. Un mes sin año usa el año actual. Los importes son los totales finales en cada moneda. Una factura vencida sigue pendiente y su plazo ya ha pasado.
+- El filtro de cliente busca parte del nombre o NIF. Abre una fila para consultar el documento o pulsa **Descargar ZIP** si todas las filas son del mismo cliente.
+- Cada pregunta parte de cero. La pestaña conserva las últimas cinco respuestas hasta que salgas del modo de consulta o pulses **Limpiar conversación**. Repite la pregunta para actualizar los datos.

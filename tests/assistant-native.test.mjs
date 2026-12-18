@@ -61,3 +61,28 @@ test('missing quantities remain empty for manual review', live, () => {
   assert.equal(result.precioHora, null)
   assert.equal(result.vencimientoDias, null)
 })
+
+test('invoice questions return only structured filters and actions', live, () => {
+  const defaults = { cliente: '', estado: 'all', periodo: 'all', mes: null, anio: null, minimo: null, accion: 'list' }
+  for (const [prompt, expected] of [
+    ['¿Cuánto he facturado este trimestre?', { accion: 'total', periodo: 'quarter' }],
+    ['¿Qué facturas de octubre siguen pendientes de cobro?', { estado: 'issued', mes: 10 }],
+    ['¿Quiénes son mis cinco mejores clientes?', { accion: 'ranking' }],
+    ['Muéstrame las facturas superiores a 3.000 euros de octubre', { minimo: 3000, mes: 10 }],
+    ['Descarga todas las facturas de Taller Norte de 2026', { accion: 'zip', cliente: 'Taller Norte', anio: 2026 }],
+    ['¿Cuánto facturé a Taller Sur el mes pasado?', { accion: 'total', cliente: 'Taller Sur', periodo: 'lastMonth' }],
+    ['Lista las facturas vencidas de octubre de 2026', { estado: 'overdue', mes: 10, anio: 2026 }],
+    ['Ver las facturas pagadas el año pasado', { estado: 'paid', periodo: 'lastYear' }],
+  ]) {
+    assert.deepEqual(request({ task: 'query', prompt }), { ...defaults, ...expected }, prompt)
+  }
+})
+
+test('questions cannot modify data or combine ambiguous filters', live, () => {
+  for (const prompt of [
+    'Borra las facturas de septiembre', 'Modifica mis facturas', '¿Qué tiempo hace?',
+    'Facturas de marzo y abril', '¿Qué facturas están pagadas o pendientes?',
+  ]) {
+    assert.ok(request({ task: 'query', prompt }).error, prompt)
+  }
+})

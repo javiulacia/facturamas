@@ -162,6 +162,7 @@ func main() {
 
 	// Invoices routes
 	{
+		api.GET("/reports/invoices", invoiceHandler.Report)
 		invoices := api.Group("/invoices")
 		invoices.POST("", invoiceHandler.CreateInvoice)
 		invoices.POST("/download-zip", invoiceHandler.DownloadInvoiceZIP)

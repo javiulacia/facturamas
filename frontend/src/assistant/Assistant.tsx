@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
 import type { Profile } from '../types'
-import { draftSchema, request, setEnabled, useAvailability, useEnabled, type AssistantDraft, type DraftKind } from './model'
+import { draftSchema, request, setEnabled, useAvailability, useEnabled, type AssistantDraft, type DraftKind, type AssistantMode } from './model'
+import Queries from './Queries'
 import './assistant.css'
 
 export function AssistantSettings({ profile }: { profile: Profile }) {
@@ -29,7 +30,7 @@ function Availability({ status, refresh }: ReturnType<typeof useAvailability>) {
 
 interface Props {
   profile: Profile
-  initial?: DraftKind
+  initial?: AssistantMode
   review: (kind: DraftKind, draft: AssistantDraft) => void
 }
 
@@ -48,7 +49,7 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
   }, [enabled])
 
   async function prepare() {
-    if (busy || !prompt.trim() || !availability.status?.available) return
+    if (kind === 'query' || busy || !prompt.trim() || !availability.status?.available) return
     const controller = new AbortController()
     job.current = controller
     setBusy(true)
@@ -68,8 +69,9 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
       <div className="ai-modes">
         <button disabled={busy} aria-pressed={kind === 'invoices'} onClick={() => choose('invoices')}>Factura</button>
         <button disabled={busy} aria-pressed={kind === 'budgets'} onClick={() => choose('budgets')}>Presupuesto</button>
+        <button disabled={busy} aria-pressed={kind === 'query'} onClick={() => choose('query')}>Consultar facturas</button>
       </div>
-      <form onSubmit={event => { event.preventDefault(); void prepare() }}>
+      {kind === 'query' ? <Queries profileId={id} /> : <form onSubmit={event => { event.preventDefault(); void prepare() }}>
         <label>Describe el trabajo, el cliente y el precio por hora
           <textarea maxLength={4000} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)}
             placeholder="Para Taller Norte, 8 horas de soporte técnico a 65 por hora, con un plazo de 30 días."
@@ -84,7 +86,7 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
         </footer>
         {busy && <p role="status">Preparando el borrador en este Mac…</p>}
         {error && <p role="alert">{error}</p>}
-      </form>
+      </form>}
     </>}
   </article>
 }

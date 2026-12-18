@@ -83,6 +83,25 @@ GET    /api/invoices/:id/pdf
 GET    /api/invoices/:id/pdf/download
 ```
 
+### Informe de facturas
+
+`GET /api/reports/invoices` exige una única cabecera `X-Profile-Id` con el identificador de un perfil existente. Consulta exclusivamente las facturas guardadas. Tanto el arranque del servicio como `GET /api/invoices` pueden procesar programaciones pendientes, por lo que las consultas del asistente usan esta ruta de solo lectura.
+
+| Parámetro opcional | Criterio |
+| --- | --- |
+| `from`, `to` | Fechas de emisión en formato `AAAA-MM-DD`. Ambos extremos están incluidos. |
+| `status` | `paid` para pagadas, `issued` para pendientes y `overdue` para pendientes con vencimiento anterior al día local de hoy. Las vencidas mantienen el estado `issued` en la respuesta. |
+| `client` | Parte literal del nombre o NIF de la factura, hasta 250 caracteres. Se ignoran las diferencias entre mayúsculas y minúsculas. |
+| `min` | Total de factura estrictamente superior al valor indicado en cada moneda. Usa un punto decimal y hasta dos decimales. |
+
+Por ejemplo, `GET /api/reports/invoices?from=2026-01-01&to=2026-03-31&status=issued&min=300.50` muestra las facturas pendientes del primer trimestre de 2026 que superan 300,50 en su propia moneda. Un filtro desconocido, repetido o inválido devuelve HTTP 400. Un perfil inexistente devuelve HTTP 404.
+
+La respuesta incluye siempre tres listas. Los cálculos se realizan en céntimos y los importes JSON se expresan en unidades de cada moneda, sin conversiones entre divisas.
+
+- `items` ordena las facturas de más reciente a más antigua. Incluye `id`, `number`, `profileId`, `client` con `name` y `taxId`, `issueDate`, `dueDate` (cadena vacía si falta), `status`, `currency` y `grandTotal`.
+- `totals` incluye `currency`, `count` y `amount` por moneda.
+- `ranking` añade `client` y ordena por importe descendente dentro de cada moneda. Agrupa por NIF normalizado o, si falta, por identificador de cliente. Los documentos antiguos sin ambos datos se agrupan por nombre.
+
 ### Presupuestos
 
 ```text

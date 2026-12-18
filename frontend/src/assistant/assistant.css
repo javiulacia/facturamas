@@ -9,3 +9,9 @@
 .fm-assistant footer { justify-content: space-between; }
 .ai-modes button { border-radius: 6px; padding: 6px 12px; background: var(--doc-panel); }
 .ai-modes button[aria-pressed=true] { color: var(--accent-text); background: var(--accent-tint); }
+.ai-answer { display: grid; gap: 10px; padding: 18px 0; border-top: 1px solid var(--line); }
+.ai-answer strong { display: block; font-size: 17px; }
+.ai-answer a { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 7px; border-radius: 6px; }
+.ai-answer a:hover { background: var(--doc-hover); }
+.ai-answer a span:first-child { flex: 1; min-width: 180px; overflow-wrap: anywhere; color: var(--accent-text); }
+.ai-answer .prefs-btn { justify-self: start; }

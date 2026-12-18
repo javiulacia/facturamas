@@ -34,7 +34,7 @@ export function createAssistant({ origin, current, executable, run = runAssistan
         jobs.get(job)?.abort()
         return {}
       }
-      if (!['status', 'draft'].includes(task) || typeof prompt !== 'string' || prompt.length > 4000 ||
+      if (!['status', 'draft', 'query'].includes(task) || typeof prompt !== 'string' || prompt.length > 4000 ||
           (task !== 'status' && !prompt.trim())) return { error: 'Solicitud no válida.' }
       if (jobs.has(job) || jobs.size >= 3) return { error: 'Espera a que termine la solicitud anterior.' }
       const controller = new AbortController()
