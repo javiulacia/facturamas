@@ -1,5 +1,6 @@
 import { useTabStatus } from '../workspace/refresh'
 import { useEnabled } from '../assistant/model'
+import BankReview from '../assistant/BankReview'
 import { ExpenseScanner } from '../assistant/ExpenseScanner'
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { apiClient, apiError, resolveAssetUrl } from '../services/api'
@@ -8,6 +9,7 @@ import LoadError from '../components/LoadError'
 import { formatCurrency as money } from '../utils'
 
 type Row = {
+  profileId?: string
   id?: string
   currency: string
   expenseDate?: string
@@ -163,6 +165,7 @@ function FinancePanel({ kind, profileId }: FinanceProps) {
       <button className={primary} disabled={busy || !!draft} onClick={() => openDraft({ currency: 'EUR' })}>{expenses ? 'Nuevo gasto' : 'Nuevo movimiento'}</button>
     </div>
     {status === 'failed' && <LoadError name="la lista de registros" retry={reload} />}
+    {!expenses && !draft && status === 'ready' && <BankReview profileId={profileId} rows={rows} />}
     {expenses && assistant && !draft && <ExpenseScanner profileId={profileId} disabled={busy}
       scanning={scanning} setScanning={setScanning} review={data => openDraft(data, true)} />}
     {error && <p role="alert" className="rounded bg-red-50 p-3 text-red-800">{error}</p>}

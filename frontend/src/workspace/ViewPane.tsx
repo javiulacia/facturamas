@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, type ReactNode, useCallback, useMemo, type Dispatch, type MouseEvent } from 'react'
 import { createPath, Router, Routes, Route, type Navigator, type To } from 'react-router-dom'
 import Assistant from '../assistant/Assistant'
-import { useEnabled } from '../assistant/model'
+import { useEnabled, type DraftKind } from '../assistant/model'
 import DashboardPage from '../pages/DashboardPage'
 // The workspace consumes the #backups action on the first render.
 import Settings from '../pages/Settings'
@@ -58,6 +58,8 @@ const href = (to: To) => typeof to === 'string' ? to : createPath(to)
 export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles, openBackups }: PaneProps) {
   const { id, path, dirty } = tab
   const enabled = useEnabled(profile.id!)
+  const assistant = (kind: DraftKind) => enabled && path === '/' + kind + '/new'
+    ? () => dispatch({ type: 'open', path: '/assistant', input: { mode: kind } }) : undefined
   const report = useCallback((dirty: boolean, number?: string) => {
     dispatch({ type: 'report', id, dirty, number })
   }, [dispatch, id])
@@ -110,7 +112,8 @@ export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles,
                   <Route path="/contacts" element={<ContactsPage activeProfile={profile} />} />
                   <Route path="/clients" element={<ClientsPage activeProfile={profile} />} />
                   {['new', ':id/edit'].map(suffix => [
-                    <Route key={'s' + suffix} path={'/invoice-schedules/' + suffix} element={<InvoiceScheduleForm activeProfile={profile} />} />,
+                    <Route key={'s' + suffix} path={'/invoice-schedules/' + suffix} element={<InvoiceScheduleForm activeProfile={profile}
+                      aiDraft={tab.input?.draft?.schedule ? tab.input.draft : undefined} onAssistant={assistant('invoice-schedules')} />} />,
                     <Route key={'c' + suffix} path={'/clients/' + suffix} element={<AddressBookForm kind="clients" activeProfile={profile} />} />,
                     <Route key={'p' + suffix} path={'/contacts/' + suffix} element={<AddressBookForm kind="contacts" activeProfile={profile} />} />,
                   ])}
@@ -120,9 +123,8 @@ export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles,
                   <Route path="/fiscal-calendar" element={<FiscalCalendarPage activeProfile={profile} />} />
                   {(['create', 'view', 'edit'] as const).map(mode => {
                     const suffix = mode === 'create' ? 'new' : mode === 'edit' ? ':id/edit' : ':id'
-                    const props = { activeProfile: profile, settings: profile, mode, aiDraft: tab.input?.draft }
-                    const assistant = (kind: 'invoices' | 'budgets') => enabled && mode === 'create'
-                      ? () => dispatch({ type: 'open', path: '/assistant', input: { mode: kind } }) : undefined
+                    const props = { activeProfile: profile, settings: profile, mode,
+                      aiDraft: tab.input?.draft?.schedule ? undefined : tab.input?.draft }
                     return [
                       <Route key={'i' + mode} path={'/invoices/' + suffix} element={<InvoiceForm {...props} onAssistant={assistant('invoices')} />} />,
                       <Route key={'b' + mode} path={'/budgets/' + suffix} element={<BudgetForm {...props} onAssistant={assistant('budgets')} />} />,

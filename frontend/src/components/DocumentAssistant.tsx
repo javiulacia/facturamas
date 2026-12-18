@@ -61,7 +61,7 @@ export function useDocumentClients(
     }
   }, [draft, profileId, clients, loading, failed, setValue])
 
-  return { clients, clientsFailed: failed, reloadClients: reload, clientSearch, setClientSearch }
+  return { clients, clientsLoading: loading, clientsFailed: failed, reloadClients: reload, clientSearch, setClientSearch }
 }
 
 export function DocumentAssistant({ aiDraft, onAssistant }: DocumentAssistantProps) {

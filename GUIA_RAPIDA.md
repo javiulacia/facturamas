@@ -8,10 +8,10 @@ Necesitas Git, las herramientas de línea de comandos de Xcode, Node.js 24 o pos
 
 Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 26 o posterior. Comprueba la versión con `xcrun --show-sdk-version`. En tiempo de ejecución se comprueban macOS 26 o posterior, la disponibilidad del modelo local y el idioma español. Si falta algún requisito, los formularios manuales siguen disponibles desde macOS 14.
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 1.10.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 1.11.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v1.10.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v1.11.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -88,3 +88,11 @@ En **Gastos**, pulsa **Digitalizar con IA** o arrastra un único PDF, PNG o JPEG
 Comprueba el proveedor, el NIF, el número, la fecha, la moneda, la base, el IVA, el total y la categoría propuesta. Si faltan campos, complétalos antes de pulsar **Guardar**. También puedes cancelar la lectura o introducir el gasto manualmente.
 
 La digitalización conserva solo los campos que confirmas. Guarda el justificante original aparte. Los PDF existentes de copias restauradas siguen disponibles.
+
+## Conciliación, análisis y programaciones
+
+**Banco → Revisar conciliación** incluye todos los movimientos del perfil aunque hayas filtrado la lista. Revisa las sugerencias por importe, moneda, fecha y referencia, abre la factura y comprueba el cobro antes de cambiar su estado. Los avisos muestran coincidencias ambiguas, posibles duplicados e importes inusuales. Los totales incluyen los posibles duplicados. Esta revisión usa reglas locales y está disponible sin IA.
+
+En **Asistente → Consultar facturas → Comparar años**, elige el año de referencia y el año que quieres comparar. También puedes escribir «Compara la facturación de este año con el anterior». La comparación agrupa por moneda y año de emisión. La columna de cobros refleja el estado actual de las facturas emitidas ese año.
+
+Para preparar una emisión periódica, elige **Asistente → Programación** y escribe «Para Taller Norte, mantenimiento por 500 € cada día 1». También se admiten «cada lunes» y «cada 2 meses». Indica un solo concepto y una frecuencia. Comprueba el cliente, el importe y las fechas. Si falta un día concreto, tendrás que elegir la primera fecha. La programación empieza en pausa. Activa la emisión automática solo cuando quieras que se ejecute.

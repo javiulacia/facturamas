@@ -123,3 +123,9 @@ El modelo interpreta la pregunta sin recibir los registros de facturación. El c
 ## Digitalizar gastos · 1.10.0
 
 El lector local usa PDFKit para el texto de un PDF y Vision para imágenes y páginas escaneadas. Lee como máximo los primeros y últimos 2000 caracteres si el documento supera los 4000. Foundation Models extrae una propuesta que se contrasta con el texto antes de presentarla. El proceso acepta un documento en base64 por entrada estándar y se cancela al bloquear la sesión. La API recibe los campos confirmados, sin el archivo ni el texto reconocido.
+
+## Conciliación, análisis y programaciones · 1.11.0
+
+Las sugerencias se calculan sobre los movimientos del perfil y las facturas pendientes del informe. Los avisos de importe inusual comparan contra tres veces la mediana de al menos cinco movimientos del mismo signo y moneda. Las comparativas anuales emplean céntimos enteros y omiten el porcentaje cuando la base es cero o negativa. La frecuencia y el calendario se obtienen del texto explícito, separados de la extracción de conceptos. Los borradores de programación bloquean las fechas de inicio pasadas.
+
+Para comprobar el acceso de extremo a extremo desde `desktop/`, ejecuta `npm run build:desktop` y `npm run test:mac:assistant`. La prueba usa una ventana oculta, una sesión en memoria y respuestas simuladas de la API. Añade `FACTURAMAS_TEST_MODEL=1` al segundo comando para usar el modelo local con un texto ficticio. Puedes especificar la ruta del ejecutable firmado mediante `FACTURAMAS_TEST_ASSISTANT`.

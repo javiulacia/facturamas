@@ -3,6 +3,7 @@ import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
 import type { Profile } from '../types'
 import { draftSchema, request, setEnabled, useAvailability, useEnabled, type AssistantDraft, type DraftKind, type AssistantMode } from './model'
 import Queries from './Queries'
+import { scheduleDraft, scheduleRule } from './schedule'
 import './assistant.css'
 
 export function AssistantSettings({ profile }: { profile: Profile }) {
@@ -38,8 +39,10 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
   const id = profile.id!
   const enabled = useEnabled(id)
   const availability = useAvailability()
-  const [kind, choose] = useState(initial)
-  const [prompt, setPrompt] = useState('')
+  const [kind, setKind] = useState(initial)
+  const recurring = kind === 'invoice-schedules'
+  const [prompts, setPrompts] = useState<Partial<Record<DraftKind, string>>>({})
+  const prompt = kind === 'query' ? '' : prompts[kind] || ''
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const job = useRef<AbortController>()
@@ -48,6 +51,11 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
     return () => job.current?.abort()
   }, [enabled])
 
+  function choose(mode: AssistantMode) {
+    setError('')
+    setKind(mode)
+  }
+
   async function prepare() {
     if (kind === 'query' || busy || !prompt.trim() || !availability.status?.available) return
     const controller = new AbortController()
@@ -55,8 +63,10 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
     setBusy(true)
     setError('')
     try {
+      const schedule = recurring ? scheduleRule(prompt, profile.defaultCurrency || 'EUR') : undefined
       const draft = await request(id, 'draft', prompt.trim(), draftSchema, controller.signal)
-      if (!controller.signal.aborted) review(kind, { ...draft, prompt })
+      const proposal = { ...draft, prompt }
+      if (!controller.signal.aborted) review(kind, schedule ? scheduleDraft(proposal, schedule) : proposal)
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Revisa la petición.')
     } finally { if (!controller.signal.aborted) setBusy(false) }
@@ -69,16 +79,18 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
       <div className="ai-modes">
         <button disabled={busy} aria-pressed={kind === 'invoices'} onClick={() => choose('invoices')}>Factura</button>
         <button disabled={busy} aria-pressed={kind === 'budgets'} onClick={() => choose('budgets')}>Presupuesto</button>
+        <button disabled={busy} aria-pressed={recurring} onClick={() => choose('invoice-schedules')}>Programación</button>
         <button disabled={busy} aria-pressed={kind === 'query'} onClick={() => choose('query')}>Consultar facturas</button>
       </div>
       {kind === 'query' ? <Queries profileId={id} /> : <form onSubmit={event => { event.preventDefault(); void prepare() }}>
-        <label>Describe el trabajo, el cliente y el precio por hora
-          <textarea maxLength={4000} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)}
-            placeholder="Para Taller Norte, 8 horas de soporte técnico a 65 por hora, con un plazo de 30 días."
+        <label>{recurring ? 'Indica el cliente, el servicio, el precio y la frecuencia semanal o mensual' : 'Describe el trabajo, el cliente y el precio por hora'}
+          <textarea maxLength={4000} value={prompt} disabled={busy} onChange={e => setPrompts({ ...prompts, [kind]: e.target.value })}
+            placeholder={recurring ? 'Para Taller Norte, mantenimiento por 500 ' + (profile.defaultCurrency || 'EUR') + ' cada día 1.' :
+              'Para Taller Norte, 8 horas de soporte técnico a 65 por hora, con un plazo de 30 días.'}
             onKeyDown={e => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); void prepare() } }} />
         </label>
         <footer>
-          <span>Se abrirá un borrador en otra pestaña.</span>
+          <span>{recurring ? 'La emisión automática empieza desactivada. Revisa las fechas en el borrador.' : 'Se abrirá un borrador en otra pestaña.'}</span>
           {busy ? <button className="prefs-btn" type="button" onClick={() => { job.current?.abort(); setBusy(false) }}>Cancelar</button> :
             <button type="submit" className="prefs-btn primary" disabled={!prompt.trim() || !availability.status?.available}>
               Preparar borrador <ArrowRight size={16} />

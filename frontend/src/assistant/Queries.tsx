@@ -4,14 +4,17 @@ import { isAxiosError } from 'axios'
 import { invoicesAPI } from '../services/api'
 import { formatCurrency as money, formatDate } from '../utils'
 import { downloadFile } from '../utils/download'
+import CompareYears from './CompareYears'
 import { consult, singleCustomer } from './reports'
 
-type Answer = Awaited<ReturnType<typeof consult>>
+type Answer = Awaited<ReturnType<typeof consult>> & { id: number }
 
 function Result({ answer }: { answer: Answer }) {
   const { question, filters, data, query } = answer
   const { items, totals, ranking } = data
-  const [limit, setLimit] = useState(20)
+  const requested = question.toLowerCase().match(/\b(\d{1,2}|cinco|diez) (?:mejores|principales) clientes\b/)?.[1]
+  const [limit, setLimit] = useState(query.accion === 'ranking' && requested
+    ? requested === 'cinco' ? 5 : requested === 'diez' ? 10 : Number(requested) || 20 : 20)
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const customer = singleCustomer(items)
@@ -55,6 +58,8 @@ function Result({ answer }: { answer: Answer }) {
 
 export default function Queries({ profileId }: { profileId: string }) {
   const [question, setQuestion] = useState('')
+  const counter = useRef(0)
+  const [compare, setCompare] = useState(false)
   const [answers, remember] = useState<Answer[]>([])
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
@@ -62,6 +67,12 @@ export default function Queries({ profileId }: { profileId: string }) {
   useEffect(() => () => job.current?.abort(), [])
   async function ask() {
     if (!question.trim() || busy) return
+    if (/^¿?compara(?:r)? (?:la )?facturación (?:de )?este año con el (?:año )?(?:pasado|anterior)[.?!]?$/iu.test(question.trim())) {
+      setCompare(true)
+      setQuestion('')
+      fail('')
+      return
+    }
     const controller = new AbortController()
     job.current = controller
     setBusy(true)
@@ -69,7 +80,9 @@ export default function Queries({ profileId }: { profileId: string }) {
     try {
       const answer = await consult(profileId, question.trim(), controller.signal)
       if (!controller.signal.aborted) {
-        remember(history => [answer, ...history.slice(0, 4)])
+        setCompare(false)
+        const entry = { ...answer, id: ++counter.current }
+        remember(history => [entry, ...history.slice(0, 4)])
         setQuestion('')
       }
     } catch (reason) {
@@ -92,7 +105,10 @@ export default function Queries({ profileId }: { profileId: string }) {
       {busy && <p role="status">Consultando…</p>}
       {error && <p role="alert">{error}</p>}
     </form>
+    <button className="prefs-btn justify-self-start" aria-expanded={compare} disabled={busy}
+      onClick={() => setCompare(!compare)}>{compare ? 'Cerrar comparación' : 'Comparar años'}</button>
+    {compare && <CompareYears profileId={profileId} />}
     {answers.length > 0 && <button className="justify-self-start text-blue-600" onClick={() => remember([])}>Limpiar conversación</button>}
-    {answers.map((answer, i) => <Result key={answer.question + (answers.length - i)} answer={answer} />)}
+    {answers.map(answer => <Result key={answer.id} answer={answer} />)}
   </>
 }

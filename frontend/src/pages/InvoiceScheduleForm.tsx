@@ -5,9 +5,10 @@ import { Trash2 } from 'lucide-react'
 import { DocumentErrors, TaxOptions } from '../components/DocumentFields'
 import LoadError from '../components/LoadError'
 import RecordForm from '../components/RecordForm'
-import { useCollection } from '../hooks/useCollection'
+import type { AssistantDraft } from '../assistant/model'
+import { DocumentAssistant, initialLine, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
 import { useDocument } from '../hooks/useDocument'
-import { apiError, clientsAPI, invoiceSchedulesAPI } from '../services/api'
+import { apiError, invoiceSchedulesAPI } from '../services/api'
 import type { Client, InvoiceSchedule, Profile } from '../types'
 import { dateInput, formatCurrency, getDefaultInvoiceDates } from '../utils'
 import { clientSnapshot, newLine, previewDocument } from '../utils/billing'
@@ -19,41 +20,47 @@ const label = 'block text-sm font-medium text-gray-700'
 const field = 'mt-1 w-full rounded-md border border-gray-300 px-3 py-2'
 const cell = 'w-full rounded border border-gray-300 px-2 py-1 text-sm'
 
-function buildDefaultSchedule(profile: Profile): InvoiceSchedule {
+function buildDefaultSchedule(profile: Profile, draft?: AssistantDraft): InvoiceSchedule {
+  const rule = draft?.schedule
+  const fixed = rule?.servicePrice
+  const line = initialLine(profile, draft)
   return {
-    name: '',
+    name: draft?.concepto || '',
     client: clientSnapshot(),
-    billingUnit: 'hours',
-    lines: [newLine(profile)],
+    billingUnit: fixed == null ? 'hours' : 'service',
+    lines: [fixed == null ? line : { ...line, quantity: 1, unitPrice: fixed }],
     notes: '',
     currency: profile.defaultCurrency || 'EUR',
     status: 'issued',
-    frequency: 'monthly',
-    interval: 1,
-    startDate: getDefaultInvoiceDates().issueDate,
-    dueDays: 30,
-    active: true,
+    frequency: rule?.frequency ?? 'monthly',
+    interval: rule?.interval ?? 1,
+    startDate: rule?.startDate ?? getDefaultInvoiceDates().issueDate,
+    dueDays: draft ? draft.vencimientoDias ?? 0 : 30,
+    active: !draft,
   }
 }
 
-export default function InvoiceScheduleForm({ activeProfile }: { activeProfile: Profile }) {
+type Props = DocumentAssistantProps & { activeProfile: Profile }
+
+export default function InvoiceScheduleForm({ activeProfile, aiDraft, onAssistant }: Props) {
   const { id } = useParams()
   const navigate = useNavigate()
-  const clients = useCollection(clientsAPI.listClients)
+  const draft = !id && aiDraft?.schedule ? aiDraft : undefined
   const clientInput = useRef<HTMLInputElement>(null)
-  const [clientSearch, setClientSearch] = useState('')
   const [showClients, setShowClients] = useState(false)
   const {
-    control, register, handleSubmit, reset, setValue, watch,
+    control, register, handleSubmit, reset, setValue, setError, watch,
     formState: { errors, isDirty, dirtyFields, isSubmitting, defaultValues },
   } = useForm<InvoiceSchedule>({
     resolver: formResolver<InvoiceSchedule>(InvoiceScheduleSchema),
-    defaultValues: buildDefaultSchedule(activeProfile),
+    defaultValues: buildDefaultSchedule(activeProfile, draft),
     shouldFocusError: false,
   })
+  const { clients, clientsLoading, clientsFailed, reloadClients, clientSearch, setClientSearch } =
+    useDocumentClients(true, activeProfile.id, draft, setValue)
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' })
   const values = watch()
-  useTabStatus(isDirty, id ? defaultValues?.name : undefined)
+  useTabStatus(isDirty || !!draft, id ? defaultValues?.name : undefined)
 
   const applyDocument = useCallback((schedule: InvoiceSchedule) => {
     reset({
@@ -64,7 +71,7 @@ export default function InvoiceScheduleForm({ activeProfile }: { activeProfile: 
       notes: schedule.notes || '',
     })
     setClientSearch(schedule.client.name)
-  }, [reset])
+  }, [reset, setClientSearch])
   const { status, reload } = useDocument(id, invoiceSchedulesAPI.getSchedule, applyDocument, false)
 
   const company = activeProfile.type === 'company'
@@ -85,11 +92,11 @@ export default function InvoiceScheduleForm({ activeProfile }: { activeProfile: 
 
   const matches = useMemo(() => {
     const term = clientSearch.trim().toLowerCase()
-    if (!term) return clients.rows.slice(0, 8)
-    return clients.rows.filter(client =>
+    if (!term) return clients.slice(0, 8)
+    return clients.filter(client =>
       [client.name, client.taxId, client.address].some(value => value.toLowerCase().includes(term))
     ).slice(0, 8)
-  }, [clientSearch, clients.rows])
+  }, [clientSearch, clients])
 
   function selectClient(client: Client) {
     setValue('client', clientSnapshot(client), { shouldDirty: true, shouldValidate: true })
@@ -98,6 +105,21 @@ export default function InvoiceScheduleForm({ activeProfile }: { activeProfile: 
   }
 
   async function onSubmit({ nextRunDate, ...data }: InvoiceSchedule) {
+    if (draft) {
+      if (!data.client.id || !clients.some(client => client.id === data.client.id)) {
+        setError('client', { type: 'validate' })
+        clientInput.current?.focus()
+        return
+      }
+      if (dateInput(data.startDate) < getDefaultInvoiceDates().issueDate) {
+        setError('startDate', { type: 'validate', message: 'Elige hoy o una fecha posterior para evitar emisiones retroactivas.' })
+        return
+      }
+      if (data.endDate && dateInput(data.endDate) < dateInput(data.startDate)) {
+        setError('endDate', { message: 'La fecha de fin debe ser igual o posterior a la primera emisión.' })
+        return
+      }
+    }
     try {
       const payload = {
         ...data,
@@ -140,8 +162,13 @@ export default function InvoiceScheduleForm({ activeProfile }: { activeProfile: 
       submitLabel={id ? 'Guardar cambios' : 'Crear programación'}
       backTo="/invoice-schedules"
     >
+      {!id && <DocumentAssistant aiDraft={draft} onAssistant={onAssistant} />}
       <section className="space-y-4 rounded-lg bg-white p-4 shadow sm:p-6">
         <h2 className="text-xl font-semibold text-gray-900">Calendario de emisión</h2>
+        {draft && <p className="text-sm text-amber-700" role="status">
+          {values.active ? 'Al guardar se activará la emisión automática.' : 'La programación se guardará en pausa.'}
+          {' '}Comprueba la fecha de la primera emisión y la frecuencia.
+        </p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={label}>
             Nombre de la programación *
@@ -162,11 +189,11 @@ export default function InvoiceScheduleForm({ activeProfile }: { activeProfile: 
                   if (values.client.id || values.client.name) setValue('client', clientSnapshot(), { shouldDirty: true })
                 }} />
             </label>
-            {clients.failed && <LoadError name="la lista de clientes" retry={clients.reload} />}
+            {clientsFailed && <LoadError name="la lista de clientes" retry={reloadClients} />}
             {errors.client && <p className="mt-1 text-sm text-red-500">Selecciona un cliente de la lista.</p>}
-            {showClients && !clients.failed && (
+            {showClients && !clientsFailed && (
               <div className="absolute z-10 mt-2 max-h-64 w-full overflow-y-auto rounded-md border border-gray-200 bg-white shadow-lg">
-                {clients.loading ? <p className="p-3 text-sm text-gray-500">Cargando clientes…</p>
+                {clientsLoading ? <p className="p-3 text-sm text-gray-500">Cargando clientes…</p>
                   : matches.length ? matches.map(client => (
                     <button key={client.id} type="button" onClick={() => selectClient(client)}
                       className="block w-full border-b px-4 py-2 text-left last:border-b-0 hover:bg-gray-50">
@@ -199,6 +226,7 @@ export default function InvoiceScheduleForm({ activeProfile }: { activeProfile: 
           <label className={label}>
             Primera emisión *
             <input type="date" aria-required aria-invalid={!!errors.startDate} {...register('startDate')} className={field} />
+            {draft && errors.startDate && <span className="text-red-500">{errors.startDate.type === 'validate' ? errors.startDate.message : 'Indica la primera fecha de emisión.'}</span>}
           </label>
           {id && <label className={label}>
             Próxima emisión
@@ -207,6 +235,7 @@ export default function InvoiceScheduleForm({ activeProfile }: { activeProfile: 
           <label className={label}>
             Fin de la programación
             <input type="date" {...register('endDate')} className={field} />
+            {draft && errors.endDate && <span className="text-red-500">{errors.endDate.message}</span>}
           </label>
         </div>
         <label className="block text-sm text-gray-700">
