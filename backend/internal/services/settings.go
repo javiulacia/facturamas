@@ -7,9 +7,12 @@ import (
 
 	"facturamas-api/internal/domain"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 type SettingsService struct {
+	db             *mongo.Database
+	pdfDir         string
 	profileService *ProfileService
 	profileRepo    domain.ProfileRepository
 	invoiceRepo    domain.InvoiceRepository
@@ -19,8 +22,8 @@ type SettingsService struct {
 	logoAssets     *LogoAssetService
 }
 
-func NewSettingsService(profileService *ProfileService, profileRepo domain.ProfileRepository, invoiceRepo domain.InvoiceRepository, budgetRepo domain.BudgetRepository, clientRepo domain.ClientRepository, contactRepo domain.ContactRepository, logoAssets *LogoAssetService) *SettingsService {
-	return &SettingsService{
+func NewSettingsService(profileService *ProfileService, profileRepo domain.ProfileRepository, invoiceRepo domain.InvoiceRepository, budgetRepo domain.BudgetRepository, clientRepo domain.ClientRepository, contactRepo domain.ContactRepository, logoAssets *LogoAssetService, db *mongo.Database, pdfDir string) *SettingsService {
+	return &SettingsService{db: db, pdfDir: pdfDir,
 		profileService: profileService,
 		profileRepo:    profileRepo,
 		invoiceRepo:    invoiceRepo,
@@ -115,33 +118,20 @@ func (s *SettingsService) SyncClientsAndContactsAcrossProfiles(ctx context.Conte
 		return err
 	}
 
-	canonicalClients := dedupeClients(allClients)
-	canonicalContacts := dedupeContacts(allContacts)
-
-	syncedClients := make([]domain.Client, 0, len(canonicalClients)*len(profiles))
-	for _, profile := range profiles {
-		for _, client := range canonicalClients {
-			clientCopy := client
-			clientCopy.ID = primitive.NilObjectID
-			clientCopy.ProfileID = profile.ID.Hex()
-			syncedClients = append(syncedClients, clientCopy)
-		}
-	}
-
-	syncedContacts := make([]domain.Contact, 0, len(canonicalContacts)*len(profiles))
-	for _, profile := range profiles {
-		for _, contact := range canonicalContacts {
-			contactCopy := contact
-			contactCopy.ID = primitive.NilObjectID
-			contactCopy.ProfileID = profile.ID.Hex()
-			syncedContacts = append(syncedContacts, contactCopy)
-		}
-	}
-
-	if err := s.clientRepo.ReplaceAll(ctx, syncedClients); err != nil {
+	// Merge by identity without deleting existing rows. This preserves client
+	// references on invoices, local edits, and all prior rows on a failed write.
+	clients := missingEntries(profiles, allClients, clientKey, func(c domain.Client, target string) domain.Client {
+		c.ID, c.ProfileID = primitive.NilObjectID, target
+		return c
+	})
+	if err := s.clientRepo.CreateMany(ctx, clients); err != nil {
 		return err
 	}
-	return s.contactRepo.ReplaceAll(ctx, syncedContacts)
+	contacts := missingEntries(profiles, allContacts, contactKey, func(c domain.Contact, target string) domain.Contact {
+		c.ID, c.ProfileID = primitive.NilObjectID, target
+		return c
+	})
+	return s.contactRepo.CreateMany(ctx, contacts)
 }
 
 func (s *SettingsService) ExportBackup(ctx context.Context) (*domain.BackupData, error) {
@@ -149,23 +139,42 @@ func (s *SettingsService) ExportBackup(ctx context.Context) (*domain.BackupData,
 	if err != nil {
 		return nil, err
 	}
+	return s.exportBackup(ctx, profiles, "")
+}
 
-	clients, err := s.clientRepo.GetAll(ctx, "")
+func (s *SettingsService) ExportProfileBackup(ctx context.Context, id string) (*domain.BackupData, error) {
+	// An absent profile must never fall back to the default or to a full export.
+	oid, err := primitive.ObjectIDFromHex(id)
+	if err != nil || oid.IsZero() {
+		return nil, ErrInvalidProfile
+	}
+	profile, err := s.profileRepo.GetByID(ctx, oid.Hex())
+	if err != nil {
+		return nil, err
+	}
+	if profile.ID != oid {
+		return nil, ErrInvalidProfile
+	}
+	return s.exportBackup(ctx, []domain.Profile{*profile}, oid.Hex())
+}
+
+func (s *SettingsService) exportBackup(ctx context.Context, profiles []domain.Profile, profileID string) (*domain.BackupData, error) {
+	clients, err := s.clientRepo.GetAll(ctx, profileID)
 	if err != nil {
 		return nil, err
 	}
 
-	contacts, err := s.contactRepo.GetAll(ctx, "")
+	contacts, err := s.contactRepo.GetAll(ctx, profileID)
 	if err != nil {
 		return nil, err
 	}
 
-	invoices, err := s.invoiceRepo.GetAll(ctx, "")
+	invoices, err := s.invoiceRepo.GetAll(ctx, profileID)
 	if err != nil {
 		return nil, err
 	}
 
-	budgets, err := s.budgetRepo.GetAll(ctx, "")
+	budgets, err := s.budgetRepo.GetAll(ctx, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -175,124 +184,24 @@ func (s *SettingsService) ExportBackup(ctx context.Context) (*domain.BackupData,
 		currentSettings = domain.Settings(profiles[0])
 	}
 
-	return &domain.BackupData{
-		Version:    2,
-		ExportedAt: primitive.NewObjectID().Timestamp(),
-		Settings:   currentSettings,
-		Profiles:   profiles,
-		Clients:    clients,
-		Contacts:   contacts,
-		Invoices:   invoices,
-		Budgets:    budgets,
-	}, nil
-}
-
-func (s *SettingsService) ImportBackup(ctx context.Context, backup *domain.BackupData) error {
-	if backup == nil {
-		return errors.New("backup is required")
+	backup := &domain.BackupData{Version: 4, ExportedAt: primitive.NewObjectID().Timestamp(), Settings: currentSettings, Profiles: profiles, Clients: clients, Contacts: contacts, Invoices: invoices, Budgets: budgets}
+	if profileID != "" {
+		backup.Scope, backup.ProfileID = "profile", profileID
 	}
-	if backup.Version <= 0 {
-		return errors.New("backup version is required")
+	if err := s.exportExtras(ctx, backup); err != nil {
+		return nil, err
 	}
-
-	profiles := backup.Profiles
-	if len(profiles) == 0 {
-		return errors.New("backup profiles are required")
-	}
-
-	for i := range profiles {
-		if err := validateSettings((*domain.Settings)(&profiles[i])); err != nil {
-			return err
+	if profileID != "" {
+		if err := s.exportProfileLogo(backup); err != nil {
+			return nil, err
+		}
+		// In particular, verify ownership in the original finance JSON, the
+		// embedded issuer snapshots and attachment references before export.
+		if _, err := prepareBackup(backup); err != nil {
+			return nil, err
 		}
 	}
-
-	defaultProfileID := ""
-	profileIDMap := map[string]string{}
-	for i := range profiles {
-		previousProfileID := ""
-		if !profiles[i].ID.IsZero() {
-			previousProfileID = profiles[i].ID.Hex()
-		}
-		profiles[i].ID = primitive.NewObjectID()
-		if profiles[i].IsDefault && defaultProfileID == "" {
-			defaultProfileID = profiles[i].ID.Hex()
-		}
-		if previousProfileID != "" {
-			profileIDMap[previousProfileID] = profiles[i].ID.Hex()
-		}
-	}
-
-	for i := range backup.Clients {
-		if backup.Clients[i].ProfileID == "" {
-			backup.Clients[i].ProfileID = defaultProfileID
-		} else if mappedProfileID, ok := profileIDMap[backup.Clients[i].ProfileID]; ok {
-			backup.Clients[i].ProfileID = mappedProfileID
-		}
-		if err := validateClient(&backup.Clients[i]); err != nil {
-			return err
-		}
-	}
-
-	for i := range backup.Contacts {
-		if backup.Contacts[i].ProfileID == "" {
-			backup.Contacts[i].ProfileID = defaultProfileID
-		} else if mappedProfileID, ok := profileIDMap[backup.Contacts[i].ProfileID]; ok {
-			backup.Contacts[i].ProfileID = mappedProfileID
-		}
-		if err := validateContact(&backup.Contacts[i]); err != nil {
-			return err
-		}
-	}
-
-	for i := range backup.Invoices {
-		if backup.Invoices[i].ProfileID == "" {
-			backup.Invoices[i].ProfileID = defaultProfileID
-		} else if mappedProfileID, ok := profileIDMap[backup.Invoices[i].ProfileID]; ok {
-			backup.Invoices[i].ProfileID = mappedProfileID
-		}
-		if backup.Invoices[i].Emitter.ProfileID != "" {
-			if mappedProfileID, ok := profileIDMap[backup.Invoices[i].Emitter.ProfileID]; ok {
-				backup.Invoices[i].Emitter.ProfileID = mappedProfileID
-			}
-		}
-		backup.Invoices[i].Status = normalizeInvoiceStatus(backup.Invoices[i].Status)
-		if err := validateInvoiceInput(&backup.Invoices[i]); err != nil {
-			return err
-		}
-	}
-
-	for i := range backup.Budgets {
-		if backup.Budgets[i].ProfileID == "" {
-			backup.Budgets[i].ProfileID = defaultProfileID
-		} else if mappedProfileID, ok := profileIDMap[backup.Budgets[i].ProfileID]; ok {
-			backup.Budgets[i].ProfileID = mappedProfileID
-		}
-		if backup.Budgets[i].Emitter.ProfileID != "" {
-			if mappedProfileID, ok := profileIDMap[backup.Budgets[i].Emitter.ProfileID]; ok {
-				backup.Budgets[i].Emitter.ProfileID = mappedProfileID
-			}
-		}
-		if err := validateBudgetInput(&backup.Budgets[i]); err != nil {
-			return err
-		}
-	}
-
-	if err := s.profileRepo.ReplaceAll(ctx, profiles); err != nil {
-		return err
-	}
-	if err := s.clientRepo.ReplaceAll(ctx, backup.Clients); err != nil {
-		return err
-	}
-	if err := s.contactRepo.ReplaceAll(ctx, backup.Contacts); err != nil {
-		return err
-	}
-	if err := s.invoiceRepo.ReplaceAll(ctx, backup.Invoices); err != nil {
-		return err
-	}
-	if err := s.budgetRepo.ReplaceAll(ctx, backup.Budgets); err != nil {
-		return err
-	}
-	return nil
+	return backup, nil
 }
 
 func validateSettings(settings *domain.Settings) error {
@@ -332,43 +241,36 @@ func validateSettings(settings *domain.Settings) error {
 	return nil
 }
 
-func dedupeClients(clients []domain.Client) []domain.Client {
-	seen := make(map[string]struct{}, len(clients))
-	result := make([]domain.Client, 0, len(clients))
-	for _, client := range clients {
-		key := strings.ToLower(strings.TrimSpace(client.TaxID))
-		if key == "" {
-			key = strings.ToLower(strings.Join([]string{
-				strings.TrimSpace(client.Name),
-				strings.TrimSpace(client.Address),
-				strings.TrimSpace(client.City),
-				strings.TrimSpace(client.Email),
-			}, "|"))
-		}
-		if _, exists := seen[key]; exists {
-			continue
-		}
-		seen[key] = struct{}{}
-		result = append(result, client)
+func clientKey(c domain.Client) (string, string) {
+	if taxID := strings.TrimSpace(c.TaxID); taxID != "" {
+		return c.ProfileID, strings.ToLower(taxID)
 	}
-	return result
+	return c.ProfileID, strings.ToLower(strings.Join([]string{strings.TrimSpace(c.Name), strings.TrimSpace(c.Address), strings.TrimSpace(c.City), strings.TrimSpace(c.Email)}, "|"))
 }
 
-func dedupeContacts(contacts []domain.Contact) []domain.Contact {
-	seen := make(map[string]struct{}, len(contacts))
-	result := make([]domain.Contact, 0, len(contacts))
-	for _, contact := range contacts {
-		key := strings.ToLower(strings.Join([]string{
-			strings.TrimSpace(contact.Email),
-			strings.TrimSpace(contact.Name),
-			strings.TrimSpace(contact.Company),
-			strings.TrimSpace(contact.Phone),
-		}, "|"))
-		if _, exists := seen[key]; exists {
-			continue
+func contactKey(c domain.Contact) (string, string) {
+	return c.ProfileID, strings.ToLower(strings.Join([]string{strings.TrimSpace(c.Email), strings.TrimSpace(c.Name), strings.TrimSpace(c.Company), strings.TrimSpace(c.Phone)}, "|"))
+}
+
+func missingEntries[T any](profiles []domain.Profile, rows []T, identify func(T) (string, string), copyTo func(T, string) T) []T {
+	type entry struct{ profile, key string }
+	seen := make(map[entry]bool, len(rows))
+	byKey := make(map[string]T, len(rows))
+	for _, row := range rows {
+		owner, key := identify(row)
+		seen[entry{owner, key}] = true
+		if _, ok := byKey[key]; !ok {
+			byKey[key] = row
 		}
-		seen[key] = struct{}{}
-		result = append(result, contact)
 	}
-	return result
+	var copies []T
+	for _, p := range profiles {
+		id := p.ID.Hex()
+		for key, row := range byKey {
+			if !seen[entry{id, key}] {
+				copies = append(copies, copyTo(row, id))
+			}
+		}
+	}
+	return copies
 }

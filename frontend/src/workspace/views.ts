@@ -1,0 +1,41 @@
+import {
+  BookUser, CalendarDays, FilePenLine, FilePlus2, FileText, Landmark, LayoutDashboard,
+  Plus, Receipt, ReceiptText, Repeat2, Settings, Users, type LucideIcon,
+} from 'lucide-react'
+import { blank, type Tab } from './tabs'
+
+export type View = { path: string; name: string; icon: LucideIcon }
+export const dashboard = { path: '/dashboard', name: 'Resumen', icon: LayoutDashboard }
+export const settings = { path: '/settings', name: 'Configuración', icon: Settings }
+export const groups = [
+  { title: 'Facturación', views: [
+    { path: '/invoices', name: 'Facturas', icon: ReceiptText },
+    { path: '/budgets', name: 'Presupuestos', icon: FileText },
+    { path: '/invoice-schedules', name: 'Programaciones', icon: Repeat2 },
+  ] },
+  { title: 'Finanzas', views: [
+    { path: '/expenses', name: 'Gastos', icon: Receipt },
+    { path: '/bank-movements', name: 'Banco', icon: Landmark },
+    { path: '/fiscal-calendar', name: 'Calendario fiscal', icon: CalendarDays },
+  ] },
+  { title: 'Agenda', views: [
+    { path: '/clients', name: 'Clientes', icon: Users },
+    { path: '/contacts', name: 'Contactos', icon: BookUser },
+  ] },
+]
+export const shortcuts = [
+  { path: '/invoices/new', name: 'Nueva factura', icon: FilePlus2 },
+  { path: '/budgets/new', name: 'Nuevo presupuesto', icon: FilePenLine },
+]
+export const views = [dashboard, ...groups.flatMap(group => group.views), settings, ...shortcuts]
+const empty = { path: blank, name: 'Nueva pestaña', icon: Plus }
+
+export function describe({ path, number }: Pick<Tab, 'path' | 'number'>): View {
+  const exact = views.find(view => view.path === path)
+  if (exact) return exact
+  const match = path.match(/^\/(invoices|budgets)\/([\w-]+)(\/edit)?$/)
+  if (!match) return empty
+  const invoice = match[1] === 'invoices'
+  const name = invoice ? 'Factura' : 'Presupuesto'
+  return { path, name: (match[3] ? 'Editar ' + name.toLowerCase() : name) + (number ? ' ' + number : ''), icon: invoice ? ReceiptText : FileText }
+}

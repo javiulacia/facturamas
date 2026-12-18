@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { notarize } from '@electron/notarize'
 
-const appPath = resolve(process.env.MAC_APP_PATH || 'out/Facturamas-darwin-arm64/Facturamas.app')
+const appPath = resolve(process.env.MAC_APP_PATH || join(process.env.MAC_OUT_DIR || 'out', 'Facturamas-darwin-arm64/Facturamas.app'))
 
 function getCredentials() {
   if (process.env.APPLE_NOTARY_KEYCHAIN_PROFILE) {

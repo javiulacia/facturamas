@@ -37,10 +37,7 @@ func (r *MongoClientRepository) GetByID(ctx context.Context, profileID string, i
 	}
 
 	result := &domain.Client{}
-	filter := bson.M{"_id": objectID}
-	if profileID != "" {
-		filter["profileId"] = profileID
-	}
+	filter := bson.M{"_id": objectID, "profileId": profileID}
 	err = r.collection.FindOne(ctx, filter).Decode(result)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
@@ -76,11 +73,7 @@ func (r *MongoClientRepository) GetAll(ctx context.Context, profileID string) ([
 	return clients, nil
 }
 
-func (r *MongoClientRepository) ReplaceAll(ctx context.Context, clients []domain.Client) error {
-	if _, err := r.collection.DeleteMany(ctx, bson.M{}); err != nil {
-		return err
-	}
-
+func (r *MongoClientRepository) CreateMany(ctx context.Context, clients []domain.Client) error {
 	if len(clients) == 0 {
 		return nil
 	}
@@ -111,21 +104,24 @@ func (r *MongoClientRepository) Update(ctx context.Context, id string, client *d
 	}
 
 	client.UpdatedAt = time.Now()
-	_, err = r.collection.UpdateOne(
+	result, err := r.collection.UpdateOne(
 		ctx,
-		bson.M{"_id": objectID},
+		bson.M{"_id": objectID, "profileId": client.ProfileID},
 		bson.M{"$set": client},
 	)
+	if err == nil && result.MatchedCount == 0 {
+		return errors.New("client not found")
+	}
 	return err
 }
 
-func (r *MongoClientRepository) Delete(ctx context.Context, id string) error {
+func (r *MongoClientRepository) Delete(ctx context.Context, profileID, id string) error {
 	objectID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {
 		return err
 	}
 
-	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": objectID})
+	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": objectID, "profileId": profileID})
 	if err != nil {
 		return err
 	}
@@ -138,10 +134,9 @@ func (r *MongoClientRepository) Delete(ctx context.Context, id string) error {
 }
 
 func (r *MongoClientRepository) DeleteAll(ctx context.Context, profileID string) error {
-	filter := bson.M{}
-	if profileID != "" {
-		filter["profileId"] = profileID
+	if _, err := primitive.ObjectIDFromHex(profileID); err != nil {
+		return err
 	}
-	_, err := r.collection.DeleteMany(ctx, filter)
+	_, err := r.collection.DeleteMany(ctx, bson.M{"profileId": profileID})
 	return err
 }

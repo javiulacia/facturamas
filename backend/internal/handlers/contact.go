@@ -63,8 +63,7 @@ func (h *ContactHandler) UpdateContact(c *gin.Context) {
 		return
 	}
 
-	updated, _ := h.service.GetContact(c.Request.Context(), getProfileID(c), c.Param("id"))
-	c.JSON(http.StatusOK, updated)
+	h.GetContact(c)
 }
 
 func (h *ContactHandler) DeleteContact(c *gin.Context) {

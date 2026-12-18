@@ -8,3 +8,12 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+interface Window {
+  invoicesDesktop?: {
+    platform: 'desktop'
+    os: string
+    nativeCommands: boolean
+    backups?: import('./types/backup').CloudBackups
+  }
+}

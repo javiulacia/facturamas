@@ -61,8 +61,7 @@ func (h *BudgetHandler) UpdateBudget(c *gin.Context) {
 		return
 	}
 
-	updated, _ := h.service.GetBudget(c.Request.Context(), getProfileID(c), c.Param("id"))
-	c.JSON(http.StatusOK, updated)
+	h.GetBudget(c)
 }
 
 func (h *BudgetHandler) DeleteBudget(c *gin.Context) {

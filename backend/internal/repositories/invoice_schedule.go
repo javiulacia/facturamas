@@ -38,10 +38,7 @@ func (r *MongoInvoiceScheduleRepository) GetByID(ctx context.Context, profileID 
 		return nil, err
 	}
 
-	filter := bson.M{"_id": objectID}
-	if profileID != "" {
-		filter["profileId"] = profileID
-	}
+	filter := bson.M{"_id": objectID, "profileId": profileID}
 
 	result := &domain.InvoiceSchedule{}
 	err = r.collection.FindOne(ctx, filter).Decode(result)
@@ -76,7 +73,7 @@ func (r *MongoInvoiceScheduleRepository) GetAll(ctx context.Context, profileID s
 	return schedules, nil
 }
 
-func (r *MongoInvoiceScheduleRepository) GetDueSchedules(ctx context.Context, now time.Time) ([]domain.InvoiceSchedule, error) {
+func (r *MongoInvoiceScheduleRepository) GetDueSchedules(ctx context.Context, profileID string, now time.Time) ([]domain.InvoiceSchedule, error) {
 	filter := bson.M{
 		"active": true,
 		"nextRunDate": bson.M{
@@ -89,6 +86,9 @@ func (r *MongoInvoiceScheduleRepository) GetDueSchedules(ctx context.Context, no
 		},
 	}
 
+	if profileID != "" {
+		filter["profileId"] = profileID
+	}
 	cursor, err := r.collection.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "nextRunDate", Value: 1}}))
 	if err != nil {
 		return nil, err
@@ -112,17 +112,24 @@ func (r *MongoInvoiceScheduleRepository) Update(ctx context.Context, id string, 
 	}
 
 	schedule.UpdatedAt = time.Now()
-	_, err = r.collection.UpdateOne(ctx, bson.M{"_id": objectID}, bson.M{"$set": schedule})
+	update := bson.M{"$set": schedule}
+	if schedule.EndDate.IsZero() {
+		update["$unset"] = bson.M{"endDate": ""}
+	}
+	result, err := r.collection.UpdateOne(ctx, bson.M{"_id": objectID, "profileId": schedule.ProfileID}, update)
+	if err == nil && result.MatchedCount == 0 {
+		return errors.New("invoice schedule not found")
+	}
 	return err
 }
 
-func (r *MongoInvoiceScheduleRepository) Delete(ctx context.Context, id string) error {
+func (r *MongoInvoiceScheduleRepository) Delete(ctx context.Context, profileID, id string) error {
 	objectID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {
 		return err
 	}
 
-	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": objectID})
+	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": objectID, "profileId": profileID})
 	if err != nil {
 		return err
 	}

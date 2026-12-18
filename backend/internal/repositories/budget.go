@@ -38,10 +38,7 @@ func (r *MongoBudgetRepository) GetByID(ctx context.Context, profileID string, i
 		return nil, err
 	}
 
-	filter := bson.M{"_id": objectID}
-	if profileID != "" {
-		filter["profileId"] = profileID
-	}
+	filter := bson.M{"_id": objectID, "profileId": profileID}
 
 	result := &domain.Budget{}
 	err = r.collection.FindOne(ctx, filter).Decode(result)
@@ -74,34 +71,6 @@ func (r *MongoBudgetRepository) GetAll(ctx context.Context, profileID string) ([
 		budgets = []domain.Budget{}
 	}
 	return budgets, nil
-}
-
-func (r *MongoBudgetRepository) ReplaceAll(ctx context.Context, budgets []domain.Budget) error {
-	if _, err := r.collection.DeleteMany(ctx, bson.M{}); err != nil {
-		return err
-	}
-
-	if len(budgets) == 0 {
-		return nil
-	}
-
-	now := time.Now()
-	docs := make([]interface{}, 0, len(budgets))
-	for i := range budgets {
-		if budgets[i].ID.IsZero() {
-			budgets[i].ID = primitive.NewObjectID()
-		}
-		if budgets[i].CreatedAt.IsZero() {
-			budgets[i].CreatedAt = now
-		}
-		if budgets[i].UpdatedAt.IsZero() {
-			budgets[i].UpdatedAt = budgets[i].CreatedAt
-		}
-		docs = append(docs, budgets[i])
-	}
-
-	_, err := r.collection.InsertMany(ctx, docs)
-	return err
 }
 
 func (r *MongoBudgetRepository) GetUsedSequencesBySeries(ctx context.Context, profileID string, series string) ([]int64, error) {
@@ -149,21 +118,24 @@ func (r *MongoBudgetRepository) Update(ctx context.Context, id string, budget *d
 	}
 
 	budget.UpdatedAt = time.Now()
-	_, err = r.collection.UpdateOne(
+	result, err := r.collection.UpdateOne(
 		ctx,
-		bson.M{"_id": objectID},
+		bson.M{"_id": objectID, "profileId": budget.ProfileID},
 		bson.M{"$set": budget},
 	)
+	if err == nil && result.MatchedCount == 0 {
+		return errors.New("budget not found")
+	}
 	return err
 }
 
-func (r *MongoBudgetRepository) Delete(ctx context.Context, id string) error {
+func (r *MongoBudgetRepository) Delete(ctx context.Context, profileID, id string) error {
 	objectID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {
 		return err
 	}
 
-	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": objectID})
+	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": objectID, "profileId": profileID})
 	if err != nil {
 		return err
 	}
@@ -174,10 +146,9 @@ func (r *MongoBudgetRepository) Delete(ctx context.Context, id string) error {
 }
 
 func (r *MongoBudgetRepository) DeleteAll(ctx context.Context, profileID string) error {
-	filter := bson.M{}
-	if profileID != "" {
-		filter["profileId"] = profileID
+	if _, err := primitive.ObjectIDFromHex(profileID); err != nil {
+		return err
 	}
-	_, err := r.collection.DeleteMany(ctx, filter)
+	_, err := r.collection.DeleteMany(ctx, bson.M{"profileId": profileID})
 	return err
 }

@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!tsconfig*.json
+!vite.config.ts
+!postcss.config.js
+!tailwind.config.js
+!public/
+!public/**
+!src/
+!src/**
+**/.env*
+**/.npmrc
+**/.DS_Store
+**/node_modules
+**/*.log

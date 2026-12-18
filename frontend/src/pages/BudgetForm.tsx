@@ -1,11 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useTabStatus } from '../workspace/refresh'
+import { useCollection } from '../hooks/useCollection'
+import { useDocument } from '../hooks/useDocument'
+import LoadError from '../components/LoadError'
+import { DocumentErrors, TaxOptions } from '../components/DocumentFields'
+import { clientSnapshot, matchClientId, newLine, previewDocument } from '../utils/billing'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useFieldArray, useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { budgetsAPI, clientsAPI } from '../services/api'
-import { BillingUnit, Budget, Client, InvoiceLine, Profile } from '../types'
+import { formResolver } from '../utils/formResolver'
+import { apiError, budgetsAPI, clientsAPI } from '../services/api'
+import { BillingUnit, Budget, Client, Profile } from '../types'
 import { BudgetSchema } from '../utils/validation'
-import { calculateLineTotal, formatCurrency, formatDate } from '../utils'
+import { dateInput, formatCurrency, formatDate, getDefaultInvoiceDates } from '../utils'
 
 interface BudgetFormProps {
   activeProfile: Profile | null
@@ -24,23 +30,13 @@ function FieldValue({ label, value }: { label: string; value?: string }) {
 
 function getDefaultBudget(settings: Profile | null): Budget {
   return {
-    issueDate: new Date().toISOString().split('T')[0],
+    issueDate: getDefaultInvoiceDates().issueDate,
     validUntil: '',
     status: 'draft',
     billingUnit: 'hours',
-    lines: [{
-      description: '',
-      quantity: 1,
-      unitPrice: 0,
-      vat: settings?.defaultVat || 21,
-      withholding: settings?.defaultWithholding || 15,
-      subtotal: 0,
-      vatAmount: 0,
-      withholdingAmount: 0,
-      lineTotal: 0,
-    }],
+    lines: [newLine(settings)],
     currency: settings?.defaultCurrency || 'EUR',
-    client: { name: '', taxId: '', address: '', city: '', postalCode: '', country: '', email: '' },
+    client: clientSnapshot(),
     notes: '',
   }
 }
@@ -74,17 +70,16 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
   const navigate = useNavigate()
   const isReadOnly = mode === 'view'
   const isEditing = mode === 'edit'
-  const [loading, setLoading] = useState(mode !== 'create')
   const [saving, setSaving] = useState(false)
   const [converting, setConverting] = useState(false)
-  const [clients, setClients] = useState<Client[]>([])
+  const { rows: clients, failed: clientsFailed, reload: reloadClients } = useCollection(clientsAPI.listClients, !isReadOnly)
   const [clientSearch, setClientSearch] = useState('')
   const [showClientResults, setShowClientResults] = useState(false)
   const [clientSelectionError, setClientSelectionError] = useState('')
   const isCompanyProfile = activeProfile?.type === 'company'
 
-  const { control, register, handleSubmit, reset, setValue, watch } = useForm<Budget>({
-    resolver: zodResolver(BudgetSchema),
+  const { control, register, handleSubmit, reset, setValue, watch, formState: { isDirty, errors } } = useForm<Budget>({
+    resolver: formResolver<Budget>(BudgetSchema),
     defaultValues: getDefaultBudget(settings),
   })
 
@@ -94,17 +89,9 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
   })
 
   const values = watch()
+  useTabStatus(mode !== 'view' && isDirty, values.number)
   const isServiceBilling = values.billingUnit === 'service'
-  const defaultVat = settings?.defaultVat || 21
-  const defaultWithholding = isCompanyProfile ? 0 : (settings?.defaultWithholding || 15)
-  const lines = fields.map((field, index) => ({
-    ...field,
-    description: watch(`lines.${index}.description`) || '',
-    quantity: isServiceBilling ? 1 : Number(watch(`lines.${index}.quantity`) || 0),
-    unitPrice: Number(watch(`lines.${index}.unitPrice`) || 0),
-    vat: Number.isFinite(Number(watch(`lines.${index}.vat`))) ? Number(watch(`lines.${index}.vat`)) : defaultVat,
-    withholding: Number.isFinite(Number(watch(`lines.${index}.withholding`))) ? Number(watch(`lines.${index}.withholding`)) : defaultWithholding,
-  }))
+  const { lines, totals, grandTotal } = previewDocument(values.lines, isServiceBilling, isCompanyProfile)
 
   const filteredClients = useMemo(() => {
     const term = clientSearch.trim().toLowerCase()
@@ -119,77 +106,32 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
       .slice(0, 8)
   }, [clients, clientSearch])
 
-  useEffect(() => {
-    loadClients()
-  }, [activeProfile?.id])
-
-  useEffect(() => {
-    if (mode === 'create') {
-      reset(getDefaultBudget(settings))
-      setLoading(false)
-      setClientSearch('')
-      setClientSelectionError('')
-      return
-    }
-
-    if (id) {
-      loadBudget(id)
-    }
-  }, [id, mode, settings, reset])
-
-  useEffect(() => {
-    if (!isCompanyProfile) return
-    lines.forEach((_, index) => {
-      setValue(`lines.${index}.withholding`, 0, { shouldDirty: false })
+  const applyDocument = useCallback((budget: Budget) => {
+    reset({
+      ...budget,
+      status: budget.status || 'draft',
+      issueDate: dateInput(budget.issueDate),
+      validUntil: dateInput(budget.validUntil),
+      notes: budget.notes || '',
     })
-  }, [isCompanyProfile, lines, setValue])
+    setClientSearch(budget.client?.name || '')
+    setClientSelectionError('')
+  }, [reset])
+  const { status, reload } = useDocument(id, budgetsAPI.getBudget, applyDocument, isReadOnly)
 
   useEffect(() => {
-    if (!isServiceBilling) return
-    lines.forEach((_, index) => {
-      setValue(`lines.${index}.quantity`, 1, { shouldDirty: false })
-    })
-  }, [isServiceBilling, lines, setValue])
+    if (!isServiceBilling || isReadOnly) return
+    fields.forEach((_, index) => setValue(`lines.${index}.quantity`, 1))
+  }, [fields, isServiceBilling, isReadOnly, setValue])
 
-  const loadClients = async () => {
-    try {
-      const response = await clientsAPI.listClients()
-      setClients(Array.isArray(response.data) ? response.data : [])
-    } catch (error) {
-      console.error('Failed to load clients:', error)
-    }
-  }
-
-  const loadBudget = async (budgetId: string) => {
-    try {
-      const response = await budgetsAPI.getBudget(budgetId)
-      const budget = response.data
-      reset({
-        ...budget,
-        status: budget.status || 'draft',
-        issueDate: budget.issueDate ? new Date(budget.issueDate).toISOString().split('T')[0] : '',
-        validUntil: budget.validUntil ? new Date(budget.validUntil).toISOString().split('T')[0] : '',
-        notes: budget.notes || '',
-      })
-      setClientSearch(budget.client?.name || '')
-      setClientSelectionError('')
-    } catch (error) {
-      console.error('Failed to load budget:', error)
-      alert('Error al cargar el presupuesto')
-    } finally {
-      setLoading(false)
-    }
-  }
+  useEffect(() => {
+    if (isReadOnly || values.client.id) return
+    const id = matchClientId(clients, values.client.taxId)
+    if (id) setValue('client.id', id)
+  }, [clients, isReadOnly, values.client.id, values.client.taxId, setValue])
 
   const selectClient = (client: Client) => {
-    setValue('client.id', client.id)
-    setValue('client.name', client.name, { shouldValidate: true })
-    setValue('client.taxId', client.taxId, { shouldValidate: true })
-    setValue('client.address', client.address, { shouldValidate: true })
-    setValue('client.city', client.city, { shouldValidate: true })
-    setValue('client.postalCode', client.postalCode, { shouldValidate: true })
-    setValue('client.country', client.country, { shouldValidate: true })
-    setValue('client.email', client.email || '', { shouldValidate: true })
+    setValue('client', clientSnapshot(client), { shouldDirty: true, shouldValidate: true })
     setClientSearch(client.name)
     setShowClientResults(false)
     setClientSelectionError('')
@@ -218,15 +160,14 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
 
       if (isEditing && id) {
         await budgetsAPI.updateBudget(id, budgetData)
-        navigate(`/budgets/${id}`)
+        navigate(`/budgets/${id}`, { replace: true })
         return
       }
 
       const response = await budgetsAPI.createBudget(budgetData)
-      navigate(response.data?.id ? `/budgets/${response.data.id}` : '/budgets')
-    } catch (error: any) {
-      console.error('Failed to save budget:', error)
-      alert(`Error: ${error.response?.data?.error || 'Error al guardar el presupuesto'}`)
+      navigate(response.data?.id ? `/budgets/${response.data.id}` : '/budgets', { replace: true })
+    } catch (error) {
+      alert(apiError(error, 'Error al guardar el presupuesto'))
     } finally {
       setSaving(false)
     }
@@ -244,31 +185,15 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
         return
       }
       navigate('/invoices')
-    } catch (error: any) {
-      console.error('Failed to convert budget:', error)
-      alert(`Error: ${error.response?.data?.error || 'Error al convertir el presupuesto'}`)
+    } catch (error) {
+      alert(apiError(error, 'Error al convertir el presupuesto'))
     } finally {
       setConverting(false)
     }
   }
 
-  const totals = useMemo(() => {
-    return lines.reduce((acc, line: InvoiceLine) => {
-      const subtotal = (line.quantity || 0) * (line.unitPrice || 0)
-      const vatAmount = subtotal * (((typeof line.vat === 'number' ? line.vat : defaultVat) || 0) / 100)
-      const withholdingAmount = subtotal * (((typeof line.withholding === 'number' ? line.withholding : defaultWithholding) || 0) / 100)
-
-      return {
-        subtotal: acc.subtotal + subtotal,
-        vatAmount: acc.vatAmount + vatAmount,
-        withholdingAmount: acc.withholdingAmount + (isCompanyProfile ? 0 : withholdingAmount),
-      }
-    }, { subtotal: 0, vatAmount: 0, withholdingAmount: 0 })
-  }, [defaultVat, defaultWithholding, isCompanyProfile, lines])
-
-  const grandTotal = totals.subtotal + totals.vatAmount - totals.withholdingAmount
-
-  if (loading) {
+  if (status === 'failed') return <LoadError name="el presupuesto" retry={reload} />
+  if (status === 'loading') {
     return <div className="text-center text-gray-500">Cargando presupuesto...</div>
   }
 
@@ -344,7 +269,7 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
                     <td className="px-4 py-3 text-right text-gray-700">{line.vat}%</td>
                     {!isCompanyProfile && <td className="px-4 py-3 text-right text-gray-700">{line.withholding}%</td>}
                     <td className="px-4 py-3 text-right font-medium text-gray-900">
-                      {formatCurrency(calculateLineTotal(values.billingUnit === 'service' ? 1 : line.quantity, line.unitPrice, line.vat, isCompanyProfile ? 0 : line.withholding), values.currency)}
+                      {formatCurrency(line.lineTotal, values.currency)}
                     </td>
                   </tr>
                 ))}
@@ -357,7 +282,7 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
           <div className="ml-auto max-w-sm space-y-2 border-t pt-4">
             <div className="flex justify-between"><span className="text-gray-600">Subtotal:</span><span className="font-medium">{formatCurrency(totals.subtotal, values.currency)}</span></div>
             <div className="flex justify-between"><span className="text-gray-600">IVA:</span><span className="font-medium">{formatCurrency(totals.vatAmount, values.currency)}</span></div>
-            {!isCompanyProfile && <div className="flex justify-between"><span className="text-gray-600">IRPF:</span><span className="font-medium">-{formatCurrency(totals.withholdingAmount, values.currency)}</span></div>}
+            {!isCompanyProfile && <div className="flex justify-between"><span className="text-gray-600">IRPF:</span><span className="font-medium">{formatCurrency(-totals.withholdingAmount || 0, values.currency)}</span></div>}
             <div className="flex justify-between border-t pt-2 text-lg font-bold"><span>Total:</span><span>{formatCurrency(grandTotal, values.currency)}</span></div>
           </div>
         </div>
@@ -390,6 +315,7 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
         <input type="hidden" {...register('client.country')} />
         <input type="hidden" {...register('client.email')} />
 
+        {clientsFailed && <LoadError name="la lista de clientes" retry={reloadClients} />}
         <div className="mb-5">
           <label className="block text-sm font-medium text-gray-700">Buscar cliente guardado</label>
           <div className="relative mt-1">
@@ -400,6 +326,9 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
                 setClientSearch(event.target.value)
                 setShowClientResults(true)
                 setClientSelectionError('')
+                if (values.client.id || values.client.name) {
+                  setValue('client', clientSnapshot(), { shouldDirty: true })
+                }
               }}
               onFocus={() => setShowClientResults(true)}
               className="w-full rounded-md border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -494,23 +423,18 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
                   </td>
                   <td className="px-4 py-2">
                     <select {...register(`lines.${index}.vat`, { valueAsNumber: true })} className="w-full rounded border border-gray-300 px-2 py-1 text-right text-sm">
-                      <option value={21}>21%</option>
-                      <option value={10}>10%</option>
-                      <option value={4}>4%</option>
-                      <option value={0}>0%</option>
+                      <TaxOptions tax="IVA" initial={field.vat} />
                     </select>
                   </td>
                   {!isCompanyProfile && (
                     <td className="px-4 py-2">
                       <select {...register(`lines.${index}.withholding`, { valueAsNumber: true })} className="w-full rounded border border-gray-300 px-2 py-1 text-right text-sm">
-                        <option value={15}>15%</option>
-                        <option value={7}>7%</option>
-                        <option value={0}>0%</option>
+                        <TaxOptions tax="IRPF" initial={field.withholding} />
                       </select>
                     </td>
                   )}
                   <td className="px-4 py-2 text-right text-sm font-medium text-gray-900">
-                    {formatCurrency(calculateLineTotal(isServiceBilling ? 1 : (lines[index]?.quantity || 0), lines[index]?.unitPrice || 0, lines[index]?.vat ?? defaultVat, isCompanyProfile ? 0 : (lines[index]?.withholding ?? defaultWithholding)), values.currency)}
+                    {formatCurrency(lines[index]?.lineTotal ?? 0, values.currency)}
                   </td>
                   <td className="px-4 py-2 text-center">
                     <button type="button" onClick={() => remove(index)} className="text-sm font-medium text-red-600 hover:text-red-900">x</button>
@@ -522,7 +446,7 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
         </div>
         <button
           type="button"
-          onClick={() => append({ description: '', quantity: 1, unitPrice: 0, vat: defaultVat, withholding: isCompanyProfile ? 0 : defaultWithholding, subtotal: 0, vatAmount: 0, withholdingAmount: 0, lineTotal: 0 })}
+          onClick={() => append(newLine(settings))}
           className="mt-4 rounded-md bg-blue-50 px-4 py-2 text-sm font-medium text-blue-600 hover:bg-blue-100"
         >
           + Añadir línea
@@ -539,12 +463,13 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
           <div className="w-full space-y-2 border-t pt-4">
             <div className="flex justify-between"><span className="text-gray-600">Subtotal:</span><span className="font-medium">{formatCurrency(totals.subtotal, values.currency)}</span></div>
             <div className="flex justify-between"><span className="text-gray-600">IVA:</span><span className="font-medium">{formatCurrency(totals.vatAmount, values.currency)}</span></div>
-            {!isCompanyProfile && <div className="flex justify-between"><span className="text-gray-600">IRPF:</span><span className="font-medium">-{formatCurrency(totals.withholdingAmount, values.currency)}</span></div>}
+            {!isCompanyProfile && <div className="flex justify-between"><span className="text-gray-600">IRPF:</span><span className="font-medium">{formatCurrency(-totals.withholdingAmount || 0, values.currency)}</span></div>}
             <div className="flex justify-between border-t pt-2 text-lg font-bold"><span>Total:</span><span>{formatCurrency(grandTotal, values.currency)}</span></div>
           </div>
         </div>
       </div>
 
+      <DocumentErrors errors={errors} />
       <div className="flex justify-end gap-3 pb-8">
         <button type="button" onClick={() => navigate(isEditing && id ? `/budgets/${id}` : '/budgets')} className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
           Cancelar

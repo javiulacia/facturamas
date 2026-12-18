@@ -1,7 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowRight, ChartColumn, ChevronLeft, ChevronRight, FilePlus2, FileText,
+  Import, Plus, Table2, UserPlus,
+} from 'lucide-react'
+import { useRefreshOnChange } from '../workspace/refresh'
 import { budgetsAPI, invoicesAPI, invoiceSchedulesAPI } from '../services/api'
 import { Budget, Invoice, InvoiceLine, InvoiceSchedule, Profile } from '../types'
-import { calculateLineTotal, formatCurrency } from '../utils'
+import { calculateLineTotal, formatCurrency, formatDate } from '../utils'
+import './dashboard-obsidian.css'
 
 interface DashboardPageProps {
   activeProfile: Profile | null
@@ -22,7 +29,7 @@ function startOfDay(date: Date) {
 }
 
 function parseDate(value?: string | Date) {
-  if (!value) return null
+  if (!value || String(value).startsWith('0001-01-01')) return null
   const date = value instanceof Date ? value : new Date(value)
   return Number.isNaN(date.getTime()) ? null : date
 }
@@ -57,13 +64,110 @@ function advanceScheduleDate(date: Date, frequency: InvoiceSchedule['frequency']
   return next
 }
 
-function StatCard({ label, value, note }: { label: string; value: string; note: string }) {
+const series = [
+  { key: 'invoiced', label: 'Facturado', title: 'Facturas emitidas y pagadas', path: '/invoices' },
+  { key: 'budgeted', label: 'Presupuestado', title: 'Presupuestos abiertos, enviados o aceptados', path: '/budgets' },
+  { key: 'scheduled', label: 'Programado', title: 'Emisiones automáticas previstas hasta fin de año', path: '/invoice-schedules' },
+] as const
+
+function total(month: MonthSummary) {
+  return month.invoiced + month.budgeted + month.scheduled
+}
+
+interface SummaryProps {
+  months: MonthSummary[]
+  currency: string
+}
+
+function ForecastTable({ months, currency }: SummaryProps) {
   return (
-    <article className="rounded-lg bg-white p-5 shadow">
-      <p className="text-sm font-medium text-gray-500">{label}</p>
-      <p className="mt-2 text-3xl font-bold text-gray-900">{value}</p>
-      <p className="mt-2 text-sm text-gray-500">{note}</p>
-    </article>
+    <div className="overview-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Mes</th>
+            {series.map(item => <th key={item.key}>{item.label}</th>)}
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {months.map(month => (
+            <tr key={month.label}>
+              <th scope="row">{month.label}</th>
+              {series.map(({ key }) => <td key={key}>{formatCurrency(month[key], currency)}</td>)}
+              <td>{formatCurrency(total(month), currency)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// Keep credits below the zero line even when another series has a positive value.
+function ForecastChart({ months, currency }: SummaryProps) {
+  const values = months.map(month => series.map(({ key }) => month[key]))
+  const upper = Math.max(...values.map(row => row.reduce((sum, n) => sum + Math.max(0, n), 0)))
+  const lower = Math.min(...values.map(row => row.reduce((sum, n) => sum + Math.min(0, n), 0)))
+  const step = (upper - lower) / 4
+  if (!step) return <p className="overview-empty">No hay importes para este año.</p>
+  const unit = 10 ** Math.floor(Math.log10(step))
+  const tick = Math.ceil(step / unit) * unit
+  const top = Math.ceil(upper / tick)
+  const bottom = Math.floor(lower / tick)
+  const range = (top - bottom) * tick
+  const axis = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, notation: 'compact' })
+  return (
+    <div className="overview-chart">
+      <div className="overview-axis" aria-hidden="true">
+        {Array.from({ length: top - bottom + 1 }, (_, index) => {
+          const value = (top - index) * tick
+          return <span key={index} data-base={value === 0}>{axis.format(value)}</span>
+        })}
+      </div>
+      <div className="overview-columns">
+        {months.map(month => (
+          <div className="overview-column" tabIndex={0} key={month.label} role="img"
+            aria-label={[month.label, ...series.map(({ key, label }) => label + ' ' + formatCurrency(month[key], currency)), 'Total ' + formatCurrency(total(month), currency)].join(', ')}>
+            {top > 0 && (
+              <div className="overview-stack" style={{ top: 0, height: top * tick / range * 100 + '%' }}>
+                {series.map(({ key }) => month[key] > 0 &&
+                  <div key={key} className={'overview-' + key} style={{ height: month[key] / (top * tick) * 100 + '%' }} />)}
+              </div>
+            )}
+            {bottom < 0 && (
+              <div className="overview-stack negative" style={{ bottom: 0, height: -bottom * tick / range * 100 + '%' }}>
+                {series.map(({ key }) => month[key] < 0 &&
+                  <div key={key} className={'overview-' + key} style={{ height: month[key] / (bottom * tick) * 100 + '%' }} />)}
+              </div>
+            )}
+            <span className="overview-month">{month.label}</span>
+            <div className="overview-tooltip">
+              <strong>{month.label} <span>{formatCurrency(total(month), currency)}</span></strong>
+              {series.map(({ key, label }) => (
+                <div key={key}>{label} <span>{formatCurrency(month[key], currency)}</span></div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Welcome({ showSummary }: { showSummary: () => void }) {
+  return (
+    <div className="overview overview-welcome">
+      <h1>Bienvenido a Facturamas</h1>
+      <p>Empieza a trabajar con este perfil o recupera tus datos desde una copia de seguridad.</p>
+      <div className="overview-start">
+        <Link to="/invoices/new"><FilePlus2 />Crear una factura</Link>
+        <Link to="/budgets/new"><FileText />Preparar un presupuesto</Link>
+        <Link to="/clients"><UserPlus />Añadir un cliente</Link>
+        <Link to="/settings#backups"><Import />Importar una copia de seguridad</Link>
+      </div>
+      <button className="overview-link" onClick={showSummary}>Ver resumen anual <ArrowRight /></button>
+    </div>
   )
 }
 
@@ -71,52 +175,58 @@ export default function DashboardPage({ activeProfile }: DashboardPageProps) {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [budgets, setBudgets] = useState<Budget[]>([])
   const [schedules, setSchedules] = useState<InvoiceSchedule[]>([])
-  const [loading, setLoading] = useState(true)
-  const year = new Date().getFullYear()
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [showTable, setShowTable] = useState(false)
+  const [showSummary, setShowSummary] = useState(false)
+  const [year, setYear] = useState(() => new Date().getFullYear())
+  const [selectedCurrency, setSelectedCurrency] = useState('')
+  const request = useRef(0)
 
-  useEffect(() => {
-    loadDashboard()
-  }, [activeProfile?.id])
-
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
+    const id = ++request.current
     try {
-      setLoading(true)
       const [invoicesResponse, budgetsResponse, schedulesResponse] = await Promise.all([
         invoicesAPI.listInvoices(),
         budgetsAPI.listBudgets(),
         invoiceSchedulesAPI.listSchedules(),
       ])
-
+      if (request.current !== id) return
       setInvoices(Array.isArray(invoicesResponse.data) ? invoicesResponse.data : [])
       setBudgets(Array.isArray(budgetsResponse.data) ? budgetsResponse.data : [])
       setSchedules(Array.isArray(schedulesResponse.data) ? schedulesResponse.data : [])
-    } catch (error) {
-      console.error('Failed to load dashboard:', error)
-      setInvoices([])
-      setBudgets([])
-      setSchedules([])
-    } finally {
-      setLoading(false)
+      setStatus('ready')
+    } catch {
+      if (request.current === id) setStatus('error')
     }
-  }
+  }, [])
+
+  useRefreshOnChange(loadDashboard)
+  useEffect(() => {
+    setStatus('loading')
+    setSelectedCurrency('')
+    setShowSummary(false)
+    void loadDashboard()
+    return () => { request.current++ }
+  }, [activeProfile?.id, loadDashboard])
+
+  const fallbackCurrency = activeProfile?.defaultCurrency || 'EUR'
+  const currencies = Array.from(new Set([...invoices, ...budgets, ...schedules].map(item => item.currency || fallbackCurrency)))
+  const currency = currencies.includes(selectedCurrency) ? selectedCurrency : currencies[0] || fallbackCurrency
 
   const dashboard = useMemo(() => {
     const months: MonthSummary[] = monthLabels.map((label, month) => ({
-      month,
-      label,
-      invoiced: 0,
-      budgeted: 0,
-      scheduled: 0,
+      month, label, invoiced: 0, budgeted: 0, scheduled: 0,
     }))
-
-    invoices.forEach((invoice) => {
-      const issueDate = parseDate(invoice.issueDate)
-      if (!issueDate || !sameYear(issueDate, year)) return
-      months[issueDate.getMonth()].invoiced += invoice.grandTotal || 0
+    const issued = invoices.filter(invoice => {
+      const date = parseDate(invoice.issueDate)
+      return date && sameYear(date, year) && (invoice.currency || fallbackCurrency) === currency
     })
 
-    budgets.forEach((budget) => {
-      if (budget.status === 'rejected' || budget.status === 'converted') return
+    issued.forEach(invoice => {
+      months[new Date(invoice.issueDate).getMonth()].invoiced += invoice.grandTotal || 0
+    })
+    budgets.forEach(budget => {
+      if ((budget.currency || fallbackCurrency) !== currency || budget.status === 'rejected' || budget.status === 'converted') return
       const budgetDate = parseDate(budget.validUntil) || parseDate(budget.issueDate)
       if (!budgetDate || !sameYear(budgetDate, year)) return
       months[budgetDate.getMonth()].budgeted += budget.grandTotal || 0
@@ -125,119 +235,96 @@ export default function DashboardPage({ activeProfile }: DashboardPageProps) {
     const today = startOfDay(new Date())
     const yearEnd = new Date(year, 11, 31, 23, 59, 59)
 
-    schedules.forEach((schedule) => {
-      if (!schedule.active) return
-
-      let nextRunDate = parseDate(schedule.nextRunDate) || parseDate(schedule.startDate)
-      if (!nextRunDate) return
-
+    schedules.forEach(schedule => {
+      if (!schedule.active || (schedule.currency || fallbackCurrency) !== currency) return
+      let date = parseDate(schedule.nextRunDate) || parseDate(schedule.startDate)
+      if (!date) return
       const endDate = parseDate(schedule.endDate)
-      const scheduleAmount = scheduleTotal(schedule)
-
-      while (nextRunDate <= yearEnd) {
-        if (endDate && nextRunDate > endDate) break
-
-        if (nextRunDate >= today && sameYear(nextRunDate, year)) {
-          months[nextRunDate.getMonth()].scheduled += scheduleAmount
-        }
-
-        const advancedDate = advanceScheduleDate(nextRunDate, schedule.frequency, schedule.interval)
-        if (advancedDate <= nextRunDate) break
-        nextRunDate = advancedDate
+      const amount = scheduleTotal(schedule)
+      while (date <= yearEnd) {
+        if (endDate && date > endDate) break
+        if (date >= today && sameYear(date, year)) months[date.getMonth()].scheduled += amount
+        const next = advanceScheduleDate(date, schedule.frequency, schedule.interval)
+        if (next <= date) break
+        date = next
       }
     })
 
-    const totalInvoiced = months.reduce((sum, month) => sum + month.invoiced, 0)
-    const totalBudgeted = months.reduce((sum, month) => sum + month.budgeted, 0)
-    const totalScheduled = months.reduce((sum, month) => sum + month.scheduled, 0)
-    const annualProjection = months.reduce((sum, month) => sum + month.invoiced + month.budgeted + month.scheduled, 0)
-
     return {
       months,
-      totalInvoiced,
-      totalBudgeted,
-      totalScheduled,
-      annualProjection,
+      projection: months.reduce((sum, month) => sum + total(month), 0),
+      latest: issued.sort((a, b) => +new Date(b.issueDate) - +new Date(a.issueDate)).slice(0, 5),
     }
-  }, [budgets, invoices, schedules, year])
+  }, [budgets, currency, fallbackCurrency, invoices, schedules, year])
 
-  const currency = invoices[0]?.currency || budgets[0]?.currency || schedules[0]?.currency || activeProfile?.defaultCurrency || 'EUR'
-  const maxMonthTotal = Math.max(
-    ...dashboard.months.map((month) => month.invoiced + month.budgeted + month.scheduled),
-    1
-  )
-
-  if (loading) {
-    return <div className="text-center text-gray-500">Cargando dashboard...</div>
+  if (status === 'loading') return <div className="overview-empty" role="status">Cargando resumen…</div>
+  if (status === 'error') {
+    return <div className="overview" role="alert">
+      No se ha podido cargar el resumen. <button className="overview-link" onClick={loadDashboard}>Reintentar</button>
+    </div>
+  }
+  if (!showSummary && !invoices.length && !budgets.length && !schedules.length) {
+    return <Welcome showSummary={() => setShowSummary(true)} />
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-        {activeProfile && <p className="mt-2 text-sm text-gray-500">Resumen anual de {activeProfile.name} para {year}.</p>}
+    <div className="overview">
+      <div className="overview-heading">
+        <h1>Resumen anual</h1>
+        <div className="overview-controls">
+          {currencies.length > 1 && <select aria-label="Moneda" value={currency} onChange={event => setSelectedCurrency(event.target.value)}>
+            {currencies.map(code => <option key={code}>{code}</option>)}
+          </select>}
+          <div className="overview-switch">
+            <button aria-label="Año anterior" disabled={year <= 1900} onClick={() => setYear(year - 1)}><ChevronLeft /></button>
+            <span aria-live="polite">{year}</span>
+            <button aria-label="Año siguiente" disabled={year >= 2100} onClick={() => setYear(year + 1)}><ChevronRight /></button>
+          </div>
+          <Link className="overview-create" to="/invoices/new"><Plus />Nueva factura</Link>
+        </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Total facturado"
-          value={formatCurrency(dashboard.totalInvoiced, currency)}
-          note="Facturas emitidas y pagadas del año actual."
-        />
-        <StatCard
-          label="Total presupuestado"
-          value={formatCurrency(dashboard.totalBudgeted, currency)}
-          note="Presupuestos abiertos, enviados o aceptados."
-        />
-        <StatCard
-          label="Total programado"
-          value={formatCurrency(dashboard.totalScheduled, currency)}
-          note="Facturas recurrentes previstas hasta fin de año."
-        />
-        <StatCard
-          label="Proyección anual"
-          value={formatCurrency(dashboard.annualProjection, currency)}
-          note="Facturado + presupuestado + programado."
-        />
+      <div className="overview-stats">
+        {series.map(({ key, path, title, label }) => (
+          <Link to={path} key={key} title={title}>
+            <span><i className={'overview-' + key} />{label}</span>
+            <strong>{formatCurrency(dashboard.months.reduce((sum, month) => sum + month[key], 0), currency)}</strong>
+          </Link>
+        ))}
+        <div title="Facturado, presupuestado y programado">
+          <span>Proyección anual</span>
+          <strong>{formatCurrency(dashboard.projection, currency)}</strong>
+        </div>
       </div>
 
-      <section className="rounded-lg bg-white p-4 shadow sm:p-6">
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold text-gray-900">Previsión de facturación por meses</h2>
-          <p className="mt-2 text-sm text-gray-500">Distribución mensual de facturas emitidas, presupuestos vigentes y facturas programadas.</p>
+      <section>
+        <div className="overview-heading">
+          <h2>Previsión mensual</h2>
+          <div className="overview-switch">
+            <button aria-label="Gráfico mensual" title="Gráfico" aria-pressed={!showTable} onClick={() => setShowTable(false)}><ChartColumn /></button>
+            <button aria-label="Tabla mensual" title="Tabla" aria-pressed={showTable} onClick={() => setShowTable(true)}><Table2 /></button>
+          </div>
         </div>
+        {showTable
+          ? <ForecastTable months={dashboard.months} currency={currency} />
+          : <ForecastChart months={dashboard.months} currency={currency} />}
+      </section>
 
-        <div className="space-y-4">
-          {dashboard.months.map((month) => {
-            const monthTotal = month.invoiced + month.budgeted + month.scheduled
-            const invoicedWidth = `${(month.invoiced / maxMonthTotal) * 100}%`
-            const budgetedWidth = `${(month.budgeted / maxMonthTotal) * 100}%`
-            const scheduledWidth = `${(month.scheduled / maxMonthTotal) * 100}%`
-
-            return (
-              <div key={month.label} className="grid gap-3 lg:grid-cols-[64px_minmax(0,1fr)_160px] lg:items-center">
-                <div className="text-sm font-semibold text-gray-700">{month.label}</div>
-                <div className="h-8 overflow-hidden rounded-md bg-gray-100">
-                  <div className="flex h-full">
-                    <div className="bg-blue-600" style={{ width: invoicedWidth }} title={`Facturado: ${formatCurrency(month.invoiced, currency)}`} />
-                    <div className="bg-amber-500" style={{ width: budgetedWidth }} title={`Presupuestado: ${formatCurrency(month.budgeted, currency)}`} />
-                    <div className="bg-emerald-500" style={{ width: scheduledWidth }} title={`Programado: ${formatCurrency(month.scheduled, currency)}`} />
-                  </div>
-                </div>
-                <div className="text-sm font-semibold text-gray-900 lg:text-right">{formatCurrency(monthTotal, currency)}</div>
-                <div className="text-xs text-gray-500 lg:col-start-2">
-                  Facturado {formatCurrency(month.invoiced, currency)} · Presupuestado {formatCurrency(month.budgeted, currency)} · Programado {formatCurrency(month.scheduled, currency)}
-                </div>
-              </div>
-            )
-          })}
+      <section>
+        <div className="overview-heading">
+          <h2>Últimas facturas</h2>
+          <Link className="overview-link" to="/invoices">Ver todas <ArrowRight /></Link>
         </div>
-
-        <div className="mt-6 flex flex-wrap gap-3 text-xs text-gray-600">
-          <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-blue-600" />Facturado</span>
-          <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-amber-500" />Presupuestado</span>
-          <span className="inline-flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-emerald-500" />Programado</span>
-        </div>
+        {!dashboard.latest.length && <p className="overview-empty">No hay facturas en {currency} para {year}.</p>}
+        {dashboard.latest.map(invoice => (
+          <Link className="overview-invoice" key={invoice.id} to={'/invoices/' + invoice.id}>
+            <span><FileText />{invoice.number}</span>
+            <span>{invoice.client.name}</span>
+            <span>{formatDate(invoice.issueDate)}</span>
+            <span className={invoice.status === 'paid' ? 'paid' : ''}>{invoice.status === 'paid' ? 'Pagada' : 'Emitida'}</span>
+            <strong>{formatCurrency(invoice.grandTotal || 0, currency)}</strong>
+          </Link>
+        ))}
       </section>
     </div>
   )

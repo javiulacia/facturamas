@@ -22,6 +22,11 @@ func NewMongoProfileRepository(db *mongo.Database) *MongoProfileRepository {
 	}
 }
 
+func (r *MongoProfileRepository) Create(ctx context.Context, profile *domain.Profile) error {
+	_, err := r.collection.InsertOne(ctx, profile)
+	return err
+}
+
 func (r *MongoProfileRepository) GetDefault(ctx context.Context) (*domain.Profile, error) {
 	profile := &domain.Profile{}
 	err := r.collection.FindOne(
@@ -31,7 +36,7 @@ func (r *MongoProfileRepository) GetDefault(ctx context.Context) (*domain.Profil
 	).Decode(profile)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
-			return nil, errors.New("profile not found")
+			return nil, domain.ErrProfileNotFound
 		}
 		return nil, err
 	}
@@ -48,20 +53,7 @@ func (r *MongoProfileRepository) GetByID(ctx context.Context, id string) (*domai
 	err = r.collection.FindOne(ctx, bson.M{"_id": objectID}).Decode(profile)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
-			return nil, errors.New("profile not found")
-		}
-		return nil, err
-	}
-
-	return profile, nil
-}
-
-func (r *MongoProfileRepository) GetByKey(ctx context.Context, key string) (*domain.Profile, error) {
-	profile := &domain.Profile{}
-	err := r.collection.FindOne(ctx, bson.M{"key": key}).Decode(profile)
-	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
-			return nil, errors.New("profile not found")
+			return nil, domain.ErrProfileNotFound
 		}
 		return nil, err
 	}
@@ -91,34 +83,6 @@ func (r *MongoProfileRepository) GetAll(ctx context.Context) ([]domain.Profile, 
 	return profiles, nil
 }
 
-func (r *MongoProfileRepository) ReplaceAll(ctx context.Context, profiles []domain.Profile) error {
-	if _, err := r.collection.DeleteMany(ctx, bson.M{}); err != nil {
-		return err
-	}
-
-	if len(profiles) == 0 {
-		return nil
-	}
-
-	now := time.Now()
-	docs := make([]interface{}, 0, len(profiles))
-	for i := range profiles {
-		if profiles[i].ID.IsZero() {
-			profiles[i].ID = primitive.NewObjectID()
-		}
-		if profiles[i].CreatedAt.IsZero() {
-			profiles[i].CreatedAt = now
-		}
-		if profiles[i].UpdatedAt.IsZero() {
-			profiles[i].UpdatedAt = profiles[i].CreatedAt
-		}
-		docs = append(docs, profiles[i])
-	}
-
-	_, err := r.collection.InsertMany(ctx, docs)
-	return err
-}
-
 func (r *MongoProfileRepository) Update(ctx context.Context, id string, profile *domain.Profile) error {
 	objectID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {
@@ -130,11 +94,20 @@ func (r *MongoProfileRepository) Update(ctx context.Context, id string, profile 
 		profile.CreatedAt = profile.UpdatedAt
 	}
 
-	_, err = r.collection.UpdateOne(
-		ctx,
-		bson.M{"_id": objectID},
-		bson.M{"$set": profile},
-		options.Update().SetUpsert(true),
-	)
+	result, err := r.collection.UpdateOne(ctx, bson.M{"_id": objectID}, bson.M{"$set": profile})
+	if err == nil && result.MatchedCount == 0 {
+		return domain.ErrProfileNotFound
+	}
+	return err
+}
+
+// AdvanceSequence updates only the legacy profile mirror. The counters collection
+// is authoritative and concurrent billing must never overwrite profile edits.
+func (r *MongoProfileRepository) AdvanceSequence(ctx context.Context, profileID, series string, sequence int64) error {
+	id, err := primitive.ObjectIDFromHex(profileID)
+	if err != nil {
+		return err
+	}
+	_, err = r.collection.UpdateOne(ctx, bson.M{"_id": id, "defaultSeries": series}, bson.M{"$max": bson.M{"sequenceCounter": sequence}})
 	return err
 }

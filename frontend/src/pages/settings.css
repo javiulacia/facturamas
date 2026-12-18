@@ -1,0 +1,122 @@
+/* Use the space of the active tab, including when either sidebar is open. */
+.fm-document.fm-page:has(> .prefs) { max-width: none; }
+.prefs { font-size: 13.5px; padding-top: 6px; }
+.prefs [hidden] { display: none; }
+.prefs h1 { font-weight: 680; letter-spacing: -.035em; }
+.prefs header p, .prefs h2, .prefs nav button, .prefs-btn, .prefs-link,
+.prefs-check, .prefs-toggle label, .prefs-folder .prefs-row > span { display: flex; align-items: center; gap: 8px; }
+.prefs svg { width: 16px; height: 16px; flex-shrink: 0; }
+.prefs p, .prefs dl, .prefs-check { line-height: 1.55; color: var(--doc-muted); }
+.prefs header p { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.prefs nav {
+  display: flex;
+  gap: clamp(14px, 2.4cqi, 32px);
+  margin: 18px 0 23px;
+  border-bottom: 1px solid var(--doc-line);
+}
+.prefs nav button {
+  position: relative;
+  padding: 10px 0 12px;
+  color: #b7b7b7;
+  font-weight: 500;
+  text-align: left;
+}
+.prefs nav button:hover { color: white; }
+.prefs nav button[aria-pressed=true] { color: var(--accent-text); }
+.prefs nav button[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--accent);
+}
+.prefs nav i { background: var(--accent-text); border-radius: 50%; width: 6px; height: 6px; flex: none; }
+.prefs-columns {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(16px, 1.8cqi, 32px);
+}
+.prefs-panel {
+  background: var(--doc-panel);
+  border: 1px solid var(--doc-line);
+  border-radius: 9px;
+  padding: clamp(18px, 2cqi, 32px);
+  min-width: 0;
+  container: prefs-panel / inline-size;
+}
+.prefs-panel h2 { font-size: 16px; font-weight: 600; letter-spacing: -.018em; line-height: 1.35; }
+.prefs-panel h2 svg { width: 18px; height: 18px; color: #b4b4b4; }
+.prefs hr { margin-block: 24px; border-color: var(--doc-line); }
+.prefs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px 14px; margin-top: 18px; }
+.prefs-grid.pairs, .prefs-schedule .prefs-grid:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.prefs-grid label, .prefs-folder > span { min-width: 0; color: #c4c4c4; font-weight: 500; font-size: 13px; }
+.prefs-grid label.wide { grid-column: span 2; }
+.prefs-grid label.full { grid-column: 1 / -1; }
+.prefs-grid :is(input, select) { display: block; width: 100%; height: 36px; border: 1px solid; margin-top: 5px; padding: 6px 10px; font-weight: 400; }
+.prefs-grid small { display: block; color: var(--doc-negative); font-size: 12px; margin-top: 4px; }
+.prefs-grid input[aria-invalid=true] { border-color: var(--doc-negative); }
+.prefs-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+.prefs-actions.end { justify-content: flex-end; }
+.prefs-actions > p { margin-right: auto; }
+.prefs-btn {
+  justify-content: center;
+  font-weight: 500;
+  font-size: 13px;
+  color: #e6e6e6;
+  padding: 7px 13px;
+  min-height: 34px;
+  background: #323232;
+  border: 1px solid #494949;
+  border-radius: 6px;
+}
+.prefs-btn:hover:enabled { background: #404040; }
+.prefs-btn.primary { background: var(--accent-button); color: white; border-color: transparent; }
+.prefs-btn.primary:hover:enabled { background: var(--accent-button-hover); }
+.prefs-btn.danger { color: var(--doc-negative); border-color: #784b4b; background: transparent; }
+.prefs-btn.danger:hover:enabled { background: #482d2d; }
+.prefs-panel p { margin-top: 13px; }
+.prefs-panel p strong { font-weight: 500; color: var(--text); }
+.prefs-panel .prefs-footnote, .prefs-panel .prefs-file { margin-top: 12px; font-size: 12px; }
+.prefs p.prefs-warning { color: var(--doc-negative); }
+.prefs p.prefs-success { color: var(--doc-positive); }
+.prefs-panel > .prefs-btn, .prefs-check { margin-top: 17px; }
+.prefs-check { cursor: pointer; color: #ccc; }
+.prefs .prefs-check input { flex-shrink: 0; margin: 0; }
+.prefs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.prefs-link { font-size: 12px; color: var(--accent-text); }
+.prefs-toggle { margin-top: 18px; padding-top: 17px; border-top: 1px solid var(--doc-line); }
+.prefs-toggle label { position: relative; font-weight: 500; gap: 10px; cursor: pointer; }
+.prefs-toggle input { position: absolute; width: 34px; height: 20px; opacity: 0 !important; }
+.prefs-toggle label span { background: #555; width: 34px; height: 20px; display: flex; padding: 3px; border-radius: 12px; }
+.prefs-toggle label span::before { content: ''; width: 14px; border-radius: 50%; background: #fff; transition: transform .12s; }
+.prefs-toggle input:checked + span { background: var(--accent-button); }
+.prefs-toggle input:checked + span::before { transform: translateX(14px); }
+.prefs-toggle input:focus-visible + span { outline: 2px solid var(--accent-focus); outline-offset: 3px; }
+.prefs-toggle input:disabled + span { opacity: .6; }
+.prefs-schedule { min-width: 0; }
+.prefs-folder { margin-top: 18px; }
+.prefs-folder .prefs-row { margin-top: 5px; }
+.prefs-folder .prefs-row > span { flex: 1; min-width: 135px; overflow-wrap: anywhere; }
+.prefs-folder .prefs-row svg { color: var(--accent-text); }
+.prefs-folder p { margin-top: 6px; font-size: 12px; }
+.prefs dl { padding-block: 13px; margin-top: 18px; border-block: 1px solid var(--doc-line); font-size: 13px; }
+.prefs dl div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.prefs dl div + div { margin-top: 6px; }
+.prefs dd { color: var(--doc-text); font-variant-numeric: tabular-nums; }
+.prefs-reset { border-top: 1px solid var(--doc-line); display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 18px; margin-top: 18px; }
+.prefs-reset p { flex: 1; min-width: min(185px, 100%); margin-top: 0; }
+@container page (width < 790px) {
+  .prefs-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@container page (width < 550px) {
+  .prefs nav { gap: 12px; margin-block: 12px 16px; }
+  .prefs nav button { font-size: 12px; }
+  .prefs nav button svg { display: none; }
+  .prefs-actions .prefs-btn { flex: auto; }
+  .prefs-panel { padding: 15px; }
+}
+@container prefs-panel (width < 335px) {
+  .prefs-grid, .prefs-grid.pairs, .prefs-schedule .prefs-grid:has(> :nth-child(2):last-child) { grid-template-columns: 1fr; }
+  .prefs-grid label.wide { grid-column: auto; }
+}

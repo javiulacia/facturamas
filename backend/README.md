@@ -18,6 +18,10 @@ internal/
 
 ## API Endpoints
 
+### Profiles
+- `GET /api/profiles` returns `[]` on a fresh installation. Startup never creates sample profiles.
+- `POST /api/profiles` creates the first profile without a profile header. The first profile becomes the default. Subsequent requests leave existing profiles and preferences unchanged.
+
 ### Settings
 - `GET /api/settings` - Get current settings
 - `PUT /api/settings` - Update settings
@@ -36,7 +40,7 @@ internal/
 ## Running Locally
 
 ### Prerequisites
-- Go 1.22+
+- Go 1.26+
 - MongoDB running
 
 ### Setup
@@ -55,7 +59,7 @@ cp .env.example .env
 
 4. Run:
 ```bash
-go run cmd/main.go
+go run ./cmd
 ```
 
 API will be available at `http://localhost:3000`
@@ -69,7 +73,7 @@ docker build -t facturamas-api .
 
 Run container:
 ```bash
-docker run -p 3000:3000 \
+docker run -p 127.0.0.1:3000:3000 \
   -e MONGODB_URI=mongodb://mongo:27017 \
   -e DB_NAME=facturamas \
   facturamas-api
@@ -77,7 +81,7 @@ docker run -p 3000:3000 \
 
 ## Invoice Number Generation
 
-Invoice numbers are generated atomically using MongoDB's findOneAndUpdate operation with the sequence counter in settings. Format: `{SERIES}-{SEQUENCE}` (e.g., `2026-00001`)
+The server reserves each sequence number atomically per profile and series in MongoDB. A failed insert after a reservation may leave a gap. Format: `{SERIES}-{SEQUENCE}` (e.g., `2026-00001`)
 
 ## Data Validation
 

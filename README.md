@@ -22,6 +22,8 @@ Está pensada para autónomos, freelancers y pequeñas empresas que necesitan em
 
 ### Perfiles de facturación
 
+- Al abrir Facturamas sin datos aparece **Crea tu primer perfil**. Elige **Sociedad** o **Autónomo** y completa tus datos fiscales. También puedes restaurar una copia JSON desde esa pantalla.
+- El primer perfil se activa al crearlo. Cada instalación nueva empieza sin clientes, facturas, presupuestos ni programaciones de ejemplo.
 - Soporte para múltiples perfiles de facturación.
 - Configuración independiente de datos fiscales, serie, moneda, IVA e IRPF.
 - Cambio rápido de perfil activo desde la interfaz.
@@ -68,11 +70,11 @@ Está pensada para autónomos, freelancers y pequeñas empresas que necesitan em
 - Sección de calendario fiscal.
 - Vista orientativa de obligaciones y fechas relevantes para el perfil activo.
 
-### Backups
+### Copias de seguridad
 
-- Exportación manual de backup JSON.
-- Importación de backup JSON.
-- El backup incluye perfiles, configuración, clientes, contactos, facturas y presupuestos.
+- Descarga y restauración de archivos JSON por perfil, incluidos los adjuntos disponibles.
+- Programación opcional en iCloud Drive para Mac y recuperación de copias pendientes al desbloquear.
+- Las copias generales antiguas siguen siendo compatibles y requieren confirmación antes de reemplazar todos los perfiles.
 
 ## Privacidad y almacenamiento
 
@@ -102,7 +104,7 @@ Esto permite reemplazar la app por una versión nueva sin perder facturas, presu
 
 ### Backend
 
-- Go 1.22
+- Go 1.26
 - Gin
 - MongoDB Driver
 - Generación de PDFs con gofpdf
@@ -119,19 +121,37 @@ Esto permite reemplazar la app por una versión nueva sin perder facturas, presu
 
 Para ejecutar el proyecto en local:
 
-- Go 1.22+
-- Node.js 18+
+- Go 1.26+
+- Node.js 24+
 - npm
 - Docker y Docker Compose, opcional para entorno web local
 - MongoDB, si se ejecuta el backend fuera del contenedor o fuera de la app Electron
 
+## Verificación
+
+Instala las dependencias con `npm ci --prefix frontend` y `npm ci --prefix desktop`. Desde la raíz, ejecuta `bash scripts/check.sh` para revisar formato, pruebas, compilación web y configuración. Con `--audit` también necesitas `govulncheck` y acceso a los avisos de dependencias. Para incluir las pruebas de integración define `FACTURAMAS_TEST_MONGOD` con la ruta del ejecutable `mongod`. Las pruebas crean sus propias bases de datos temporales.
+
+Consulta la [auditoría de producción](AUDITORIA.md) antes de distribuir la aplicación o habilitar acceso desde otros equipos.
+
 ## Inicio rápido con Docker
 
-Desde la raíz del proyecto:
+En una instalación nueva ejecuta `./start.sh` desde la raíz del proyecto. Los servicios se publican en la interfaz local del equipo.
+
+### Migración de Docker
+
+Si ya tienes un contenedor antiguo sin volumen de logotipos, exporta primero las copias de los perfiles. Antes de recrear el contenedor guarda su directorio de logotipos si existe. Desde el mismo proyecto y con el mismo nombre de Compose puedes transferirlos al volumen nuevo con estos comandos. Conserva la carpeta temporal hasta que hayas verificado los documentos.
 
 ```bash
-docker compose up --build
+logos="$(mktemp -d)" &&
+docker cp facturamas-backend:/root/storage/logos/. "$logos/" &&
+docker compose build &&
+docker compose stop backend &&
+docker compose up --no-start --force-recreate --no-deps backend &&
+docker cp "$logos/." facturamas-backend:/root/storage/logos/ &&
+docker compose up
 ```
+
+Si no existe ese directorio en la versión anterior, basta con `docker compose up --build` después de comprobar que dispones de las copias. Mantén los volúmenes de datos de MongoDB y de PDF.
 
 Servicios por defecto:
 
@@ -147,7 +167,7 @@ Servicios por defecto:
 cd backend
 cp .env.example .env
 go mod download
-go run cmd/main.go
+go run ./cmd
 ```
 
 ### Frontend
@@ -155,7 +175,7 @@ go run cmd/main.go
 ```bash
 cd frontend
 cp .env.example .env
-npm install
+npm ci
 npm run dev
 ```
 
@@ -167,7 +187,7 @@ La carpeta `desktop/` contiene el wrapper Electron que ejecuta Facturamas como a
 
 ```bash
 cd desktop
-npm install
+npm ci
 npm run dev
 ```
 
@@ -242,15 +262,18 @@ facturamas/
 
 ## API REST principal
 
+La aplicación envía el perfil en `X-Profile-Id`. Las copias individuales requieren esta cabecera. La exportación sin `scope` se conserva para consumidores antiguos y contiene todos los perfiles. Las importaciones individuales indican `scope=profile` y `profileId` en la URL.
+
 ### Perfiles y configuración
 
 ```text
 GET    /api/profiles
+POST   /api/profiles
 GET    /api/profiles/:id
 PUT    /api/profiles/:id
 GET    /api/settings
 PUT    /api/settings
-GET    /api/settings/backup
+GET    /api/settings/backup?scope=profile
 POST   /api/settings/import-backup
 POST   /api/settings/sync-profiles
 POST   /api/settings/reset-invoices
@@ -279,6 +302,7 @@ DELETE /api/contacts/:id
 ```text
 GET    /api/invoices
 POST   /api/invoices
+POST   /api/invoices/download-zip
 GET    /api/invoices/:id
 PUT    /api/invoices/:id
 DELETE /api/invoices/:id

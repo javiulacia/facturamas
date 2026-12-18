@@ -61,8 +61,7 @@ func (h *InvoiceScheduleHandler) UpdateSchedule(c *gin.Context) {
 		return
 	}
 
-	updated, _ := h.service.GetSchedule(c.Request.Context(), getProfileID(c), c.Param("id"))
-	c.JSON(http.StatusOK, updated)
+	h.GetSchedule(c)
 }
 
 func (h *InvoiceScheduleHandler) DeleteSchedule(c *gin.Context) {

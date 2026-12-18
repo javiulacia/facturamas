@@ -1,13 +1,37 @@
-import axios from 'axios'
+import { dataChanged } from '../workspace/refresh'
+import type { Client, Contact, Invoice, Budget, InvoiceSchedule, Profile } from '../types'
+import type { NewProfile } from '../utils/newProfile'
+import type { Settings } from '../utils/validation'
+import { readPreference, savePreference } from '../utils/preferences'
+import axios, { isAxiosError } from 'axios'
+import { API_BASE_URL, API_TIMEOUT, FILE_TIMEOUT } from '../constants'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
 export const ACTIVE_PROFILE_STORAGE_KEY = 'invoices.activeProfileId'
 
-const apiClient = axios.create({
+// Axios errors may include full invoice and customer data in config.data.
+// Only surface a message, never log the request or the full error object.
+export function apiError(error: unknown, fallback: string) {
+  if (!isAxiosError(error)) return fallback
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+    return 'Se agotó el tiempo de espera. Comprueba el resultado antes de repetir la operación.'
+  }
+  const message = error.response?.data?.error
+  return typeof message === 'string' && message ? message : fallback
+}
+
+export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: API_TIMEOUT,
   headers: {
     'Content-Type': 'application/json',
   },
+})
+
+apiClient.interceptors.response.use(response => {
+  if (response.config.responseType !== 'blob' && ['post', 'put', 'patch', 'delete'].includes(response.config.method ?? '')) {
+    dataChanged()
+  }
+  return response
 })
 
 const apiOrigin = API_BASE_URL.replace(/\/api$/, '')
@@ -20,58 +44,49 @@ export function resolveAssetUrl(url?: string) {
 }
 
 export function getStoredActiveProfileId() {
-  return window.localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY) || ''
+  // A second browser window can have a different profile. Only use storage
+  // on first load, never to change the profile when refreshing settings.
+  const active = apiClient.defaults.headers.common['X-Profile-Id']
+  return typeof active === 'string' ? active : readPreference(ACTIVE_PROFILE_STORAGE_KEY)
 }
 
 export function setStoredActiveProfileId(profileId: string) {
-  if (profileId) {
-    window.localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, profileId)
-    apiClient.defaults.headers.common['X-Profile-Id'] = profileId
-    return
-  }
-
-  window.localStorage.removeItem(ACTIVE_PROFILE_STORAGE_KEY)
-  delete apiClient.defaults.headers.common['X-Profile-Id']
+  if (profileId) apiClient.defaults.headers.common['X-Profile-Id'] = profileId
+  else delete apiClient.defaults.headers.common['X-Profile-Id']
+  savePreference(ACTIVE_PROFILE_STORAGE_KEY, profileId)
 }
 
-apiClient.interceptors.request.use((config) => {
-  const profileId = getStoredActiveProfileId()
-  if (profileId) {
-    config.headers['X-Profile-Id'] = profileId
-  }
-  return config
-})
-
 export const settingsAPI = {
-  getSettings: () => apiClient.get('/settings'),
-  exportBackup: () => apiClient.get('/settings/backup', { responseType: 'blob' }),
-  importBackup: (backup: any) => apiClient.post('/settings/import-backup', backup),
+  getSettings: (signal?: AbortSignal) => apiClient.get<Settings>('/settings', { signal }),
+  exportBackup: (profileId: string) => apiClient.get<Blob>('/settings/backup', {
+    timeout: FILE_TIMEOUT, params: { scope: 'profile' }, headers: { 'X-Profile-Id': profileId }, responseType: 'blob',
+  }),
+  importBackup: (backup: unknown, profileId?: string) => apiClient.post('/settings/import-backup', backup, {
+    timeout: FILE_TIMEOUT, params: profileId ? { scope: 'profile', profileId } : undefined,
+  }),
   syncProfiles: () => apiClient.post('/settings/sync-profiles'),
-  updateSettings: (settings: any) => apiClient.put('/settings', settings),
+  updateSettings: (settings: Settings) => apiClient.put<Settings>('/settings', settings),
   resetInvoices: () => apiClient.post('/settings/reset-invoices'),
   resetClients: () => apiClient.post('/settings/reset-clients'),
   resetContacts: () => apiClient.post('/settings/reset-contacts'),
 }
 
 export const profilesAPI = {
-  listProfiles: () => apiClient.get('/profiles'),
-  getProfile: (id: string) => apiClient.get(`/profiles/${id}`),
-  updateProfile: (id: string, profile: any) => apiClient.put(`/profiles/${id}`, profile),
+  createProfile: (profile: NewProfile) => apiClient.post<Profile & { id: string }>('/profiles', profile),
+  listProfiles: () => apiClient.get<(Profile & { id: string })[]>('/profiles'),
 }
 
 export const clientsAPI = {
-  listClients: () => apiClient.get('/clients'),
-  getClient: (id: string) => apiClient.get(`/clients/${id}`),
-  createClient: (client: any) => apiClient.post('/clients', client),
-  updateClient: (id: string, client: any) => apiClient.put(`/clients/${id}`, client),
+  listClients: (signal?: AbortSignal) => apiClient.get<Client[]>('/clients', { signal }),
+  createClient: (client: Client) => apiClient.post<Client>('/clients', client),
+  updateClient: (id: string, client: Client) => apiClient.put<Client>(`/clients/${id}`, client),
   deleteClient: (id: string) => apiClient.delete(`/clients/${id}`),
 }
 
 export const contactsAPI = {
-  listContacts: () => apiClient.get('/contacts'),
-  getContact: (id: string) => apiClient.get(`/contacts/${id}`),
-  createContact: (contact: any) => apiClient.post('/contacts', contact),
-  updateContact: (id: string, contact: any) => apiClient.put(`/contacts/${id}`, contact),
+  listContacts: (signal?: AbortSignal) => apiClient.get<Contact[]>('/contacts', { signal }),
+  createContact: (contact: Contact) => apiClient.post<Contact>('/contacts', contact),
+  updateContact: (id: string, contact: Contact) => apiClient.put<Contact>(`/contacts/${id}`, contact),
   deleteContact: (id: string) => apiClient.delete(`/contacts/${id}`),
 }
 
@@ -81,32 +96,33 @@ const withProfileQuery = (path: string, profileId?: string) => {
 }
 
 export const invoicesAPI = {
-  listInvoices: () => apiClient.get('/invoices'),
-  getInvoice: (id: string) => apiClient.get(`/invoices/${id}`),
+  listInvoices: (signal?: AbortSignal) => apiClient.get<Invoice[]>('/invoices', { signal }),
+  getInvoice: (id: string, signal?: AbortSignal) => apiClient.get<Invoice>(`/invoices/${id}`, { signal }),
   getInvoicePdfUrl: (id: string, profileId?: string) => withProfileQuery(`/api/invoices/${id}/pdf`, profileId),
-  getInvoicePdfDownloadUrl: (id: string, profileId?: string) => withProfileQuery(`/api/invoices/${id}/pdf/download`, profileId),
   downloadInvoicePdf: (id: string) => apiClient.get(`/invoices/${id}/pdf/download`, { responseType: 'blob' }),
-  createInvoice: (invoice: any) => apiClient.post('/invoices', invoice),
-  updateInvoice: (id: string, invoice: any) => apiClient.put(`/invoices/${id}`, invoice),
+  downloadZip: (ids: string[], clientName: string, taxId: string) =>
+    apiClient.post<Blob>('/invoices/download-zip', { ids, clientName, taxId }, { timeout: FILE_TIMEOUT, responseType: 'blob' }),
+  createInvoice: (invoice: Invoice) => apiClient.post<Invoice>('/invoices', invoice),
+  setStatus: (id: string, status: Invoice['status']) => apiClient.put<Invoice>(`/invoices/${id}`, { status }),
+  updateInvoice: (id: string, invoice: Invoice) => apiClient.put<Invoice>(`/invoices/${id}`, invoice),
   deleteInvoice: (id: string) => apiClient.delete(`/invoices/${id}`),
-  duplicateInvoice: (id: string) => apiClient.post(`/invoices/${id}/duplicate`),
+  duplicateInvoice: (id: string) => apiClient.post<Invoice>(`/invoices/${id}/duplicate`),
 }
 
 export const budgetsAPI = {
-  listBudgets: () => apiClient.get('/budgets'),
-  getBudget: (id: string) => apiClient.get(`/budgets/${id}`),
-  createBudget: (budget: any) => apiClient.post('/budgets', budget),
-  updateBudget: (id: string, budget: any) => apiClient.put(`/budgets/${id}`, budget),
+  listBudgets: (signal?: AbortSignal) => apiClient.get<Budget[]>('/budgets', { signal }),
+  getBudget: (id: string, signal?: AbortSignal) => apiClient.get<Budget>(`/budgets/${id}`, { signal }),
+  createBudget: (budget: Budget) => apiClient.post<Budget>('/budgets', budget),
+  updateBudget: (id: string, budget: Budget) => apiClient.put<Budget>(`/budgets/${id}`, budget),
   deleteBudget: (id: string) => apiClient.delete(`/budgets/${id}`),
-  duplicateBudget: (id: string) => apiClient.post(`/budgets/${id}/duplicate`),
-  convertToInvoice: (id: string) => apiClient.post(`/budgets/${id}/convert-to-invoice`),
+  duplicateBudget: (id: string) => apiClient.post<Budget>(`/budgets/${id}/duplicate`),
+  convertToInvoice: (id: string) => apiClient.post<Invoice>(`/budgets/${id}/convert-to-invoice`),
 }
 
 export const invoiceSchedulesAPI = {
-  listSchedules: () => apiClient.get('/invoice-schedules'),
-  getSchedule: (id: string) => apiClient.get(`/invoice-schedules/${id}`),
-  createSchedule: (schedule: any) => apiClient.post('/invoice-schedules', schedule),
-  updateSchedule: (id: string, schedule: any) => apiClient.put(`/invoice-schedules/${id}`, schedule),
+  listSchedules: (signal?: AbortSignal) => apiClient.get<InvoiceSchedule[]>('/invoice-schedules', { signal }),
+  createSchedule: (schedule: InvoiceSchedule) => apiClient.post<InvoiceSchedule>('/invoice-schedules', schedule),
+  updateSchedule: (id: string, schedule: InvoiceSchedule) => apiClient.put<InvoiceSchedule>(`/invoice-schedules/${id}`, schedule),
   deleteSchedule: (id: string) => apiClient.delete(`/invoice-schedules/${id}`),
   generateDueInvoices: (id: string) => apiClient.post(`/invoice-schedules/${id}/generate-due`),
 }

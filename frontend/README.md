@@ -31,14 +31,14 @@ tests/                  # Test files
 ## Quick Start
 
 ### Prerequisites
-- Node.js 18+ 
+- Node.js 24+
 - npm or yarn
 
 ### Installation
 
 1. Install dependencies:
 ```bash
-npm install
+npm ci
 ```
 
 2. Create environment file:

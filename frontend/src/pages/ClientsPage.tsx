@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCollection } from '../hooks/useCollection'
+import LoadError from '../components/LoadError'
+import { useTabStatus } from '../workspace/refresh'
+import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { clientsAPI } from '../services/api'
+import { formResolver } from '../utils/formResolver'
+import { apiError, clientsAPI } from '../services/api'
 import { Client, Profile } from '../types'
 import { ClientSchema } from '../utils/validation'
 
@@ -20,33 +23,17 @@ interface ClientsPageProps {
 }
 
 export default function ClientsPage({ activeProfile }: ClientsPageProps) {
-  const [clients, setClients] = useState<Client[]>([])
-  const [loading, setLoading] = useState(true)
+  const { rows: clients, setRows: setClients, loading, failed, reload } = useCollection(clientsAPI.listClients)
   const [saving, setSaving] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<Client>({
-    resolver: zodResolver(ClientSchema),
+  const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<Client>({
+    resolver: formResolver<Client>(ClientSchema),
     defaultValues: emptyClient,
   })
 
-  useEffect(() => {
-    loadClients()
-  }, [activeProfile?.id])
-
-  const loadClients = async () => {
-    try {
-      setLoading(true)
-      const response = await clientsAPI.listClients()
-      setClients(Array.isArray(response.data) ? response.data : [])
-    } catch (error) {
-      console.error('Failed to load clients:', error)
-      alert('Error al cargar los clientes')
-    } finally {
-      setLoading(false)
-    }
-  }
+  useTabStatus(isDirty)
 
   const onSubmit = async (data: Client) => {
     try {
@@ -62,15 +49,15 @@ export default function ClientsPage({ activeProfile }: ClientsPageProps) {
 
       reset(emptyClient)
       setEditingId(null)
-    } catch (error: any) {
-      console.error('Failed to save client:', error)
-      alert(`Error: ${error.response?.data?.error || 'Error al guardar el cliente'}`)
+    } catch (error) {
+      alert(apiError(error, 'Error al guardar el cliente'))
     } finally {
       setSaving(false)
     }
   }
 
   const handleEdit = (client: Client) => {
+    if (saving || (isDirty && !window.confirm('¿Descartar los cambios sin guardar?'))) return
     setEditingId(client.id || null)
     reset({
       name: client.name,
@@ -85,7 +72,7 @@ export default function ClientsPage({ activeProfile }: ClientsPageProps) {
 
   const handleDelete = async (client: Client) => {
     if (!client.id) return
-    if (!window.confirm(`¿Eliminar el cliente ${client.name}?`)) return
+    if (saving || !window.confirm(`¿Eliminar el cliente ${client.name}?`)) return
 
     try {
       await clientsAPI.deleteClient(client.id)
@@ -95,8 +82,7 @@ export default function ClientsPage({ activeProfile }: ClientsPageProps) {
         setEditingId(null)
       }
     } catch (error) {
-      console.error('Failed to delete client:', error)
-      alert('Error al eliminar el cliente')
+      alert(apiError(error, 'Error al eliminar el cliente'))
     }
   }
 
@@ -192,7 +178,7 @@ export default function ClientsPage({ activeProfile }: ClientsPageProps) {
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || loading}
             className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300"
           >
             {saving ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Crear cliente'}
@@ -227,6 +213,8 @@ export default function ClientsPage({ activeProfile }: ClientsPageProps) {
 
         {loading ? (
           <div className="text-center text-gray-500">Cargando clientes...</div>
+        ) : failed ? (
+          <LoadError name="la lista de clientes" retry={reload} />
         ) : filteredClients.length === 0 ? (
           <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-gray-500">
             {searchTerm ? 'No se encontraron clientes' : 'Todavía no has guardado clientes'}

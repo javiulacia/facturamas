@@ -1,7 +1,10 @@
+import { useCollection } from '../hooks/useCollection'
+import LoadError from '../components/LoadError'
+import { totalsByCurrency } from '../utils/billing'
 import type React from 'react'
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { budgetsAPI } from '../services/api'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { apiError, budgetsAPI } from '../services/api'
 import { Budget, Profile } from '../types'
 import { formatCurrency, formatDate } from '../utils'
 
@@ -112,30 +115,12 @@ function getStatusClasses(status?: Budget['status']) {
 }
 
 export default function BudgetsList({ activeProfile }: BudgetsListProps) {
-  const [budgets, setBudgets] = useState<Budget[]>([])
-  const [loading, setLoading] = useState(true)
+  const { rows: budgets, setRows: setBudgets, loading, failed, reload } = useCollection(budgetsAPI.listBudgets)
   const [searchTerm, setSearchTerm] = useState('')
   const [sortKey, setSortKey] = useState<SortKey>('issueDate')
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
   const [convertingId, setConvertingId] = useState<string | null>(null)
   const navigate = useNavigate()
-
-  useEffect(() => {
-    loadBudgets()
-  }, [activeProfile?.id])
-
-  const loadBudgets = async () => {
-    try {
-      setLoading(true)
-      const response = await budgetsAPI.listBudgets()
-      setBudgets(Array.isArray(response.data) ? response.data : [])
-    } catch (error) {
-      console.error('Failed to load budgets:', error)
-      setBudgets([])
-    } finally {
-      setLoading(false)
-    }
-  }
 
   const handleDelete = async (budget: Budget) => {
     if (!budget.id) return
@@ -145,8 +130,7 @@ export default function BudgetsList({ activeProfile }: BudgetsListProps) {
       await budgetsAPI.deleteBudget(budget.id)
       setBudgets((current) => current.filter((item) => item.id !== budget.id))
     } catch (error) {
-      console.error('Failed to delete budget:', error)
-      alert('Error al eliminar el presupuesto')
+      alert(apiError(error, 'Error al eliminar el presupuesto'))
     }
   }
 
@@ -156,8 +140,7 @@ export default function BudgetsList({ activeProfile }: BudgetsListProps) {
       const response = await budgetsAPI.duplicateBudget(budget.id)
       setBudgets((current) => [response.data, ...current])
     } catch (error) {
-      console.error('Failed to duplicate budget:', error)
-      alert('Error al duplicar el presupuesto')
+      alert(apiError(error, 'Error al duplicar el presupuesto'))
     }
   }
 
@@ -172,10 +155,9 @@ export default function BudgetsList({ activeProfile }: BudgetsListProps) {
         navigate(`/invoices/${response.data.id}`)
         return
       }
-      await loadBudgets()
-    } catch (error: any) {
-      console.error('Failed to convert budget:', error)
-      alert(`Error: ${error.response?.data?.error || 'Error al convertir el presupuesto'}`)
+      await reload()
+    } catch (error) {
+      alert(apiError(error, 'Error al convertir el presupuesto'))
     } finally {
       setConvertingId(null)
     }
@@ -219,8 +201,7 @@ export default function BudgetsList({ activeProfile }: BudgetsListProps) {
     return sorted
   }, [filteredBudgets, sortDirection, sortKey])
 
-  const filteredTotal = sortedBudgets.reduce((sum, budget) => sum + (budget.grandTotal || 0), 0)
-  const totalCurrency = sortedBudgets[0]?.currency || 'EUR'
+  const totals = totalsByCurrency(sortedBudgets)
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -246,6 +227,7 @@ export default function BudgetsList({ activeProfile }: BudgetsListProps) {
     </th>
   )
 
+  if (failed) return <LoadError name="la lista de presupuestos" retry={reload} />
   if (loading) {
     return <div className="text-center text-gray-500">Cargando presupuestos...</div>
   }
@@ -282,7 +264,7 @@ export default function BudgetsList({ activeProfile }: BudgetsListProps) {
               <div key={budget.id} className="rounded-lg bg-white p-4 shadow">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-gray-900">{budget.number}</p>
+                    <p className="text-sm font-semibold text-gray-900"><Link className="fm-record" to={`/budgets/${budget.id}`}>{budget.number}</Link></p>
                     <p className="mt-1 text-sm text-gray-600">{budget.client.name}</p>
                   </div>
                   <div className="text-right">
@@ -334,7 +316,7 @@ export default function BudgetsList({ activeProfile }: BudgetsListProps) {
                 <tbody className="divide-y divide-gray-200 bg-white">
                   {sortedBudgets.map((budget) => (
                     <tr key={budget.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 text-sm font-semibold text-gray-900">{budget.number}</td>
+                      <td className="px-6 py-4 text-sm font-semibold text-gray-900"><Link className="fm-record" to={`/budgets/${budget.id}`}>{budget.number}</Link></td>
                       <td className="px-6 py-4 text-sm text-gray-700">{budget.client.name}</td>
                       <td className="px-6 py-4 text-sm text-gray-600">{formatDate(budget.issueDate)}</td>
                       <td className="px-6 py-4 text-sm font-medium text-gray-900">{formatCurrency(budget.grandTotal || 0, budget.currency)}</td>
@@ -368,11 +350,13 @@ export default function BudgetsList({ activeProfile }: BudgetsListProps) {
                   ))}
                 </tbody>
                 <tfoot className="bg-gray-50">
-                  <tr>
-                    <td colSpan={3} className="px-6 py-4 text-right text-sm font-semibold text-gray-700">Total del listado</td>
-                    <td className="px-6 py-4 text-sm font-bold text-gray-900">{formatCurrency(filteredTotal, totalCurrency)}</td>
-                    <td colSpan={2} className="px-6 py-4" />
-                  </tr>
+                  {totals.map(({ currency, total }) => (
+                    <tr key={currency}>
+                      <td colSpan={3} className="px-6 py-4 text-right text-sm font-semibold text-gray-700">Total del listado</td>
+                      <td className="px-6 py-4 text-sm font-bold text-gray-900">{formatCurrency(total, currency)}</td>
+                      <td colSpan={2} className="px-6 py-4" />
+                    </tr>
+                  ))}
                 </tfoot>
               </table>
             </div>

@@ -2,6 +2,8 @@ package domain
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -112,6 +114,12 @@ type EmitterData struct {
 
 // Invoice represents a complete invoice document
 type Invoice struct {
+	Revision          int64              `bson:"revision" json:"-"`
+	NeedsPDF          bool               `bson:"needsPDF" json:"-"`
+	OriginalPDF       *BackupAsset       `bson:"originalPDF" json:"-"`
+	CreationKey       string             `bson:"creationKey" json:"creationKey,omitempty"`
+	ScheduledFor      string             `bson:"scheduledFor" json:"scheduledFor,omitempty"`
+	PDFStatus         string             `bson:"pdfStatus" json:"pdfStatus,omitempty"`
 	ID                primitive.ObjectID `bson:"_id,omitempty" json:"id,omitempty"`
 	ProfileID         string             `bson:"profileId" json:"profileId"`
 	Number            string             `bson:"number" json:"number"`
@@ -130,7 +138,7 @@ type Invoice struct {
 	GrandTotal        float64            `bson:"grandTotal" json:"grandTotal"`
 	Notes             string             `bson:"notes" json:"notes"`
 	Currency          string             `bson:"currency" json:"currency"`
-	PDFFilename       string             `bson:"pdfFilename,omitempty" json:"pdfFilename,omitempty"`
+	PDFFilename       string             `bson:"pdfFilename" json:"pdfFilename,omitempty"`
 	CreatedAt         time.Time          `bson:"createdAt" json:"createdAt"`
 	UpdatedAt         time.Time          `bson:"updatedAt" json:"updatedAt"`
 }
@@ -211,15 +219,22 @@ type Profile struct {
 // changing the existing settings UI contract.
 type Settings = Profile
 
-// InvoiceRepository defines invoice persistence operations
+var (
+	ErrInvoiceNotFound = errors.New("invoice not found")
+	ErrInvoiceConflict = errors.New("La factura ha cambiado. Vuelve a cargarla antes de guardar.")
+	ErrProfileNotFound = errors.New("profile not found")
+)
+
+// InvoiceRepository defines invoice persistence operations.
 type InvoiceRepository interface {
+	ReserveSequence(ctx context.Context, profileID, series string) (int64, error)
 	Create(ctx context.Context, invoice *Invoice) error
 	GetByID(ctx context.Context, profileID string, id string) (*Invoice, error)
 	GetAll(ctx context.Context, profileID string) ([]Invoice, error)
-	GetUsedSequencesBySeries(ctx context.Context, profileID string, series string) ([]int64, error)
-	ReplaceAll(ctx context.Context, invoices []Invoice) error
+	ListWithoutPDF(ctx context.Context, profileID string) ([]Invoice, error)
+	UpdateStatus(ctx context.Context, profileID, id string, status InvoiceStatus) error
 	Update(ctx context.Context, id string, invoice *Invoice) error
-	Delete(ctx context.Context, id string) error
+	Delete(ctx context.Context, profileID, id string) error
 	DeleteAll(ctx context.Context, profileID string) error
 }
 
@@ -228,20 +243,19 @@ type BudgetRepository interface {
 	GetByID(ctx context.Context, profileID string, id string) (*Budget, error)
 	GetAll(ctx context.Context, profileID string) ([]Budget, error)
 	GetUsedSequencesBySeries(ctx context.Context, profileID string, series string) ([]int64, error)
-	ReplaceAll(ctx context.Context, budgets []Budget) error
 	Update(ctx context.Context, id string, budget *Budget) error
-	Delete(ctx context.Context, id string) error
+	Delete(ctx context.Context, profileID, id string) error
 	DeleteAll(ctx context.Context, profileID string) error
 }
 
 // ClientRepository defines client persistence operations.
 type ClientRepository interface {
 	Create(ctx context.Context, client *Client) error
+	CreateMany(ctx context.Context, clients []Client) error
 	GetByID(ctx context.Context, profileID string, id string) (*Client, error)
 	GetAll(ctx context.Context, profileID string) ([]Client, error)
-	ReplaceAll(ctx context.Context, clients []Client) error
 	Update(ctx context.Context, id string, client *Client) error
-	Delete(ctx context.Context, id string) error
+	Delete(ctx context.Context, profileID, id string) error
 	DeleteAll(ctx context.Context, profileID string) error
 }
 
@@ -252,37 +266,54 @@ type ContactRepository interface {
 	Count(ctx context.Context, profileID string) (int64, error)
 	GetByID(ctx context.Context, profileID string, id string) (*Contact, error)
 	GetAll(ctx context.Context, profileID string) ([]Contact, error)
-	ReplaceAll(ctx context.Context, contacts []Contact) error
 	Update(ctx context.Context, id string, contact *Contact) error
-	Delete(ctx context.Context, id string) error
+	Delete(ctx context.Context, profileID, id string) error
 	DeleteAll(ctx context.Context, profileID string) error
 }
 
 type ProfileRepository interface {
+	Create(ctx context.Context, profile *Profile) error
 	GetDefault(ctx context.Context) (*Profile, error)
 	GetByID(ctx context.Context, id string) (*Profile, error)
-	GetByKey(ctx context.Context, key string) (*Profile, error)
 	GetAll(ctx context.Context) ([]Profile, error)
-	ReplaceAll(ctx context.Context, profiles []Profile) error
 	Update(ctx context.Context, id string, profile *Profile) error
+	AdvanceSequence(ctx context.Context, profileID, series string, sequence int64) error
 }
 
 type InvoiceScheduleRepository interface {
 	Create(ctx context.Context, schedule *InvoiceSchedule) error
 	GetByID(ctx context.Context, profileID string, id string) (*InvoiceSchedule, error)
 	GetAll(ctx context.Context, profileID string) ([]InvoiceSchedule, error)
-	GetDueSchedules(ctx context.Context, now time.Time) ([]InvoiceSchedule, error)
+	GetDueSchedules(ctx context.Context, profileID string, now time.Time) ([]InvoiceSchedule, error)
 	Update(ctx context.Context, id string, schedule *InvoiceSchedule) error
-	Delete(ctx context.Context, id string) error
+	Delete(ctx context.Context, profileID, id string) error
 }
 
+type BackupAsset struct {
+	Kind      string `json:"kind"`
+	Reference string `json:"reference"`
+	Filename  string `json:"filename"`
+	SHA256    string `json:"sha256"`
+	Data      []byte `json:"data"`
+}
+type Counter struct {
+	ID    string `json:"id" bson:"_id"`
+	Value int64  `json:"value" bson:"value"`
+}
 type BackupData struct {
-	Version    int       `json:"version"`
-	ExportedAt time.Time `json:"exportedAt"`
-	Settings   Settings  `json:"settings"`
-	Profiles   []Profile `json:"profiles"`
-	Clients    []Client  `json:"clients"`
-	Contacts   []Contact `json:"contacts"`
-	Invoices   []Invoice `json:"invoices"`
-	Budgets    []Budget  `json:"budgets"`
+	Scope         string            `json:"scope,omitempty"`
+	ProfileID     string            `json:"profileId,omitempty"`
+	Schedules     []InvoiceSchedule `json:"schedules"`
+	Expenses      []json.RawMessage `json:"expenses"`
+	BankMovements []json.RawMessage `json:"bankMovements"`
+	Counters      []Counter         `json:"counters"`
+	Assets        []BackupAsset     `json:"assets"`
+	Version       int               `json:"version"`
+	ExportedAt    time.Time         `json:"exportedAt"`
+	Settings      Settings          `json:"settings"`
+	Profiles      []Profile         `json:"profiles"`
+	Clients       []Client          `json:"clients"`
+	Contacts      []Contact         `json:"contacts"`
+	Invoices      []Invoice         `json:"invoices"`
+	Budgets       []Budget          `json:"budgets"`
 }

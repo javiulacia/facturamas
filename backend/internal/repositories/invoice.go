@@ -3,12 +3,16 @@ package repositories
 import (
 	"context"
 	"errors"
-	"sort"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
 
 	"facturamas-api/internal/domain"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 type MongoInvoiceRepository struct {
@@ -22,8 +26,11 @@ func NewMongoInvoiceRepository(db *mongo.Database) *MongoInvoiceRepository {
 }
 
 func (r *MongoInvoiceRepository) Create(ctx context.Context, invoice *domain.Invoice) error {
-	invoice.ID = primitive.NewObjectID()
-	invoice.CreatedAt = primitive.NewDateTimeFromTime(primitive.NewObjectID().Timestamp()).Time()
+	if invoice.ID.IsZero() {
+		invoice.ID = primitive.NewObjectID()
+	}
+	invoice.Revision = 1
+	invoice.CreatedAt = time.Now().UTC().Truncate(time.Millisecond)
 	invoice.UpdatedAt = invoice.CreatedAt
 
 	_, err := r.collection.InsertOne(ctx, invoice)
@@ -37,18 +44,21 @@ func (r *MongoInvoiceRepository) GetByID(ctx context.Context, profileID string, 
 	}
 
 	result := &domain.Invoice{}
-	filter := bson.M{"_id": objectID}
-	if profileID != "" {
-		filter["profileId"] = profileID
-	}
+	filter := bson.M{"_id": objectID, "profileId": profileID}
 	err = r.collection.FindOne(ctx, filter).Decode(result)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
-			return nil, errors.New("invoice not found")
+			return nil, domain.ErrInvoiceNotFound
 		}
 		return nil, err
 	}
 	return result, nil
+}
+
+// Skip potentially large attachments in the dashboard and invoice list.
+// Backup exports still use GetAll and carry the full original PDF.
+func (r *MongoInvoiceRepository) ListWithoutPDF(ctx context.Context, profileID string) ([]domain.Invoice, error) {
+	return r.findInvoices(ctx, bson.M{"profileId": profileID}, options.Find().SetProjection(bson.M{"originalPDF": 0}))
 }
 
 func (r *MongoInvoiceRepository) GetAll(ctx context.Context, profileID string) ([]domain.Invoice, error) {
@@ -57,7 +67,11 @@ func (r *MongoInvoiceRepository) GetAll(ctx context.Context, profileID string) (
 		filter["profileId"] = profileID
 	}
 
-	cursor, err := r.collection.Find(ctx, filter)
+	return r.findInvoices(ctx, filter)
+}
+
+func (r *MongoInvoiceRepository) findInvoices(ctx context.Context, filter bson.M, opts ...*options.FindOptions) ([]domain.Invoice, error) {
+	cursor, err := r.collection.Find(ctx, filter, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -75,73 +89,72 @@ func (r *MongoInvoiceRepository) GetAll(ctx context.Context, profileID string) (
 	return invoices, nil
 }
 
-func (r *MongoInvoiceRepository) ReplaceAll(ctx context.Context, invoices []domain.Invoice) error {
-	if _, err := r.collection.DeleteMany(ctx, bson.M{}); err != nil {
-		return err
+// ReserveSequence atomically advances a single profile/series counter. Older
+// imports can have no counter, a stale one, or gaps in the issued numbers.
+func (r *MongoInvoiceRepository) ReserveSequence(ctx context.Context, profileID, series string) (int64, error) {
+	id, err := primitive.ObjectIDFromHex(profileID)
+	if err != nil || id.IsZero() || series == "" {
+		return 0, errors.New("perfil o serie no válidos")
 	}
 
-	if len(invoices) == 0 {
-		return nil
-	}
-
-	now := primitive.NewDateTimeFromTime(primitive.NewObjectID().Timestamp()).Time()
-	docs := make([]interface{}, 0, len(invoices))
-	for i := range invoices {
-		if invoices[i].ID.IsZero() {
-			invoices[i].ID = primitive.NewObjectID()
-		}
-		if invoices[i].CreatedAt.IsZero() {
-			invoices[i].CreatedAt = now
-		}
-		if invoices[i].UpdatedAt.IsZero() {
-			invoices[i].UpdatedAt = invoices[i].CreatedAt
-		}
-		docs = append(docs, invoices[i])
-	}
-
-	_, err := r.collection.InsertMany(ctx, docs)
-	return err
-}
-
-func (r *MongoInvoiceRepository) GetUsedSequencesBySeries(ctx context.Context, profileID string, series string) ([]int64, error) {
-	filter := bson.M{"series": series}
-	if profileID != "" {
-		filter["profileId"] = profileID
-	}
-
-	cursor, err := r.collection.Find(
-		ctx,
-		filter,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer cursor.Close(ctx)
-
-	type invoiceSequence struct {
+	var last struct {
 		Sequence int64 `bson:"sequence"`
 	}
-
-	sequences := make([]int64, 0)
-	for cursor.Next(ctx) {
-		var result invoiceSequence
-		if err := cursor.Decode(&result); err != nil {
-			return nil, err
-		}
-		if result.Sequence > 0 {
-			sequences = append(sequences, result.Sequence)
-		}
+	err = r.collection.FindOne(ctx, bson.M{"profileId": profileID, "series": series},
+		options.FindOne().SetProjection(bson.M{"sequence": 1, "_id": 0}).SetSort(bson.D{{Key: "sequence", Value: -1}})).Decode(&last)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return 0, err
 	}
 
-	if err := cursor.Err(); err != nil {
-		return nil, err
+	// Some restored invoices only have their printed number. Match that
+	// number even when series or sequence is missing, and order the numeric
+	// suffix so that 100000 follows 99999. Never rewrite historical invoices.
+	prefix := series + "-"
+	var printed struct {
+		Number string `bson:"number"`
+	}
+	filter := bson.M{"profileId": profileID, "number": primitive.Regex{Pattern: "^" + regexp.QuoteMeta(prefix) + `[0-9]+\z`}}
+	opts := options.FindOne().SetProjection(bson.M{"number": 1, "_id": 0}).
+		SetSort(bson.D{{Key: "number", Value: -1}}).
+		SetCollation(&options.Collation{Locale: "en", NumericOrdering: true})
+	err = r.collection.FindOne(ctx, filter, opts).Decode(&printed)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return 0, err
+	}
+	if err == nil {
+		sequence, err := strconv.ParseInt(strings.TrimPrefix(printed.Number, prefix), 10, 64)
+		// Imported suffixes must not push the counter past the maximum
+		// accepted by backup validation on the very next export.
+		if err != nil || sequence >= 1e15 {
+			return 0, errors.New("el número de factura de la serie es demasiado grande")
+		}
+		last.Sequence = max(last.Sequence, sequence)
 	}
 
-	sort.Slice(sequences, func(i, j int) bool {
-		return sequences[i] < sequences[j]
+	// Avoid a read/modify/write race even on the first insert. Only the
+	// counter document is updated; no transactions or replica set required.
+	high := bson.M{"$max": bson.A{"$value", max(last.Sequence, 0)}}
+	update := mongo.Pipeline{{{Key: "$set", Value: bson.M{"value": bson.M{"$add": bson.A{high, int64(1)}}}}}}
+	var counter domain.Counter
+	err = r.collection.Database().Collection("counters").FindOneAndUpdate(ctx,
+		bson.M{"_id": "invoices:" + profileID + ":" + series}, update,
+		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)).Decode(&counter)
+	return counter.Value, err
+}
+
+func (r *MongoInvoiceRepository) UpdateStatus(ctx context.Context, profileID, id string, status domain.InvoiceStatus) error {
+	oid, err := primitive.ObjectIDFromHex(id)
+	if err != nil {
+		return err
+	}
+	result, err := r.collection.UpdateOne(ctx, bson.M{"_id": oid, "profileId": profileID}, bson.M{
+		"$set": bson.M{"status": status, "updatedAt": time.Now().UTC()},
+		"$inc": bson.M{"revision": int64(1)},
 	})
-
-	return sequences, nil
+	if err == nil && result.MatchedCount == 0 {
+		return domain.ErrInvoiceNotFound
+	}
+	return err
 }
 
 func (r *MongoInvoiceRepository) Update(ctx context.Context, id string, invoice *domain.Invoice) error {
@@ -150,39 +163,52 @@ func (r *MongoInvoiceRepository) Update(ctx context.Context, id string, invoice 
 		return err
 	}
 
-	invoice.UpdatedAt = primitive.NewDateTimeFromTime(primitive.NewObjectID().Timestamp()).Time()
-
-	_, err = r.collection.UpdateOne(
-		ctx,
-		bson.M{"_id": objectID},
-		bson.M{"$set": invoice},
-	)
-	return err
+	// A PDF render can finish after a concurrent edit or status change. Only
+	// write the snapshot back if nobody has changed the invoice meanwhile.
+	filter := bson.M{"_id": objectID, "profileId": invoice.ProfileID, "revision": invoice.Revision}
+	if invoice.Revision == 0 {
+		filter["revision"] = bson.M{"$in": bson.A{nil, 0}}
+	}
+	next := *invoice
+	next.Revision++
+	next.UpdatedAt = time.Now().UTC().Truncate(time.Millisecond)
+	result, err := r.collection.UpdateOne(ctx, filter, bson.M{"$set": &next})
+	if err != nil {
+		return err
+	}
+	if result.MatchedCount == 0 {
+		return domain.ErrInvoiceConflict
+	}
+	*invoice = next
+	return nil
 }
 
-func (r *MongoInvoiceRepository) Delete(ctx context.Context, id string) error {
+func (r *MongoInvoiceRepository) Delete(ctx context.Context, profileID, id string) error {
 	objectID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {
 		return err
 	}
 
-	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": objectID})
+	result, err := r.collection.DeleteOne(ctx, bson.M{"_id": objectID, "profileId": profileID})
 	if err != nil {
 		return err
 	}
 
 	if result.DeletedCount == 0 {
-		return errors.New("invoice not found")
+		return domain.ErrInvoiceNotFound
 	}
 
 	return nil
 }
 
 func (r *MongoInvoiceRepository) DeleteAll(ctx context.Context, profileID string) error {
-	filter := bson.M{}
-	if profileID != "" {
-		filter["profileId"] = profileID
+	if _, err := primitive.ObjectIDFromHex(profileID); err != nil {
+		return err
 	}
-	_, err := r.collection.DeleteMany(ctx, filter)
+	if _, err := r.collection.DeleteMany(ctx, bson.M{"profileId": profileID}); err != nil {
+		return err
+	}
+	counters := bson.M{"_id": primitive.Regex{Pattern: "^invoices:" + profileID + ":"}}
+	_, err := r.collection.Database().Collection("counters").DeleteMany(ctx, counters)
 	return err
 }

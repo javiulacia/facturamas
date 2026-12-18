@@ -1,6 +1,9 @@
 package handlers
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 
 	"facturamas-api/internal/domain"
@@ -26,6 +29,27 @@ func (h *ProfileHandler) ListProfiles(c *gin.Context) {
 	c.JSON(http.StatusOK, profiles)
 }
 
+func (h *ProfileHandler) CreateProfile(c *gin.Context) {
+	var input services.CreateProfileInput
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Revisa los campos del nuevo perfil."})
+		return
+	}
+
+	profile, err := h.service.CreateProfile(c.Request.Context(), input)
+	if errors.Is(err, services.ErrInvalidProfile) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "No se pudo guardar el nuevo perfil."})
+		return
+	}
+	c.JSON(http.StatusCreated, profile)
+}
+
 func (h *ProfileHandler) GetProfile(c *gin.Context) {
 	profile, err := h.service.ResolveProfile(c.Request.Context(), c.Param("id"))
 	if err != nil {
@@ -37,73 +61,17 @@ func (h *ProfileHandler) GetProfile(c *gin.Context) {
 }
 
 func (h *ProfileHandler) UpdateProfile(c *gin.Context) {
-	var profilePayload struct {
-		Name               string  `json:"name"`
-		TaxID              string  `json:"taxId"`
-		Address            string  `json:"address"`
-		City               string  `json:"city"`
-		PostalCode         string  `json:"postalCode"`
-		Country            string  `json:"country"`
-		Email              string  `json:"email"`
-		Phone              string  `json:"phone"`
-		IBAN               string  `json:"iban"`
-		LogoURL            string  `json:"logoUrl"`
-		DefaultCurrency    string  `json:"defaultCurrency"`
-		DefaultVAT         float64 `json:"defaultVat"`
-		DefaultWithholding float64 `json:"defaultWithholding"`
-		DefaultSeries      string  `json:"defaultSeries"`
-	}
-
-	if err := c.ShouldBindJSON(&profilePayload); err != nil {
+	// UpdateProfile only copies editable fields into the stored profile.
+	var profile domain.Profile
+	if err := c.ShouldBindJSON(&profile); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	profile := h.toProfile(profilePayload)
-	if err := h.service.UpdateProfile(c.Request.Context(), c.Param("id"), profile); err != nil {
+	if err := h.service.UpdateProfile(c.Request.Context(), c.Param("id"), &profile); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	updated, err := h.service.ResolveProfile(c.Request.Context(), c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, updated)
-}
-
-func (h *ProfileHandler) toProfile(payload struct {
-	Name               string  `json:"name"`
-	TaxID              string  `json:"taxId"`
-	Address            string  `json:"address"`
-	City               string  `json:"city"`
-	PostalCode         string  `json:"postalCode"`
-	Country            string  `json:"country"`
-	Email              string  `json:"email"`
-	Phone              string  `json:"phone"`
-	IBAN               string  `json:"iban"`
-	LogoURL            string  `json:"logoUrl"`
-	DefaultCurrency    string  `json:"defaultCurrency"`
-	DefaultVAT         float64 `json:"defaultVat"`
-	DefaultWithholding float64 `json:"defaultWithholding"`
-	DefaultSeries      string  `json:"defaultSeries"`
-}) *domain.Profile {
-	return &domain.Profile{
-		Name:               payload.Name,
-		TaxID:              payload.TaxID,
-		Address:            payload.Address,
-		City:               payload.City,
-		PostalCode:         payload.PostalCode,
-		Country:            payload.Country,
-		Email:              payload.Email,
-		Phone:              payload.Phone,
-		IBAN:               payload.IBAN,
-		LogoURL:            payload.LogoURL,
-		DefaultCurrency:    payload.DefaultCurrency,
-		DefaultVAT:         payload.DefaultVAT,
-		DefaultWithholding: payload.DefaultWithholding,
-		DefaultSeries:      payload.DefaultSeries,
-	}
+	h.GetProfile(c)
 }

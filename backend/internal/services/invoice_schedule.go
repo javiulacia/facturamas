@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"facturamas-api/internal/domain"
 )
 
 type InvoiceScheduleService struct {
+	// Listing, manual runs and edits all touch the same nextRunDate.
+	generation     sync.Mutex
 	repo           domain.InvoiceScheduleRepository
 	profileService *ProfileService
 	invoiceService *InvoiceService
@@ -34,7 +37,7 @@ func (s *InvoiceScheduleService) CreateSchedule(ctx context.Context, profileID s
 	}
 
 	schedule.ProfileID = profile.ID.Hex()
-	schedule.Active = true
+
 	if schedule.Status == "" {
 		schedule.Status = domain.InvoiceIssued
 	}
@@ -56,7 +59,7 @@ func (s *InvoiceScheduleService) ListSchedules(ctx context.Context, profileID st
 	if err != nil {
 		return nil, err
 	}
-	if err := s.GenerateDueInvoices(ctx); err != nil {
+	if err := s.generateDueInvoices(ctx, profile.ID.Hex()); err != nil {
 		return nil, err
 	}
 	return s.repo.GetAll(ctx, profile.ID.Hex())
@@ -71,6 +74,8 @@ func (s *InvoiceScheduleService) GetSchedule(ctx context.Context, profileID stri
 }
 
 func (s *InvoiceScheduleService) UpdateSchedule(ctx context.Context, profileID string, id string, updates *domain.InvoiceSchedule) error {
+	s.generation.Lock()
+	defer s.generation.Unlock()
 	profile, err := s.profileService.ResolveProfile(ctx, profileID)
 	if err != nil {
 		return err
@@ -111,6 +116,8 @@ func (s *InvoiceScheduleService) UpdateSchedule(ctx context.Context, profileID s
 }
 
 func (s *InvoiceScheduleService) DeleteSchedule(ctx context.Context, profileID string, id string) error {
+	s.generation.Lock()
+	defer s.generation.Unlock()
 	profile, err := s.profileService.ResolveProfile(ctx, profileID)
 	if err != nil {
 		return err
@@ -118,10 +125,12 @@ func (s *InvoiceScheduleService) DeleteSchedule(ctx context.Context, profileID s
 	if _, err := s.repo.GetByID(ctx, profile.ID.Hex(), id); err != nil {
 		return err
 	}
-	return s.repo.Delete(ctx, id)
+	return s.repo.Delete(ctx, profile.ID.Hex(), id)
 }
 
 func (s *InvoiceScheduleService) GenerateDueInvoicesForSchedule(ctx context.Context, profileID string, id string) (*domain.InvoiceSchedule, int, error) {
+	s.generation.Lock()
+	defer s.generation.Unlock()
 	profile, err := s.profileService.ResolveProfile(ctx, profileID)
 	if err != nil {
 		return nil, 0, err
@@ -137,33 +146,42 @@ func (s *InvoiceScheduleService) GenerateDueInvoicesForSchedule(ctx context.Cont
 		return nil, 0, err
 	}
 
-	if err := s.repo.Update(ctx, schedule.ID.Hex(), schedule); err != nil {
-		return nil, 0, err
-	}
-
 	return schedule, generatedCount, nil
 }
 
+// GenerateDueInvoices checks all profiles on application startup only.
 func (s *InvoiceScheduleService) GenerateDueInvoices(ctx context.Context) error {
-	now := time.Now()
-	schedules, err := s.repo.GetDueSchedules(ctx, now)
+	return s.generateDueInvoices(ctx, "")
+}
+
+func (s *InvoiceScheduleService) GenerateDueInvoicesForProfile(ctx context.Context, profileID string) error {
+	profile, err := s.profileService.ResolveProfile(ctx, profileID)
 	if err != nil {
 		return err
 	}
+	return s.generateDueInvoices(ctx, profile.ID.Hex())
+}
 
+func (s *InvoiceScheduleService) generateDueInvoices(ctx context.Context, profileID string) error {
+	s.generation.Lock()
+	defer s.generation.Unlock()
+	now := time.Now()
+	schedules, err := s.repo.GetDueSchedules(ctx, profileID, now)
+	if err != nil {
+		return err
+	}
+	var failures []error
 	for i := range schedules {
 		schedule := schedules[i]
 
 		if _, err := s.generateDueInvoicesForSchedule(ctx, &schedule, now); err != nil {
-			return err
-		}
-
-		if err := s.repo.Update(ctx, schedule.ID.Hex(), &schedule); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			failures = append(failures, err)
 		}
 	}
-
-	return nil
+	return errors.Join(failures...)
 }
 
 func (s *InvoiceScheduleService) generateDueInvoicesForSchedule(ctx context.Context, schedule *domain.InvoiceSchedule, now time.Time) (int, error) {
@@ -172,33 +190,45 @@ func (s *InvoiceScheduleService) generateDueInvoicesForSchedule(ctx context.Cont
 	for !schedule.NextRunDate.IsZero() && !schedule.NextRunDate.After(now) && schedule.Active {
 		if !schedule.EndDate.IsZero() && schedule.NextRunDate.After(schedule.EndDate) {
 			schedule.Active = false
-			break
+			return generatedCount, s.repo.Update(ctx, schedule.ID.Hex(), schedule)
 		}
 
+		if schedule.ProfileID == "" || schedule.ID.IsZero() {
+			return generatedCount, errors.New("programación sin perfil o identificador")
+		}
+		next := advanceScheduleDate(schedule.NextRunDate, schedule.Frequency, schedule.Interval)
+		if !next.After(schedule.NextRunDate) || next.Year() > 9999 {
+			return generatedCount, errors.New("intervalo de programación no válido")
+		}
+		date := schedule.NextRunDate.Format("2006-01-02")
 		invoice := &domain.Invoice{
-			Client:      schedule.Client,
-			BillingUnit: schedule.BillingUnit,
-			Lines:       cloneScheduleLines(schedule.Lines),
-			Notes:       schedule.Notes,
-			Currency:    schedule.Currency,
-			Status:      normalizeInvoiceStatus(schedule.Status),
-			IssueDate:   schedule.NextRunDate,
+			ScheduledFor: date,
+			Client:       schedule.Client,
+			BillingUnit:  schedule.BillingUnit,
+			Lines:        cloneScheduleLines(schedule.Lines),
+			Notes:        schedule.Notes,
+			Currency:     schedule.Currency,
+			Status:       normalizeInvoiceStatus(schedule.Status),
+			IssueDate:    schedule.NextRunDate,
 		}
 		if schedule.DueDays > 0 {
 			invoice.DueDate = schedule.NextRunDate.AddDate(0, 0, schedule.DueDays)
 		}
 
-		if err := s.invoiceService.CreateInvoice(ctx, schedule.ProfileID, invoice); err != nil {
+		if err := s.invoiceService.createInvoice(ctx, schedule.ProfileID, invoice, "schedule:"+schedule.ID.Hex()+":"+date); err != nil {
 			return generatedCount, err
 		}
 
 		generatedCount++
 		schedule.LastRunAt = time.Now()
-		schedule.NextRunDate = advanceScheduleDate(schedule.NextRunDate, schedule.Frequency, schedule.Interval)
-	}
-
-	if !schedule.EndDate.IsZero() && !schedule.NextRunDate.IsZero() && schedule.NextRunDate.After(schedule.EndDate) {
-		schedule.Active = false
+		schedule.NextRunDate = next
+		if !schedule.EndDate.IsZero() && next.After(schedule.EndDate) {
+			schedule.Active = false
+		}
+		// Persist each occurrence, even if a later one cannot be issued.
+		if err := s.repo.Update(ctx, schedule.ID.Hex(), schedule); err != nil {
+			return generatedCount, err
+		}
 	}
 
 	return generatedCount, nil
@@ -236,8 +266,8 @@ func validateInvoiceSchedule(schedule *domain.InvoiceSchedule) error {
 		if schedule.BillingUnit == domain.BillingUnitService {
 			schedule.Lines[i].Quantity = 1
 		}
-		if schedule.Lines[i].Quantity <= 0 {
-			return errors.New("line quantity must be greater than 0")
+		if schedule.Lines[i].Quantity == 0 {
+			return errors.New("La cantidad no puede ser cero")
 		}
 		if schedule.Lines[i].UnitPrice < 0 {
 			return errors.New("line unit price cannot be negative")

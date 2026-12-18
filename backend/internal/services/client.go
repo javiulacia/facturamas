@@ -79,7 +79,7 @@ func (s *ClientService) DeleteClient(ctx context.Context, profileID string, id s
 	if _, err := s.repo.GetByID(ctx, profile.ID.Hex(), id); err != nil {
 		return err
 	}
-	return s.repo.Delete(ctx, id)
+	return s.repo.Delete(ctx, profile.ID.Hex(), id)
 }
 
 func validateClient(client *domain.Client) error {

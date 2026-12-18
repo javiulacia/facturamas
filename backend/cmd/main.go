@@ -2,7 +2,16 @@ package main
 
 import (
 	"context"
+	"io"
 	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"runtime"
+	"sync"
+	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
@@ -15,17 +24,32 @@ import (
 )
 
 func main() {
-	// Load environment variables
-	_ = godotenv.Load()
-
-	// Initialize configuration
+	// A lock may arrive while startup is still generating scheduled invoices.
+	macDesktop := runtime.GOOS == "darwin" && os.Getenv("FACTURAMAS_MAC_DESKTOP") == "1"
+	shutdown, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if !macDesktop {
+		_ = godotenv.Load()
+	}
 	cfg := config.NewConfig()
+	token := os.Getenv("FACTURAMAS_MAC_TOKEN")
+	if macDesktop && (cfg.ServerHost != "127.0.0.1" || len(token) < 32) {
+		log.Fatal("Falta la sesión local de Facturamas")
+	}
 
 	// Initialize MongoDB
 	db, err := config.NewMongoDB(cfg)
 	if err != nil {
 		log.Fatalf("Failed to connect to MongoDB: %v", err)
 	}
+
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := db.Client().Disconnect(ctx); err != nil {
+			log.Print("No se pudo cerrar la conexión a la base de datos.")
+		}
+	}()
 
 	// Initialize repositories
 	invoiceRepo := repositories.NewMongoInvoiceRepository(db)
@@ -37,19 +61,16 @@ func main() {
 
 	// Initialize services
 	profileService := services.NewProfileService(profileRepo)
-	if err := profileService.EnsureBaseProfiles(context.Background()); err != nil {
-		log.Fatalf("Failed to initialize profiles: %v", err)
-	}
 	logoAssetService := services.NewLogoAssetService(cfg.LogoDir)
 	pdfService := services.NewPDFService(cfg.PDFDir, cfg.LogoDir)
 	invoiceService := services.NewInvoiceService(invoiceRepo, profileRepo, profileService, pdfService)
 	budgetService := services.NewBudgetService(budgetRepo, profileService, invoiceService)
 	invoiceScheduleService := services.NewInvoiceScheduleService(scheduleRepo, profileService, invoiceService)
-	settingsService := services.NewSettingsService(profileService, profileRepo, invoiceRepo, budgetRepo, clientRepo, contactRepo, logoAssetService)
+	settingsService := services.NewSettingsService(profileService, profileRepo, invoiceRepo, budgetRepo, clientRepo, contactRepo, logoAssetService, db, cfg.PDFDir)
 	clientService := services.NewClientService(clientRepo, profileService)
 	contactService := services.NewContactService(contactRepo, profileService)
 	if err := invoiceScheduleService.GenerateDueInvoices(context.Background()); err != nil {
-		log.Fatalf("Failed to generate due scheduled invoices: %v", err)
+		log.Print("No se pudieron procesar todas las facturas programadas. Se reintentará al listar las facturas del perfil.")
 	}
 
 	// Initialize handlers
@@ -63,20 +84,48 @@ func main() {
 	logoAssetHandler := handlers.NewLogoAssetHandler(logoAssetService)
 
 	// Create Gin router
-	router := gin.Default()
-
-	// Apply CORS middleware FIRST
+	gin.SetMode(gin.ReleaseMode)
+	router := gin.New()
+	// Do not log request headers, tokens, invoice IDs or query parameters.
+	router.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) {
+		log.Printf("Error interno en %s %s", c.Request.Method, c.FullPath())
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Error interno de Facturamas."})
+	}))
 	router.Use(middleware.CORS())
 
 	// Health check
 	router.GET("/health", func(c *gin.Context) {
+		if macDesktop {
+			c.Header("X-Facturamas-Instance", os.Getenv("FACTURAMAS_MAC_INSTANCE"))
+		}
 		c.JSON(200, gin.H{"status": "OK"})
 	})
 
-	// Settings routes
+	if macDesktop {
+		router.Use(middleware.DesktopSession(token))
+	}
+	router.Use(middleware.RequestLimits())
+	var requests sync.RWMutex
+	router.Use(func(c *gin.Context) {
+		if macDesktop && c.FullPath() == "/api/settings/backup" {
+			c.Header("X-Facturamas-Instance", os.Getenv("FACTURAMAS_MAC_INSTANCE"))
+		}
+		switch c.FullPath() {
+		case "/api/settings/import-backup", "/api/settings/backup", "/api/settings/sync-profiles",
+			"/api/settings/reset-invoices", "/api/settings/reset-clients", "/api/settings/reset-contacts":
+			requests.Lock()
+			defer requests.Unlock()
+		default:
+			requests.RLock()
+			defer requests.RUnlock()
+		}
+		c.Next()
+	})
 	api := router.Group("/api")
+	handlers.RegisterFinance(api, db)
 	{
 		api.GET("/profiles", profileHandler.ListProfiles)
+		api.POST("/profiles", profileHandler.CreateProfile)
 		api.GET("/profiles/:id", profileHandler.GetProfile)
 		api.PUT("/profiles/:id", profileHandler.UpdateProfile)
 		api.GET("/assets/logos/:filename", logoAssetHandler.GetLogo)
@@ -115,6 +164,7 @@ func main() {
 	{
 		invoices := api.Group("/invoices")
 		invoices.POST("", invoiceHandler.CreateInvoice)
+		invoices.POST("/download-zip", invoiceHandler.DownloadInvoiceZIP)
 		invoices.GET("", invoiceHandler.ListInvoices)
 		invoices.GET("/:id", invoiceHandler.GetInvoice)
 		invoices.GET("/:id/pdf", invoiceHandler.GetInvoicePDF)
@@ -145,10 +195,38 @@ func main() {
 		schedules.DELETE("/:id", invoiceScheduleHandler.DeleteSchedule)
 	}
 
-	// Start server
-	port := ":" + cfg.ServerPort
-	log.Printf("🚀 Server running on http://localhost%s", port)
-	if err := router.Run(port); err != nil {
+	if shutdown.Err() != nil {
+		return
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort(cfg.ServerHost, cfg.ServerPort))
+	if err != nil {
 		log.Fatalf("Failed to start server: %v", err)
+	}
+	server := &http.Server{
+		Handler:           router.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		WriteTimeout:      5 * time.Minute,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    32 << 10,
+	}
+	log.Printf("Facturamas API en %s", listener.Addr())
+	if err := serve(shutdown, server, listener); err != nil {
+		log.Fatalf("Server failed: %v", err)
+	}
+}
+
+func serve(shutdown context.Context, server *http.Server, listener net.Listener) error {
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	select {
+	case err := <-done:
+		return err
+	case <-shutdown.Done():
+		// Serve returns as soon as the listener closes. Wait for all writes
+		// to finish before Electron sees the process exit and stops MongoDB.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		return server.Shutdown(ctx)
 	}
 }

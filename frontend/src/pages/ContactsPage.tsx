@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCollection } from '../hooks/useCollection'
+import LoadError from '../components/LoadError'
+import { useTabStatus } from '../workspace/refresh'
+import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { contactsAPI } from '../services/api'
+import { formResolver } from '../utils/formResolver'
+import { apiError, contactsAPI } from '../services/api'
 import { Contact, Profile } from '../types'
 import { ContactSchema } from '../utils/validation'
 
@@ -18,33 +21,17 @@ interface ContactsPageProps {
 }
 
 export default function ContactsPage({ activeProfile }: ContactsPageProps) {
-  const [contacts, setContacts] = useState<Contact[]>([])
-  const [loading, setLoading] = useState(true)
+  const { rows: contacts, setRows: setContacts, loading, failed, reload } = useCollection(contactsAPI.listContacts)
   const [saving, setSaving] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<Contact>({
-    resolver: zodResolver(ContactSchema),
+  const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<Contact>({
+    resolver: formResolver<Contact>(ContactSchema),
     defaultValues: emptyContact,
   })
 
-  useEffect(() => {
-    loadContacts()
-  }, [activeProfile?.id])
-
-  const loadContacts = async () => {
-    try {
-      setLoading(true)
-      const response = await contactsAPI.listContacts()
-      setContacts(Array.isArray(response.data) ? response.data : [])
-    } catch (error) {
-      console.error('Failed to load contacts:', error)
-      alert('Error al cargar los contactos')
-    } finally {
-      setLoading(false)
-    }
-  }
+  useTabStatus(isDirty)
 
   const onSubmit = async (data: Contact) => {
     try {
@@ -60,15 +47,15 @@ export default function ContactsPage({ activeProfile }: ContactsPageProps) {
 
       reset(emptyContact)
       setEditingId(null)
-    } catch (error: any) {
-      console.error('Failed to save contact:', error)
-      alert(`Error: ${error.response?.data?.error || 'Error al guardar el contacto'}`)
+    } catch (error) {
+      alert(apiError(error, 'Error al guardar el contacto'))
     } finally {
       setSaving(false)
     }
   }
 
   const handleEdit = (contact: Contact) => {
+    if (saving || (isDirty && !window.confirm('¿Descartar los cambios sin guardar?'))) return
     setEditingId(contact.id || null)
     reset({
       company: contact.company || '',
@@ -81,7 +68,7 @@ export default function ContactsPage({ activeProfile }: ContactsPageProps) {
 
   const handleDelete = async (contact: Contact) => {
     if (!contact.id) return
-    if (!window.confirm(`¿Eliminar el contacto ${contact.name}?`)) return
+    if (saving || !window.confirm(`¿Eliminar el contacto ${contact.name}?`)) return
 
     try {
       await contactsAPI.deleteContact(contact.id)
@@ -91,8 +78,7 @@ export default function ContactsPage({ activeProfile }: ContactsPageProps) {
         setEditingId(null)
       }
     } catch (error) {
-      console.error('Failed to delete contact:', error)
-      alert('Error al eliminar el contacto')
+      alert(apiError(error, 'Error al eliminar el contacto'))
     }
   }
 
@@ -167,7 +153,7 @@ export default function ContactsPage({ activeProfile }: ContactsPageProps) {
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || loading}
             className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300"
           >
             {saving ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Crear contacto'}
@@ -202,6 +188,8 @@ export default function ContactsPage({ activeProfile }: ContactsPageProps) {
 
         {loading ? (
           <div className="text-center text-gray-500">Cargando contactos...</div>
+        ) : failed ? (
+          <LoadError name="la lista de contactos" retry={reload} />
         ) : filteredContacts.length === 0 ? (
           <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-gray-500">
             {searchTerm ? 'No se encontraron contactos' : 'Todavía no has guardado contactos'}

@@ -1,16 +1,19 @@
+import { useTabStatus } from '../workspace/refresh'
+import { useCollection } from '../hooks/useCollection'
+import LoadError from '../components/LoadError'
+import { DocumentErrors, TaxOptions } from '../components/DocumentFields'
+import { clientSnapshot, newLine, previewDocument } from '../utils/billing'
 import { useEffect, useMemo, useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { clientsAPI, invoiceSchedulesAPI } from '../services/api'
+import { formResolver } from '../utils/formResolver'
+import { apiError, clientsAPI, invoiceSchedulesAPI } from '../services/api'
 import { Client, InvoiceSchedule, Profile } from '../types'
 import { InvoiceScheduleSchema } from '../utils/validation'
-import { calculateLineTotal, formatCurrency, formatDate } from '../utils'
+import { dateInput, formatCurrency, formatDate, getDefaultInvoiceDates } from '../utils'
 
 interface InvoiceSchedulesPageProps {
   activeProfile: Profile | null
 }
-
-const emptyClient = { id: '', name: '', taxId: '', address: '', city: '', postalCode: '', country: '', email: '' }
 
 function getBillingUnitLabel(unit?: InvoiceSchedule['billingUnit']) {
   if (unit === 'service') return 'Servicio'
@@ -20,47 +23,32 @@ function getBillingUnitLabel(unit?: InvoiceSchedule['billingUnit']) {
 function buildDefaultSchedule(profile: Profile | null): InvoiceSchedule {
   return {
     name: '',
-    client: emptyClient,
+    client: clientSnapshot(),
     billingUnit: 'hours',
-    lines: [
-      {
-        description: '',
-        quantity: 1,
-        unitPrice: 0,
-        vat: profile?.defaultVat || 21,
-        withholding: profile?.type === 'company' ? 0 : (profile?.defaultWithholding || 15),
-        subtotal: 0,
-        vatAmount: 0,
-        withholdingAmount: 0,
-        lineTotal: 0,
-      },
-    ],
+    lines: [newLine(profile)],
     notes: '',
     currency: profile?.defaultCurrency || 'EUR',
     status: 'issued',
     frequency: 'monthly',
     interval: 1,
-    startDate: new Date().toISOString().split('T')[0],
+    startDate: getDefaultInvoiceDates().issueDate,
     dueDays: 30,
     active: true,
   }
 }
 
 export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedulesPageProps) {
-  const [schedules, setSchedules] = useState<InvoiceSchedule[]>([])
-  const [clients, setClients] = useState<Client[]>([])
-  const [loading, setLoading] = useState(true)
+  const { rows: schedules, loading, failed, reload } = useCollection(invoiceSchedulesAPI.listSchedules)
+  const { rows: clients, failed: clientsFailed, reload: reloadClients } = useCollection(clientsAPI.listClients)
   const [saving, setSaving] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [generatingId, setGeneratingId] = useState<string | null>(null)
   const [clientSearch, setClientSearch] = useState('')
 
   const isCompanyProfile = activeProfile?.type === 'company'
-  const defaultVat = activeProfile?.defaultVat || 21
-  const defaultWithholding = isCompanyProfile ? 0 : (activeProfile?.defaultWithholding || 15)
 
-  const { control, register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<InvoiceSchedule>({
-    resolver: zodResolver(InvoiceScheduleSchema),
+  const { control, register, handleSubmit, reset, setValue, watch, formState: { errors, isDirty } } = useForm<InvoiceSchedule>({
+    resolver: formResolver<InvoiceSchedule>(InvoiceScheduleSchema),
     defaultValues: buildDefaultSchedule(activeProfile),
   })
 
@@ -72,12 +60,8 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
   const values = watch()
   const isServiceBilling = values.billingUnit === 'service'
 
-  useEffect(() => {
-    reset(buildDefaultSchedule(activeProfile))
-    setEditingId(null)
-    setClientSearch('')
-    loadData()
-  }, [activeProfile?.id])
+  const { lines } = previewDocument(values.lines, isServiceBilling, isCompanyProfile)
+  useTabStatus(isDirty)
 
   useEffect(() => {
     if (!isCompanyProfile) return
@@ -92,23 +76,6 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
       setValue(`lines.${index}.quantity`, 1)
     })
   }, [fields, isServiceBilling, setValue])
-
-  const loadData = async () => {
-    try {
-      setLoading(true)
-      const [schedulesResponse, clientsResponse] = await Promise.all([
-        invoiceSchedulesAPI.listSchedules(),
-        clientsAPI.listClients(),
-      ])
-      setSchedules(Array.isArray(schedulesResponse.data) ? schedulesResponse.data : [])
-      setClients(Array.isArray(clientsResponse.data) ? clientsResponse.data : [])
-    } catch (error) {
-      console.error('Failed to load schedules:', error)
-      alert('Error al cargar las programaciones')
-    } finally {
-      setLoading(false)
-    }
-  }
 
   const filteredClients = useMemo(() => {
     const term = clientSearch.trim().toLowerCase()
@@ -144,23 +111,23 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
       reset(buildDefaultSchedule(activeProfile))
       setEditingId(null)
       setClientSearch('')
-      await loadData()
-    } catch (error: any) {
-      console.error('Failed to save schedule:', error)
-      alert(`Error: ${error.response?.data?.error || 'Error al guardar la programación'}`)
+      await reload()
+    } catch (error) {
+      alert(apiError(error, 'Error al guardar la programación'))
     } finally {
       setSaving(false)
     }
   }
 
   const handleEdit = (schedule: InvoiceSchedule) => {
+    if (saving || (isDirty && !window.confirm('¿Descartar los cambios sin guardar?'))) return
     setEditingId(schedule.id || null)
     setClientSearch(schedule.client.name)
     reset({
       ...schedule,
-      startDate: schedule.startDate ? new Date(schedule.startDate).toISOString().split('T')[0] : '',
-      nextRunDate: schedule.nextRunDate ? new Date(schedule.nextRunDate).toISOString().split('T')[0] : '',
-      endDate: schedule.endDate ? new Date(schedule.endDate).toISOString().split('T')[0] : '',
+      startDate: dateInput(schedule.startDate),
+      nextRunDate: dateInput(schedule.nextRunDate),
+      endDate: dateInput(schedule.endDate),
     })
   }
 
@@ -169,15 +136,14 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
     if (!window.confirm(`¿Eliminar la programación ${schedule.name}?`)) return
     try {
       await invoiceSchedulesAPI.deleteSchedule(schedule.id)
-      await loadData()
+      await reload()
       if (editingId === schedule.id) {
         reset(buildDefaultSchedule(activeProfile))
         setEditingId(null)
         setClientSearch('')
       }
     } catch (error) {
-      console.error('Failed to delete schedule:', error)
-      alert('Error al eliminar la programación')
+      alert(apiError(error, 'Error al eliminar la programación'))
     }
   }
 
@@ -188,7 +154,7 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
       setGeneratingId(schedule.id)
       const response = await invoiceSchedulesAPI.generateDueInvoices(schedule.id)
       const generatedCount = Number(response.data?.generatedCount || 0)
-      await loadData()
+      await reload()
 
       if (generatedCount === 0) {
         alert('No hay facturas pendientes para esta programación.')
@@ -196,23 +162,15 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
       }
 
       alert(`${generatedCount} factura${generatedCount === 1 ? '' : 's'} creada${generatedCount === 1 ? '' : 's'} correctamente.`)
-    } catch (error: any) {
-      console.error('Failed to generate due invoices:', error)
-      alert(`Error: ${error.response?.data?.error || 'Error al crear las facturas pendientes'}`)
+    } catch (error) {
+      alert(apiError(error, 'Error al crear las facturas pendientes'))
     } finally {
       setGeneratingId(null)
     }
   }
 
   const selectClient = (client: Client) => {
-    setValue('client.id', client.id || '')
-    setValue('client.name', client.name)
-    setValue('client.taxId', client.taxId)
-    setValue('client.address', client.address)
-    setValue('client.city', client.city)
-    setValue('client.postalCode', client.postalCode)
-    setValue('client.country', client.country)
-    setValue('client.email', client.email || '')
+    setValue('client', clientSnapshot(client), { shouldDirty: true, shouldValidate: true })
     setClientSearch(client.name)
   }
 
@@ -233,6 +191,7 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
 
           <div>
             <label className="block text-sm font-medium text-gray-700">Cliente *</label>
+            {clientsFailed && <LoadError name="la lista de clientes" retry={reloadClients} />}
             <input type="hidden" {...register('client.id')} />
             <input type="hidden" {...register('client.name')} />
             <input type="hidden" {...register('client.taxId')} />
@@ -243,7 +202,12 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
             <input type="hidden" {...register('client.email')} />
             <input
               value={clientSearch}
-              onChange={(event) => setClientSearch(event.target.value)}
+              onChange={(event) => {
+                setClientSearch(event.target.value)
+                if (values.client.id || values.client.name) {
+                  setValue('client', clientSnapshot(), { shouldDirty: true })
+                }
+              }}
               className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"
               placeholder="Busca un cliente guardado"
             />
@@ -338,48 +302,25 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
                   )}
                   <input type="number" step="0.01" {...register(`lines.${index}.unitPrice`, { valueAsNumber: true })} placeholder="Precio" className="rounded-md border border-gray-300 px-3 py-2" />
                   <select {...register(`lines.${index}.vat`, { valueAsNumber: true })} className="rounded-md border border-gray-300 px-3 py-2">
-                    <option value={21}>IVA 21%</option>
-                    <option value={10}>IVA 10%</option>
-                    <option value={4}>IVA 4%</option>
-                    <option value={0}>IVA 0%</option>
+                    <TaxOptions tax="IVA" initial={field.vat} label />
                   </select>
                   {!isCompanyProfile ? (
                     <select {...register(`lines.${index}.withholding`, { valueAsNumber: true })} className="rounded-md border border-gray-300 px-3 py-2">
-                      <option value={15}>IRPF 15%</option>
-                      <option value={7}>IRPF 7%</option>
-                      <option value={0}>IRPF 0%</option>
+                      <TaxOptions tax="IRPF" initial={field.withholding} label />
                     </select>
                   ) : (
                     <input type="hidden" {...register(`lines.${index}.withholding`, { valueAsNumber: true })} />
                   )}
                 </div>
                 <p className="text-sm text-gray-500">
-                  Total estimado: {formatCurrency(
-                    calculateLineTotal(
-                      isServiceBilling ? 1 : Number(values.lines?.[index]?.quantity || 0),
-                      Number(values.lines?.[index]?.unitPrice || 0),
-                      Number.isFinite(Number(values.lines?.[index]?.vat)) ? Number(values.lines?.[index]?.vat) : defaultVat,
-                      isCompanyProfile ? 0 : (Number.isFinite(Number(values.lines?.[index]?.withholding)) ? Number(values.lines?.[index]?.withholding) : defaultWithholding)
-                    ),
-                    values.currency
-                  )}
+                  Total estimado: {formatCurrency(lines[index]?.lineTotal ?? 0, values.currency)}
                 </p>
                 <button type="button" onClick={() => remove(index)} className="text-left text-sm font-medium text-red-600 hover:text-red-700">Eliminar línea</button>
               </div>
             ))}
             <button
               type="button"
-              onClick={() => append({
-                description: '',
-                quantity: 1,
-                unitPrice: 0,
-                vat: defaultVat,
-                withholding: defaultWithholding,
-                subtotal: 0,
-                vatAmount: 0,
-                withholdingAmount: 0,
-                lineTotal: 0,
-              })}
+              onClick={() => append(newLine(activeProfile))}
               className="rounded-md bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
             >
               + Añadir línea
@@ -392,6 +333,10 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
           </div>
         </div>
 
+        <label className="mt-5 block text-sm text-gray-700">
+          <input type="checkbox" {...register('active')} /> Activar emisión automática, incluidas las fechas pendientes
+        </label>
+        <DocumentErrors errors={errors} />
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <button type="submit" disabled={saving} className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-blue-300">
             {saving ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Crear programación'}
@@ -418,6 +363,8 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
 
         {loading ? (
           <div className="text-center text-gray-500">Cargando programaciones...</div>
+        ) : failed ? (
+          <LoadError name="la lista de programaciones" retry={reload} />
         ) : schedules.length === 0 ? (
           <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-gray-500">
             Todavía no hay programaciones automáticas.
@@ -428,28 +375,21 @@ export default function InvoiceSchedulesPage({ activeProfile }: InvoiceSchedules
               <div key={schedule.id} className="rounded-lg border border-gray-200 p-4">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="space-y-2">
-                    <h3 className="text-lg font-semibold text-gray-900">{schedule.name}</h3>
+                    <h3 className="text-lg font-semibold text-gray-900">{schedule.name} · {schedule.active ? 'Activa' : 'En pausa'}</h3>
                     <p className="text-sm text-gray-600">{schedule.client.name}</p>
                     <p className="text-sm text-gray-500">
                       {schedule.frequency === 'monthly' ? 'Mensual' : 'Semanal'} cada {schedule.interval} · próxima emisión {schedule.nextRunDate ? formatDate(schedule.nextRunDate) : formatDate(schedule.startDate)}
                     </p>
                     <p className="text-sm text-gray-500">Facturar por {getBillingUnitLabel(schedule.billingUnit)}</p>
                     <p className="text-sm text-gray-500">
-                      {schedule.lines.length} líneas · total estimado {formatCurrency(schedule.lines.reduce((sum, line) => {
-                        return sum + calculateLineTotal(
-                          schedule.billingUnit === 'service' ? 1 : line.quantity,
-                          line.unitPrice,
-                          line.vat,
-                          isCompanyProfile ? 0 : line.withholding
-                        )
-                      }, 0), schedule.currency)}
+                      {schedule.lines.length} líneas · total estimado {formatCurrency(previewDocument(schedule.lines, schedule.billingUnit === 'service', isCompanyProfile).grandTotal, schedule.currency)}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => handleGenerateDue(schedule)}
-                      disabled={generatingId === schedule.id}
+                      disabled={!schedule.active || !!generatingId || saving}
                       className="rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:bg-emerald-300"
                     >
                       {generatingId === schedule.id ? 'Creando...' : 'Crear pendientes'}

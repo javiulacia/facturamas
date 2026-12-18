@@ -1,7 +1,7 @@
 package handlers
 
 import (
-	"fmt"
+	"mime"
 	"net/http"
 
 	"facturamas-api/internal/domain"
@@ -109,7 +109,7 @@ func (h *InvoiceHandler) GetInvoice(c *gin.Context) {
 // ListInvoices handles GET /api/invoices
 func (h *InvoiceHandler) ListInvoices(c *gin.Context) {
 	if h.scheduleService != nil {
-		if err := h.scheduleService.GenerateDueInvoices(c.Request.Context()); err != nil {
+		if err := h.scheduleService.GenerateDueInvoicesForProfile(c.Request.Context(), getProfileID(c)); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
@@ -143,8 +143,7 @@ func (h *InvoiceHandler) UpdateInvoice(c *gin.Context) {
 		return
 	}
 
-	invoice, _ := h.service.GetInvoice(c.Request.Context(), getProfileID(c), id)
-	c.JSON(http.StatusOK, invoiceToResponse(invoice))
+	h.GetInvoice(c)
 }
 
 // DeleteInvoice handles DELETE /api/invoices/:id
@@ -172,32 +171,15 @@ func (h *InvoiceHandler) DuplicateInvoice(c *gin.Context) {
 	c.JSON(http.StatusCreated, invoiceToResponse(invoice))
 }
 
-// GetInvoicePDF handles GET /api/invoices/:id/pdf
-func (h *InvoiceHandler) GetInvoicePDF(c *gin.Context) {
-	id := c.Param("id")
+func (h *InvoiceHandler) GetInvoicePDF(c *gin.Context)      { h.sendPDF(c, "inline") }
+func (h *InvoiceHandler) DownloadInvoicePDF(c *gin.Context) { h.sendPDF(c, "attachment") }
 
-	path, filename, err := h.service.GetInvoicePDFPath(c.Request.Context(), getProfileID(c), id)
+func (h *InvoiceHandler) sendPDF(c *gin.Context, disposition string) {
+	data, name, err := h.service.InvoicePDF(c.Request.Context(), getProfileID(c), c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
-
-	c.Header("Content-Type", "application/pdf")
-	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=\"%s\"", filename))
-	c.File(path)
-}
-
-// DownloadInvoicePDF handles GET /api/invoices/:id/pdf/download
-func (h *InvoiceHandler) DownloadInvoicePDF(c *gin.Context) {
-	id := c.Param("id")
-
-	path, filename, err := h.service.GetInvoicePDFPath(c.Request.Context(), getProfileID(c), id)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.Header("Content-Type", "application/pdf")
-	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))
-	c.File(path)
+	c.Header("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
+	c.Data(http.StatusOK, "application/pdf", data)
 }

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"facturamas-api/internal/domain"
 )
 
 type BudgetService struct {
+	write          sync.Mutex
 	budgetRepo     domain.BudgetRepository
 	profileService *ProfileService
 	invoiceService *InvoiceService
@@ -24,6 +26,8 @@ func NewBudgetService(budgetRepo domain.BudgetRepository, profileService *Profil
 }
 
 func (s *BudgetService) CreateBudget(ctx context.Context, profileID string, budget *domain.Budget) error {
+	s.write.Lock()
+	defer s.write.Unlock()
 	if err := validateBudgetInput(budget); err != nil {
 		return err
 	}
@@ -85,6 +89,8 @@ func (s *BudgetService) ListBudgets(ctx context.Context, profileID string) ([]do
 }
 
 func (s *BudgetService) UpdateBudget(ctx context.Context, profileID string, id string, updates *domain.Budget) error {
+	s.write.Lock()
+	defer s.write.Unlock()
 	if err := validateBudgetInput(updates); err != nil {
 		return err
 	}
@@ -125,6 +131,8 @@ func (s *BudgetService) UpdateBudget(ctx context.Context, profileID string, id s
 }
 
 func (s *BudgetService) DeleteBudget(ctx context.Context, profileID string, id string) error {
+	s.write.Lock()
+	defer s.write.Unlock()
 	profile, err := s.profileService.ResolveProfile(ctx, profileID)
 	if err != nil {
 		return err
@@ -132,7 +140,7 @@ func (s *BudgetService) DeleteBudget(ctx context.Context, profileID string, id s
 	if _, err := s.budgetRepo.GetByID(ctx, profile.ID.Hex(), id); err != nil {
 		return err
 	}
-	return s.budgetRepo.Delete(ctx, id)
+	return s.budgetRepo.Delete(ctx, profile.ID.Hex(), id)
 }
 
 func (s *BudgetService) DuplicateBudget(ctx context.Context, profileID string, id string) (*domain.Budget, error) {
@@ -159,6 +167,8 @@ func (s *BudgetService) DuplicateBudget(ctx context.Context, profileID string, i
 }
 
 func (s *BudgetService) ConvertBudgetToInvoice(ctx context.Context, profileID string, id string) (*domain.Invoice, error) {
+	s.write.Lock()
+	defer s.write.Unlock()
 	budget, err := s.GetBudget(ctx, profileID, id)
 	if err != nil {
 		return nil, err
@@ -174,10 +184,9 @@ func (s *BudgetService) ConvertBudgetToInvoice(ctx context.Context, profileID st
 		Notes:       budget.Notes,
 		Currency:    budget.Currency,
 		Status:      domain.InvoiceIssued,
-		IssueDate:   time.Now(),
 	}
 
-	if err := s.invoiceService.CreateInvoice(ctx, budget.ProfileID, invoice); err != nil {
+	if err := s.invoiceService.createInvoice(ctx, budget.ProfileID, invoice, "budget:"+budget.ID.Hex()); err != nil {
 		return nil, err
 	}
 
@@ -242,7 +251,7 @@ func normalizeBudgetStatus(status domain.BudgetStatus) domain.BudgetStatus {
 
 func budgetSeries(invoiceSeries string) string {
 	if invoiceSeries == "" {
-		invoiceSeries = "2026"
+		invoiceSeries = time.Now().Format("2006")
 	}
 	return fmt.Sprintf("PRES-%s", invoiceSeries)
 }

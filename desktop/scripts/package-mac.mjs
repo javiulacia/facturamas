@@ -1,0 +1,43 @@
+import { lstatSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { packager } from '@electron/packager'
+import manifest from '../package.json' with { type: 'json' }
+import { prepareMongo } from './prepare-mongo-mac.mjs'
+
+// Paths are relative to the project root, prefixed with "/" by Packager.
+const resources = new Set([
+  '', '/package.json', '/main.mjs', '/local-server.mjs', '/preload.cjs',
+  '/assets', '/assets/app.png', '/bin', '/bin/facturamas-backend',
+  '/mac', '/mac/access.mjs', '/mac/window.mjs', '/mac/lock.html', '/mac/lock.cjs',
+  '/mac/backups.mjs', '/mac/backup-scheduler.mjs', '/mac/icloud.mjs',
+  '/frontend-dist', '/frontend-dist/index.html', '/frontend-dist/accent.css',
+  '/frontend-dist/assets', '/frontend-dist/brand', '/frontend-dist/brand/facturamas-icon.png',
+  '/frontend-dist/brand/favicon-16.png', '/frontend-dist/brand/favicon-32.png',
+  '/node_modules',
+])
+
+function include(file) {
+  if (resources.has(file)) return true
+  if (/^\/frontend-dist\/assets\/[\w-]+-[\w-]{8,}\.(js|css)$/.test(file)) return true
+  // Packager prunes development dependencies. Keep runtime code, data and notices.
+  if (!file.startsWith('/node_modules/') || file.includes('/.')) return false
+  return lstatSync(`.${file}`).isDirectory() ||
+    /\.[cm]?js$|\/(package\.json|mappingTable\.json|(?:license|notice|copyright)[^/]*)$/i.test(file)
+}
+
+await packager({
+  dir: '.', name: 'Facturamas', platform: 'darwin', arch: 'arm64',
+  appVersion: manifest.config.macVersion, appBundleId: manifest.build.appId,
+  out: process.env.MAC_OUT_DIR || 'out', overwrite: true,
+  icon: 'assets/app.icns', extendInfo: { LSMinimumSystemVersion: '14.0' },
+  asar: { unpackDir: 'bin' }, prune: true, ignore: file => !include(file),
+  afterCopy: [async ({ buildPath }) => {
+    // Keep the Mac executable out of the source tree and Windows builds.
+    await prepareMongo(join(buildPath, 'bin', 'mongodb'))
+    const { name, main, type, config, license } = manifest
+    await writeFile(join(buildPath, 'package.json'), JSON.stringify({
+      name, main, type, config, license, version: config.macVersion,
+    }))
+  }],
+})

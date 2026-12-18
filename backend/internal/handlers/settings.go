@@ -3,6 +3,8 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"facturamas-api/internal/domain"
 	"facturamas-api/internal/services"
@@ -77,13 +79,34 @@ func (h *SettingsHandler) ResetContacts(c *gin.Context) {
 }
 
 func (h *SettingsHandler) ExportBackup(c *gin.Context) {
-	backup, err := h.service.ExportBackup(c.Request.Context())
+	var backup *domain.BackupData
+	var err error
+	switch scope, present := c.GetQuery("scope"); {
+	case !present:
+		backup, err = h.service.ExportBackup(c.Request.Context())
+	case scope == "profile":
+		backup, err = h.service.ExportProfileBackup(c.Request.Context(), strings.TrimSpace(c.GetHeader(profileHeader)))
+		if err == services.ErrInvalidProfile {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Selecciona un perfil válido para la copia."})
+			return
+		}
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tipo de copia no válido."})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
 	filename := fmt.Sprintf("facturamas-backup-%s.json", backup.ExportedAt.Format("2006-01-02"))
+	if backup.Scope == "profile" {
+		c.Header("Access-Control-Expose-Headers", "X-Facturamas-Profile-Id, X-Facturamas-Profile-Name")
+		c.Header("X-Facturamas-Profile-Id", backup.ProfileID)
+		c.Header("X-Facturamas-Profile-Name", url.PathEscape(backup.Profiles[0].Name))
+		filename = fmt.Sprintf("facturamas-%s-%s.json", backup.ProfileID, backup.ExportedAt.Format("2006-01-02-150405"))
+	}
+	c.Header("Cache-Control", "no-store")
 	c.Header("Content-Type", "application/json")
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))
 	c.JSON(http.StatusOK, backup)
@@ -93,6 +116,14 @@ func (h *SettingsHandler) ImportBackup(c *gin.Context) {
 	var backup domain.BackupData
 	if err := c.ShouldBindJSON(&backup); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Match the exact scope confirmed by the user, even for malformed JSON
+	// where multiple property names decode into the same Go field.
+	if scope, present := c.GetQuery("scope"); present &&
+		(scope != "profile" || backup.Scope != scope || c.Query("profileId") != backup.ProfileID) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "La copia no corresponde al perfil seleccionado."})
 		return
 	}
 

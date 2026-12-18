@@ -1,8 +1,26 @@
-import { useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { invoicesAPI } from '../services/api'
+import { useCollection } from '../hooks/useCollection'
+import LoadError from '../components/LoadError'
+import { totalsByCurrency } from '../utils/billing'
+import { useState, useMemo } from 'react'
+import { FileArchive, LoaderCircle } from 'lucide-react'
+import { isAxiosError } from 'axios'
+import { searchInvoices } from '../utils/invoiceSearch'
+import { Link, useNavigate } from 'react-router-dom'
+import { apiError, invoicesAPI } from '../services/api'
 import { Invoice, InvoiceStatus, Profile } from '../types'
 import { formatCurrency, formatDate } from '../utils'
+
+function downloadFile(blob: Blob, name: string) {
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(blob)
+  link.href = url
+  link.download = name
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // Let Electron pick up the download before releasing the blob.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 type SortKey = 'number' | 'client' | 'issueDate' | 'grandTotal' | 'status'
 type SortDirection = 'asc' | 'desc'
@@ -93,31 +111,16 @@ interface InvoicesListProps {
 }
 
 export default function InvoicesList({ activeProfile }: InvoicesListProps) {
-  const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [loading, setLoading] = useState(true)
+  const { rows: invoices, setRows: setInvoices, loading, failed, reload } = useCollection(invoicesAPI.listInvoices)
   const [searchTerm, setSearchTerm] = useState('')
+  const [selectedKey, setSelectedKey] = useState('')
+  const [preparingZip, setPreparingZip] = useState(false)
+  const [zipError, setZipError] = useState('')
   const [sortKey, setSortKey] = useState<SortKey>('issueDate')
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null)
   const navigate = useNavigate()
   const isSelfEmployedProfile = activeProfile?.type === 'self_employed'
-
-  useEffect(() => {
-    loadInvoices()
-  }, [activeProfile?.id])
-
-  const loadInvoices = async () => {
-    try {
-      setLoading(true)
-      const response = await invoicesAPI.listInvoices()
-      setInvoices(Array.isArray(response.data) ? response.data : [])
-    } catch (error) {
-      console.error('Failed to load invoices:', error)
-      setInvoices([])
-    } finally {
-      setLoading(false)
-    }
-  }
 
   const handleDelete = async (id: string | undefined) => {
     if (!id) return
@@ -125,10 +128,9 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
 
     try {
       await invoicesAPI.deleteInvoice(id)
-      setInvoices(invoices.filter((inv: Invoice) => inv.id !== id))
+      setInvoices(current => current.filter(inv => inv.id !== id))
     } catch (error) {
-      console.error('Failed to delete invoice:', error)
-      alert('Error al eliminar la factura')
+      alert(apiError(error, 'Error al eliminar la factura'))
     }
   }
 
@@ -136,10 +138,9 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
     if (!id) return
     try {
       const response = await invoicesAPI.duplicateInvoice(id)
-      setInvoices([response.data, ...invoices])
+      setInvoices(current => [response.data, ...current])
     } catch (error) {
-      console.error('Failed to duplicate invoice:', error)
-      alert('Error al duplicar la factura')
+      alert(apiError(error, 'Error al duplicar la factura'))
     }
   }
 
@@ -148,17 +149,9 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
 
     try {
       const response = await invoicesAPI.downloadInvoicePdf(invoice.id)
-      const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }))
-      const link = document.createElement('a')
-      link.href = blobUrl
-      link.download = `invoice_${invoice.number || 'factura'}.pdf`
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      window.URL.revokeObjectURL(blobUrl)
+      downloadFile(response.data, `invoice_${invoice.number || 'factura'}.pdf`)
     } catch (error) {
-      console.error('Failed to download invoice PDF:', error)
-      alert('Error al descargar el PDF')
+      alert(apiError(error, 'Error al descargar el PDF'))
     }
   }
 
@@ -168,39 +161,19 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
     try {
       setUpdatingStatusId(invoice.id)
 
-      const payload = {
-        client: invoice.client,
-        lines: invoice.lines,
-        notes: invoice.notes || '',
-        billingUnit: invoice.billingUnit,
-        currency: invoice.currency,
-        status,
-        issueDate: invoice.issueDate instanceof Date ? invoice.issueDate.toISOString() : new Date(invoice.issueDate).toISOString(),
-        dueDate: invoice.dueDate
-          ? (invoice.dueDate instanceof Date ? invoice.dueDate.toISOString() : new Date(invoice.dueDate).toISOString())
-          : undefined,
-      }
-
-      await invoicesAPI.updateInvoice(invoice.id, payload)
-      setInvoices((current) =>
-        current.map((item) => item.id === invoice.id ? { ...item, status } : item)
-      )
+      const { data } = await invoicesAPI.setStatus(invoice.id, status)
+      setInvoices(current => current.map(item => item.id === invoice.id ? data : item))
     } catch (error) {
-      console.error('Failed to update invoice status:', error)
-      alert('Error al actualizar el estado de la factura')
+      alert(apiError(error, 'Error al actualizar el estado de la factura'))
     } finally {
       setUpdatingStatusId(null)
     }
   }
 
-  const filteredInvoices = useMemo(() => {
-    const normalizedSearch = searchTerm.toLowerCase()
-
-    return invoices.filter((inv: Invoice) =>
-      inv.number?.includes(searchTerm) ||
-      inv.client.name.toLowerCase().includes(normalizedSearch)
-    )
-  }, [invoices, searchTerm])
+  const { rows: filteredInvoices, customer, choices } = useMemo(
+    () => searchInvoices(invoices, searchTerm, selectedKey),
+    [invoices, searchTerm, selectedKey]
+  )
 
   const sortedInvoices = useMemo(() => {
     const sorted = [...filteredInvoices]
@@ -232,10 +205,33 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
     return sorted
   }, [filteredInvoices, sortDirection, sortKey])
 
-  const filteredTotal = sortedInvoices.reduce((sum, invoice) => sum + (invoice.grandTotal || 0), 0)
-  const filteredVatTotal = sortedInvoices.reduce((sum, invoice) => sum + (invoice.vatAmount || 0), 0)
-  const filteredWithholdingTotal = sortedInvoices.reduce((sum, invoice) => sum + (invoice.withholdingAmount || 0), 0)
-  const totalCurrency = sortedInvoices[0]?.currency || 'EUR'
+  const handleDownloadAll = async () => {
+    if (!customer || preparingZip) return
+    setPreparingZip(true)
+    setZipError('')
+    try {
+      const ids = sortedInvoices.map(invoice => invoice.id)
+      if (!ids.every((id): id is string => !!id)) {
+        setZipError('Faltan datos de alguna factura. Recarga el listado e inténtalo de nuevo.')
+        return
+      }
+      const { data, headers } = await invoicesAPI.downloadZip(ids, customer.name, customer.taxId)
+      if (data.type !== 'application/zip' || !data.size) throw new Error('ZIP no válido')
+      const filename = headers['x-archive-name']
+      downloadFile(data, filename ? decodeURIComponent(filename) : customer.name + '.zip')
+    } catch (error) {
+      let message = 'No se pudo preparar el ZIP. Vuelve a intentarlo.'
+      if (isAxiosError(error) && error.response?.data instanceof Blob) {
+        const details = await error.response.data.text().then(text => JSON.parse(text)).catch(() => null)
+        if (typeof details?.error === 'string') message = details.error
+      }
+      setZipError(message)
+    } finally {
+      setPreparingZip(false)
+    }
+  }
+
+  const totals = totalsByCurrency(sortedInvoices)
 
   const getStatusLabel = (status: Invoice['status']) => {
     if (status === 'paid') return 'Pagada'
@@ -275,6 +271,7 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
     </th>
   )
 
+  if (failed) return <LoadError name="la lista de facturas" retry={reload} />
   if (loading) {
     return <div className="text-center text-gray-500">Cargando facturas...</div>
   }
@@ -288,10 +285,16 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <input
-            type="text"
-            placeholder="Buscar"
+            type="search"
+            aria-label="Buscar por cliente o número de factura"
+            placeholder="Buscar por cliente o número"
             value={searchTerm}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
+            disabled={preparingZip}
+            onChange={event => {
+              setSearchTerm(event.target.value)
+              setSelectedKey('')
+              setZipError('')
+            }}
             className="w-full rounded-md border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-64"
           />
           <button
@@ -311,6 +314,39 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
         </div>
       </div>
 
+      {choices.length > 0 && (
+        <div className="rounded-lg bg-white px-4 py-3 shadow">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              {choices.length > 1 ? (
+                <select
+                  aria-label="Cliente para la descarga"
+                  className="max-w-full rounded-md border px-3 py-2"
+                  disabled={preparingZip}
+                  value={customer?.key ?? ''}
+                  onChange={event => { setSelectedKey(event.target.value); setZipError('') }}
+                >
+                  <option value="">Elige un cliente ({choices.length})</option>
+                  {choices.map(({ key, name, taxId, count }) => (
+                    <option key={key} value={key}>{name}{taxId && ' · ' + taxId} ({count})</option>
+                  ))}
+                </select>
+              ) : <strong className="text-gray-900">{customer?.name}</strong>}
+              {customer && (
+                <span className="text-gray-500">{customer.count} {customer.count === 1 ? 'factura' : 'facturas'} en PDF · ZIP</span>
+              )}
+            </div>
+            <button type="button" className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
+              onClick={handleDownloadAll} disabled={!customer || preparingZip} aria-busy={preparingZip}
+              title={customer ? 'Descargar las facturas de ' + customer.name : 'Elige un cliente para descargar sus facturas'}>
+              {preparingZip ? <LoaderCircle size={16} className="animate-spin" /> : <FileArchive size={16} />}
+              {preparingZip ? 'Preparando ZIP…' : 'Descargar todas'}
+            </button>
+          </div>
+          {zipError && <p role="alert" className="mt-2 text-sm text-red-600">{zipError}</p>}
+        </div>
+      )}
+
       {filteredInvoices.length === 0 ? (
         <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
           {searchTerm ? 'No se encontraron facturas' : 'No hay facturas aún. ¡Crea una nueva!'}
@@ -322,7 +358,7 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
               <div key={invoice.id} className="rounded-lg bg-white p-4 shadow">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-gray-900">{invoice.number}</p>
+                    <p className="text-sm font-semibold text-gray-900"><Link className="fm-record" to={`/invoices/${invoice.id}`}>{invoice.number}</Link></p>
                     <p className="mt-1 text-sm text-gray-600">{invoice.client.name}</p>
                   </div>
                   <div className="text-right">
@@ -340,7 +376,7 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
                     <select
                       value={invoice.status}
                       onChange={(event) => handleStatusChange(invoice, event.target.value as InvoiceStatus)}
-                      disabled={updatingStatusId === invoice.id}
+                      disabled={!!updatingStatusId}
                       className={`appearance-none rounded-full border-0 py-1 pl-3 pr-8 text-xs font-semibold ${getStatusClasses(invoice.status)} disabled:opacity-60`}
                     >
                       <option value="issued">Emitida</option>
@@ -372,24 +408,26 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
               </div>
             ))}
 
-            <div className="rounded-lg bg-white p-4 shadow">
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-semibold text-gray-700">Cuota IVA</span>
-                  <span className="font-medium text-gray-900">{formatCurrency(filteredVatTotal, totalCurrency)}</span>
-                </div>
-                {isSelfEmployedProfile && (
+            {totals.map(({ currency, total, vat, withholding }) => (
+              <div key={currency} className="rounded-lg bg-white p-4 shadow">
+                <div className="space-y-2 text-sm">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="font-semibold text-gray-700">Retención</span>
-                    <span className="font-medium text-gray-900">-{formatCurrency(filteredWithholdingTotal, totalCurrency)}</span>
+                    <span className="font-semibold text-gray-700">Cuota IVA</span>
+                    <span className="font-medium text-gray-900">{formatCurrency(vat, currency)}</span>
                   </div>
-                )}
-                <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-2">
-                  <span className="font-semibold text-gray-700">Total del listado</span>
-                  <span className="text-base font-bold text-gray-900">{formatCurrency(filteredTotal, totalCurrency)}</span>
+                  {isSelfEmployedProfile && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-semibold text-gray-700">Retención</span>
+                      <span className="font-medium text-gray-900">{formatCurrency(-withholding || 0, currency)}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-2">
+                    <span className="font-semibold text-gray-700">Total del listado</span>
+                    <span className="text-base font-bold text-gray-900">{formatCurrency(total, currency)}</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            ))}
           </div>
 
           <div className="hidden overflow-hidden rounded-lg bg-white shadow md:block">
@@ -410,7 +448,7 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
               <tbody className="divide-y divide-gray-200 bg-white">
                 {sortedInvoices.map((invoice: Invoice) => (
                   <tr key={invoice.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 text-sm font-semibold text-gray-900">{invoice.number}</td>
+                    <td className="px-6 py-4 text-sm font-semibold text-gray-900"><Link className="fm-record" to={`/invoices/${invoice.id}`}>{invoice.number}</Link></td>
                     <td className="px-6 py-4 text-sm text-gray-700">{invoice.client.name}</td>
                     <td className="px-6 py-4 text-sm text-gray-600">{formatDate(invoice.issueDate)}</td>
                     <td className="px-6 py-4 text-sm font-medium text-gray-700">
@@ -429,7 +467,7 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
                         <select
                           value={invoice.status}
                           onChange={(event) => handleStatusChange(invoice, event.target.value as InvoiceStatus)}
-                          disabled={updatingStatusId === invoice.id}
+                          disabled={!!updatingStatusId}
                           className={`appearance-none rounded-full border-0 py-1 pl-3 pr-8 text-xs font-semibold ${getStatusClasses(invoice.status)} disabled:opacity-60`}
                         >
                           <option value="issued">Emitida</option>
@@ -466,23 +504,25 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
                 ))}
               </tbody>
               <tfoot className="bg-gray-50">
-                <tr>
-                  <td colSpan={3} className="px-6 py-4 text-right text-sm font-semibold text-gray-700">
-                    Totales del listado
-                  </td>
-                  <td className="px-6 py-4 text-sm font-semibold text-gray-900">
-                    {formatCurrency(filteredVatTotal, totalCurrency)}
-                  </td>
-                  {isSelfEmployedProfile && (
-                    <td className="px-6 py-4 text-sm font-semibold text-gray-900">
-                      -{formatCurrency(filteredWithholdingTotal, totalCurrency)}
+                {totals.map(({ currency, vat, withholding, total }) => (
+                  <tr key={currency}>
+                    <td colSpan={3} className="px-6 py-4 text-right text-sm font-semibold text-gray-700">
+                      Totales del listado
                     </td>
-                  )}
-                  <td className="px-6 py-4 text-sm font-bold text-gray-900">
-                    {formatCurrency(filteredTotal, totalCurrency)}
-                  </td>
-                  <td colSpan={2} className="px-6 py-4" />
-                </tr>
+                    <td className="px-6 py-4 text-sm font-semibold text-gray-900">
+                      {formatCurrency(vat, currency)}
+                    </td>
+                    {isSelfEmployedProfile && (
+                      <td className="px-6 py-4 text-sm font-semibold text-gray-900">
+                        {formatCurrency(-withholding || 0, currency)}
+                      </td>
+                    )}
+                    <td className="px-6 py-4 text-sm font-bold text-gray-900">
+                      {formatCurrency(total, currency)}
+                    </td>
+                    <td colSpan={2} className="px-6 py-4" />
+                  </tr>
+                ))}
               </tfoot>
             </table>
           </div>

@@ -9,44 +9,35 @@ const emptyStringToUndefined = (value: unknown) => {
 }
 
 export const InvoiceLineSchema = z.object({
-  description: z.string().min(1, 'Description is required'),
-  quantity: z.number().positive('Quantity must be positive'),
-  unitPrice: z.number().nonnegative('Unit price cannot be negative'),
-  vat: z.number().min(0).max(100, 'VAT must be between 0 and 100'),
-  withholding: z.number().min(0).max(100, 'Withholding must be between 0 and 100'),
-  subtotal: z.number().optional(),
-  vatAmount: z.number().optional(),
-  withholdingAmount: z.number().optional(),
-  lineTotal: z.number().optional(),
-})
-
-export const ClientDataSchema = z.object({
-  id: z.string().optional(),
-  name: z.string().min(1, 'Client name is required'),
-  taxId: z.string().min(1, 'Tax ID is required'),
-  address: z.string().min(1, 'Address is required'),
-  city: z.string().min(1, 'City is required'),
-  postalCode: z.string().min(1, 'Postal code is required'),
-  country: z.string().min(1, 'Country is required'),
-  email: z.preprocess(emptyStringToUndefined, z.string().email('Invalid email').optional()),
+  description: z.string().trim().min(1, 'Indica una descripción.'),
+  quantity: z.number().min(-1e10).max(1e10).refine(value => value !== 0, 'La cantidad no puede ser cero'),
+  unitPrice: z.number().nonnegative('El precio no puede ser negativo.').max(1e10),
+  vat: z.number().min(0).max(100, 'El IVA debe estar entre 0 y 100.'),
+  withholding: z.number().min(0).max(100, 'La retención debe estar entre 0 y 100.'),
+  subtotal: z.number().default(0),
+  vatAmount: z.number().default(0),
+  withholdingAmount: z.number().default(0),
+  lineTotal: z.number().default(0),
 })
 
 export const ClientSchema = z.object({
-  name: z.string().min(1, 'Client name is required'),
-  taxId: z.string().min(1, 'Tax ID is required'),
-  address: z.string().min(1, 'Address is required'),
-  city: z.string().min(1, 'City is required'),
-  postalCode: z.string().min(1, 'Postal code is required'),
-  country: z.string().min(1, 'Country is required'),
-  email: z.preprocess(emptyStringToUndefined, z.string().email('Invalid email').optional()),
+  name: z.string().trim().min(1, 'Indica el nombre del cliente.'),
+  taxId: z.string().trim().min(1, 'Indica el identificador fiscal.'),
+  address: z.string().trim().min(1, 'Indica la dirección.'),
+  city: z.string().trim().min(1, 'Indica la localidad.'),
+  postalCode: z.string().trim().min(1, 'Indica el código postal.'),
+  country: z.string().trim().min(1, 'Indica el país.'),
+  email: z.preprocess(emptyStringToUndefined, z.string().email('Indica un correo electrónico válido.').optional()),
 })
+
+export const ClientDataSchema = ClientSchema.extend({ id: z.string().optional() })
 
 export const ContactSchema = z.object({
   company: z.string().optional(),
-  name: z.string().min(1, 'Contact name is required'),
+  name: z.string().trim().min(1, 'Indica el nombre del contacto.'),
   role: z.string().optional(),
   phone: z.string().optional(),
-  email: z.preprocess(emptyStringToUndefined, z.string().email('Invalid email').optional()),
+  email: z.preprocess(emptyStringToUndefined, z.string().email('Indica un correo electrónico válido.').optional()),
 })
 
 export const InvoiceSchema = z.object({
@@ -55,7 +46,7 @@ export const InvoiceSchema = z.object({
   status: z.enum(['issued', 'paid']).default('issued'),
   billingUnit: z.enum(['hours', 'days', 'service']).default('hours'),
   client: ClientDataSchema,
-  lines: z.array(InvoiceLineSchema).min(1, 'At least one line is required'),
+  lines: z.array(InvoiceLineSchema).min(1, 'Añade al menos una línea.'),
   notes: z.string().optional(),
   currency: z.string().default('EUR'),
 })
@@ -66,46 +57,46 @@ export const BudgetSchema = z.object({
   status: z.enum(['draft', 'sent', 'accepted', 'rejected', 'converted']).default('draft'),
   billingUnit: z.enum(['hours', 'days', 'service']).default('hours'),
   client: ClientDataSchema,
-  lines: z.array(InvoiceLineSchema).min(1, 'At least one line is required'),
+  lines: z.array(InvoiceLineSchema).min(1, 'Añade al menos una línea.'),
   notes: z.string().optional(),
   currency: z.string().default('EUR'),
 })
 
 export const InvoiceScheduleSchema = z.object({
-  name: z.string().min(1, 'Schedule name is required'),
+  name: z.string().trim().min(1, 'Indica el nombre de la programación.'),
   startDate: z.coerce.date(),
   nextRunDate: z.preprocess(emptyStringToUndefined, z.coerce.date().optional()),
   endDate: z.preprocess(emptyStringToUndefined, z.coerce.date().optional()),
-  dueDays: z.number().min(0, 'Due days cannot be negative'),
-  interval: z.number().int().min(1, 'Interval must be at least 1'),
+  dueDays: z.number().int().min(0, 'El vencimiento no puede ser negativo.'),
+  interval: z.number().int().min(1, 'El intervalo debe ser de al menos 1.'),
   frequency: z.enum(['weekly', 'monthly']),
   status: z.enum(['issued', 'paid']).default('issued'),
   billingUnit: z.enum(['hours', 'days', 'service']).default('hours'),
   client: ClientDataSchema,
-  lines: z.array(InvoiceLineSchema).min(1, 'At least one line is required'),
+  lines: z.array(InvoiceLineSchema).min(1, 'Añade al menos una línea.'),
   notes: z.string().optional(),
   currency: z.string().default('EUR'),
   active: z.boolean().default(true),
 })
 
 export const SettingsSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  taxId: z.string().min(1, 'Tax ID is required'),
-  address: z.string().min(1, 'Address is required'),
-  city: z.string().min(1, 'City is required'),
-  postalCode: z.string().min(1, 'Postal code is required'),
-  country: z.string().min(1, 'Country is required'),
-  email: z.string().email('Invalid email'),
+  name: z.string().trim().min(1, 'Indica el nombre o la razón social.'),
+  taxId: z.string().trim().min(1, 'Indica el identificador fiscal.'),
+  address: z.string().trim().min(1, 'Indica la dirección.'),
+  city: z.string().trim().min(1, 'Indica la localidad.'),
+  postalCode: z.string().trim().min(1, 'Indica el código postal.'),
+  country: z.string().trim().min(1, 'Indica el país.'),
+  email: z.string().trim().email('Indica un correo electrónico válido.'),
   phone: z.string().optional(),
   iban: z.string().optional(),
   logoUrl: z.string().refine((value) => {
     if (!value || value.trim() === '') return true
     return value.startsWith('http://') || value.startsWith('https://') || value.startsWith('/api/assets/logos/')
-  }, 'Invalid logo URL').optional(),
+  }, 'La dirección del logotipo no es válida.').optional(),
   defaultCurrency: z.string().default('EUR'),
-  defaultVat: z.number().min(0).max(100, 'VAT must be between 0 and 100'),
-  defaultWithholding: z.number().min(0).max(100, 'Withholding must be between 0 and 100'),
-  defaultSeries: z.string().min(1, 'Series is required'),
+  defaultVat: z.number().min(0, 'El IVA debe estar entre 0 y 100.').max(100, 'El IVA debe estar entre 0 y 100.'),
+  defaultWithholding: z.number().min(0, 'La retención debe estar entre 0 y 100.').max(100, 'La retención debe estar entre 0 y 100.'),
+  defaultSeries: z.string().trim().min(1, 'Indica la serie de facturación.'),
 })
 
 export type InvoiceLine = z.infer<typeof InvoiceLineSchema>

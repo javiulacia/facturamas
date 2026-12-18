@@ -1,34 +1,22 @@
-FROM golang:1.22-alpine AS builder
+# syntax=docker/dockerfile:1
+FROM golang:1.26-alpine AS builder
+WORKDIR /src
+ENV GOTOOLCHAIN=local
+COPY go.mod go.sum ./
+RUN go mod download && go mod verify
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -tags timetzdata -ldflags="-s -w" -o /server ./cmd
+RUN mkdir -p /storage/pdfs /storage/logos /scratch-tmp && chmod 700 /storage/* /scratch-tmp
 
-WORKDIR /app
-
-# Install git (required by go mod download)
-RUN apk add --no-cache git
-
-# Copy go mod files (go.sum optional)
-COPY go.mod* ./
-
-# Download dependencies
-RUN go mod download
-
-# Copy source code
-COPY . .
-
-# Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o server ./cmd/main.go
-
-# Final stage
-FROM alpine:latest
-
-RUN apk --no-cache add ca-certificates
-RUN mkdir -p /root/storage/pdfs
-
-WORKDIR /root/
-
-# Copy the binary from builder
-COPY --from=builder /app/server .
-COPY --from=builder /app/.env.example .
+FROM scratch
+WORKDIR /root
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /storage/ ./storage/
+COPY --from=builder /scratch-tmp/ /tmp/
+COPY --from=builder /server /server
+ENV SERVER_HOST=0.0.0.0
 
 EXPOSE 3000
 
-CMD ["./server"]
+ENTRYPOINT ["/server"]

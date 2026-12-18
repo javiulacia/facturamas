@@ -63,8 +63,7 @@ func (h *ClientHandler) UpdateClient(c *gin.Context) {
 		return
 	}
 
-	updated, _ := h.service.GetClient(c.Request.Context(), getProfileID(c), c.Param("id"))
-	c.JSON(http.StatusOK, updated)
+	h.GetClient(c)
 }
 
 func (h *ClientHandler) DeleteClient(c *gin.Context) {

@@ -13,6 +13,7 @@ import (
 type Config struct {
 	MongoURI   string
 	DBName     string
+	ServerHost string
 	ServerPort string
 	PDFDir     string
 	LogoDir    string
@@ -28,6 +29,11 @@ func NewConfig() *Config {
 	dbName := os.Getenv("DB_NAME")
 	if dbName == "" {
 		dbName = "facturamas"
+	}
+
+	host := os.Getenv("SERVER_HOST")
+	if host == "" {
+		host = "127.0.0.1"
 	}
 
 	port := os.Getenv("SERVER_PORT")
@@ -48,6 +54,7 @@ func NewConfig() *Config {
 	return &Config{
 		MongoURI:   mongoURI,
 		DBName:     dbName,
+		ServerHost: host,
 		ServerPort: port,
 		PDFDir:     pdfDir,
 		LogoDir:    logoDir,
@@ -67,6 +74,7 @@ func NewMongoDB(cfg *Config) (*mongo.Database, error) {
 	// Verify connection
 	err = client.Ping(ctx, nil)
 	if err != nil {
+		_ = client.Disconnect(ctx)
 		return nil, err
 	}
 

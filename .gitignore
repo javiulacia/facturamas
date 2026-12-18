@@ -36,8 +36,13 @@ yarn-debug.log*
 pnpm-debug.log*
 
 # Docker
-.dockerignore
 docker-compose.override.yml
 
 # DB
 mongo-data/
+storage/
+coverage/
+*.pfx
+*.p12
+*.p8
+*.pem

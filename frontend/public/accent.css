@@ -1,0 +1,9 @@
+/* Shared by the workspace and the standalone macOS lock screen. */
+:root {
+  --accent: #2f80ed;
+  --accent-text: #69adff;
+  --accent-focus: #519cff;
+  --accent-button: #226fda;
+  --accent-button-hover: #1b60c2;
+  --accent-tint: #2f80ed26;
+}
