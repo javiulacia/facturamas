@@ -1,6 +1,6 @@
 # Facturamas Desktop
 
-Wrapper Electron para ejecutar `facturamas` como app de escritorio sin Docker.
+Aplicación de escritorio para macOS con Electron, interfaz React, servicio local Go y MongoDB.
 
 ## Cómo funciona
 
@@ -12,7 +12,7 @@ Wrapper Electron para ejecutar `facturamas` como app de escritorio sin Docker.
 
 ## Primer inicio en macOS
 
-El paquete para Apple Silicon requiere macOS 14 o posterior. Al descomprimir el ZIP, arrastra `Facturamas.app` a Aplicaciones. La aplicación incluye el servidor local de datos y puede crear el primer perfil sin conexión a internet.
+El paquete para Apple Silicon requiere macOS 14 o posterior. Una vez [instalada](#instalar-o-actualizar), abre Facturamas desde Aplicaciones. La aplicación incluye el servidor local de datos y puede crear el primer perfil sin conexión a internet.
 
 Al desbloquear una instalación vacía aparece **Crea tu primer perfil**. Elige **Sociedad** o **Autónomo**, indica los datos de quien factura y revisa la serie sugerida. Pulsa **Crear perfil** para empezar a trabajar en el panel de inicio. El primer perfil queda activo y se utiliza por defecto. Los clientes, documentos y programaciones empiezan vacíos.
 
@@ -46,161 +46,62 @@ Puedes elegir una frecuencia diaria, semanal o mensual. Si el día elegido no ex
 
 Los archivos JSON se guardan sin cifrado adicional y se conservan hasta que los elimines. **Última copia** indica cuándo se guardó el archivo en la carpeta local de iCloud Drive. Puedes consultar la sincronización en Finder.
 
-## Requisitos de compilación
+## Compilación local
 
-- macOS para generar `.app`
-- Windows se puede empaquetar desde macOS con el script correspondiente
-- Node.js 24+
-- Go 1.26+
-
-Instala las dependencias de la interfaz con `npm ci --prefix frontend` desde la raíz antes de compilar el escritorio.
-
-## Uso
+Sigue la [guía de instalación para macOS](../README.md#compilar-e-instalar-en-macos). Desde la raíz del repositorio, prepara un Mac con Apple Silicon, macOS 14 o posterior, las herramientas de Xcode, Node.js 24 o posterior con npm y Go 1.26 o posterior.
 
 ```bash
-cd desktop
-npm ci
-npm run dev
+npm ci --prefix frontend
+npm ci --prefix desktop
+npm run package:mac --prefix desktop
 ```
 
-## Generar `.app` local
+El resultado por defecto es `desktop/out/Facturamas-darwin-arm64/Facturamas.app`. La versión de `desktop/package.json` se usa para la interfaz empaquetada, el instalador y el paquete de macOS. El identificador de aplicación se conserva como `com.deepcom.facturamas`.
+
+El empaquetador verifica la huella SHA-256 de MongoDB Community Server 8.2.12 para arm64 y extrae el ejecutable y sus avisos. Estos archivos y el enlace al [código fuente de MongoDB](https://github.com/mongodb/mongo/tree/r8.2.12) quedan en `Contents/Resources/app.asar.unpacked/bin/mongodb/`. El programa instalado utiliza ese motor incluso si el usuario carece de una caché local de MongoDB.
+
+| Variable opcional | Uso |
+| --- | --- |
+| `MAC_MONGODB_TGZ` | Ruta absoluta al archivo oficial `mongodb-macos-arm64-8.2.12.tgz` previamente descargado. Se verifica la misma huella. |
+| `MAC_OUT_DIR` | Carpeta de salida. Las rutas relativas parten de `desktop/`. Usa la misma variable al firmar e instalar. |
+| `MAC_APP_PATH` | Ruta a una aplicación ya compilada para los scripts de firma, notarización o instalación. |
+
+Para desarrollo, `npm run dev --prefix desktop` inicia Electron y puede descargar el motor de MongoDB. El modo de desarrollo comparte el nombre de la aplicación y puede usar los datos de la cuenta local. Para probar instalaciones vacías emplea una cuenta de prueba independiente.
+
+## Instalar o actualizar
+
+Guarda el trabajo y sal con **⌘Q**. Si ya generaste la aplicación, ejecuta desde la raíz lo siguiente.
 
 ```bash
-cd desktop
-npm ci
-npm run package:mac
+bash desktop/scripts/install-mac.sh
+open /Applications/Facturamas.app
 ```
 
-La app se generará en:
+El script verifica el identificador, la versión y la firma del paquete antes de copiarlo a una carpeta temporal. En una actualización intercambia ambas aplicaciones mediante Swift y deja la anterior en `desktop/out/install.XXXXXXXX/Facturamas.app`. El intercambio requiere que ambas carpetas estén en el mismo volumen. Si el intercambio falla se conserva la instalación anterior.
 
-```bash
-desktop/out/Facturamas-darwin-arm64/Facturamas.app
-```
-
-El empaquetador solo incluye los recursos necesarios para ejecutar Facturamas. Obtiene MongoDB Community Server 8.2.12 para macOS arm64 desde el servidor oficial y verifica el SHA-256 antes de extraerlo. Puedes indicar el archivo oficial con `MAC_MONGODB_TGZ` y cambiar la carpeta de salida con `MAC_OUT_DIR`. El paquete contiene el servidor, sus licencias y el enlace al [código fuente de MongoDB](https://github.com/mongodb/mongo/tree/r8.2.12) en `Contents/Resources/app.asar.unpacked/bin/mongodb/`.
-
-Si `MAC_CODESIGN_IDENTITY` no está definido, el paquete macOS se firma localmente. [Gatekeeper puede bloquear su apertura en otro Mac](https://support.apple.com/es-es/102445).
-
-## Generar `.app` notarizada para distribucion publica
-
-Para evitar avisos de Gatekeeper en usuarios finales, necesitas instalar en el llavero de macOS un certificado:
-
-```text
-Developer ID Application: Nombre del desarrollador (TEAMID)
-```
-
-Despues genera el paquete indicando la identidad exacta:
-
-```bash
-cd desktop
-export MAC_CODESIGN_IDENTITY="Developer ID Application: Nombre del desarrollador (TEAMID)"
-npm run package:mac
-```
-
-Para notarizar con Apple, usa una de estas opciones:
-
-```bash
-# Opcion A: perfil guardado previamente en Keychain con xcrun notarytool store-credentials
-export APPLE_NOTARY_KEYCHAIN_PROFILE="facturamas-notary"
-
-# Opcion B: Apple ID y contrasena especifica de app
-export APPLE_ID="tu-apple-id"
-export APPLE_APP_SPECIFIC_PASSWORD="xxxx-xxxx-xxxx-xxxx"
-export APPLE_TEAM_ID="TEAMID"
-
-# Opcion C: App Store Connect API key
-export APPLE_API_KEY="/ruta/segura/AuthKey_KEYID.p8"
-export APPLE_API_KEY_ID="KEYID"
-export APPLE_API_ISSUER="issuer-uuid"
-```
-
-Y ejecuta:
-
-```bash
-npm run package:mac:notarized
-```
-
-No guardes nunca contrasenas, claves `.p8` ni secretos de notarizacion en el repositorio.
-
-## Generar paquete Windows
-
-```bash
-cd desktop
-npm ci
-npm run package:win
-```
-
-El comando genera un instalador NSIS en:
-
-```text
-desktop/out/Facturamas-Setup-VERSION-x64.exe
-```
-
-La instalacion es por usuario y mantiene los datos en `%APPDATA%\Facturamas`, por lo que instalar una version nueva no borra facturas, presupuestos, clientes, PDFs ni configuracion.
-
-Si no hay certificado configurado, el paquete Windows se genera sin firma Authenticode. Windows puede mostrar avisos de SmartScreen o de seguridad indicando que no se puede comprobar el editor.
-
-Para distribuir a terceros con menos avisos, necesitas un certificado de firma de codigo para Windows. Con un `.pfx`:
-
-```bash
-cd desktop
-export WINDOWS_CERTIFICATE_FILE="/ruta/segura/certificado.pfx"
-export WINDOWS_CERTIFICATE_PASSWORD="contrasena-del-certificado"
-npm run package:win
-```
-
-Tambien puedes usar un proveedor HSM/KeyLocker o parametros personalizados de `signtool`:
-
-```bash
-export WINDOWS_SIGN_WITH_PARAMS='sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 ...'
-npm run package:win
-```
-
-No guardes nunca certificados `.pfx`, contrasenas ni claves de firma en el repositorio.
+Para volver a compilar e instalar en un solo paso utiliza `npm run install-app --prefix desktop`. El alias `npm run update-app --prefix desktop` ejecuta el mismo proceso.
 
 ## Datos persistentes y actualizaciones
 
-Los datos de usuario no se guardan dentro de la carpeta de instalación ni dentro del `.app`/paquete Windows. La app usa el directorio estable de datos de Electron para `Facturamas`:
+La carpeta `~/Library/Application Support/Facturamas/` pertenece a la cuenta del usuario y se mantiene al sustituir la aplicación.
 
-- macOS: `~/Library/Application Support/Facturamas`
-- Windows: `%APPDATA%\Facturamas`
+| Ruta | Contenido |
+| --- | --- |
+| `mongo-data/` | Base de datos local. |
+| `pdfs/` y `logos/` | Documentos generados y logotipos. |
+| `backup-schedules.json` | Programación local de copias por perfil. |
+| `upgrade-backups/` | Hasta cinco copias previas de la base de datos, los PDF y los logotipos al cambiar de versión. |
 
-Dentro de esa carpeta se guardan:
+## Firma y notarización
 
-- `mongo-data/`: base de datos local.
-- `pdfs/`: PDFs generados.
-- `logos/`: logos subidos en configuración.
+Las publicaciones de GitHub a partir de v1.6.2 son de código fuente. El proceso de distribución de una aplicación compilada es independiente de los tags y las notas de versión.
 
-Al instalar una versión nueva, el usuario puede reemplazar la aplicación sin borrar esos datos. Además, cuando Facturamas detecta un cambio de versión al arrancar, crea una copia previa en:
-
-```text
-upgrade-backups/
-```
-
-Se conservan automáticamente las 5 copias de actualización más recientes.
-
-## Instalar o actualizar en `Applications`
-
-Guarda el trabajo y cierra Facturamas. El instalador comprueba el identificador, la versión y la firma de la nueva aplicación. En una actualización intercambia las copias con Swift y conserva la anterior dentro de `desktop/out/install.XXXXXXXX/`. Necesitas las herramientas de línea de comandos de Xcode y ambas carpetas en el mismo volumen. Si el intercambio falla se mantiene la aplicación instalada.
+Sin `MAC_CODESIGN_IDENTITY` se genera una firma local ad hoc. [Gatekeeper puede bloquear la apertura en otro Mac](https://support.apple.com/es-es/102445). Para una distribución externa, prepara un certificado Developer ID Application y credenciales de notarización de Apple. Con un perfil de notarización ya configurado en el Llavero mediante `xcrun notarytool store-credentials`, ejecuta desde la raíz lo siguiente, sustituyendo los valores de ejemplo.
 
 ```bash
-cd desktop
-npm run install-app
+export MAC_CODESIGN_IDENTITY="Developer ID Application: Nombre del desarrollador (TEAMID)"
+export APPLE_NOTARY_KEYCHAIN_PROFILE="facturamas-notary"
+npm run package:mac:notarized --prefix desktop
 ```
 
-o, si prefieres el alias:
-
-```bash
-cd desktop
-npm run update-app
-```
-
-## Nota
-
-Esta estructura no afecta a la versión web actual.
-
-- La versión web sigue funcionando como hasta ahora
-- La versión desktop usa sus propios puertos y su propio almacenamiento local
-- Los backups desde configuración incluyen perfiles, configuración, facturas, presupuestos, clientes y contactos
-- La app permite resetear por separado facturas, clientes y contactos
-- La carpeta `desktop/assets/` contiene los iconos usados al empaquetar la app
+El [script de notarización](scripts/notarize-mac.mjs) admite también una clave de App Store Connect (`APPLE_API_KEY`, `APPLE_API_KEY_ID` y `APPLE_API_ISSUER`) o las credenciales `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` y `APPLE_TEAM_ID`. Mantén claves y secretos fuera del repositorio.

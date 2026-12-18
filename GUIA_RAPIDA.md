@@ -1,128 +1,49 @@
-# Guia Rapida de Facturamas
+# Guía rápida de Facturamas para macOS
 
-Facturamas es una aplicacion local para gestionar facturas, presupuestos, clientes, contactos, backups y facturacion recurrente.
+**Para un Mac con Apple Silicon y macOS 14 o posterior.** Las nuevas [publicaciones de GitHub](https://github.com/javiulacia/facturamas/releases) ofrecen código fuente. Si ya tienes `Facturamas.app` compilada, arrástrala a Aplicaciones y pasa al [primer inicio](#primer-inicio).
 
-## Ejecutar con Docker
+## Compilar e instalar
 
-```bash
-cd facturamas/app
-docker compose up --build
-```
+Necesitas Git, las herramientas de línea de comandos de Xcode, Node.js 24 o posterior con npm y Go 1.26 o posterior. Si te faltan las herramientas de Xcode, ejecuta `xcode-select --install`. La primera compilación requiere conexión a internet.
 
-Servicios:
-
-- Frontend: `http://localhost:5173`
-- Backend API: `http://localhost:3000/api`
-
-## Ejecutar en desarrollo local
-
-Backend:
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 1.7.0, ejecuta lo siguiente.
 
 ```bash
-cd facturamas/app/backend
-cp .env.example .env
-go mod download
-go run cmd/main.go
+git clone --branch v1.7.0 https://github.com/javiulacia/facturamas.git
+cd facturamas
+npm ci --prefix frontend
+npm ci --prefix desktop
+npm run install-app --prefix desktop
+open /Applications/Facturamas.app
 ```
 
-Frontend:
+Si ya descargaste y descomprimiste las fuentes desde GitHub, abre en Terminal la carpeta que contiene `backend/`, `desktop/` y `frontend/`. Empieza por los comandos `npm ci`.
 
-```bash
-cd facturamas/app/frontend
-cp .env.example .env
-npm install
-npm run dev
-```
+Para compilar sin instalar, sustituye los comandos de instalación y apertura por `npm run package:mac --prefix desktop`. Encontrarás la aplicación en `desktop/out/Facturamas-darwin-arm64/Facturamas.app`.
 
-## Aplicacion de escritorio
+La firma local está pensada para tu Mac. Consulta las [instrucciones completas de compilación e instalación](README.md#compilar-e-instalar-en-macos) y el [proceso de distribución](desktop/README.md#firma-y-notarización).
 
-macOS:
+## Primer inicio
 
-```bash
-cd facturamas/app/desktop
-npm install
-npm run package:mac
-```
+1. Abre Facturamas desde Aplicaciones y autoriza el acceso con macOS.
+2. En **Crea tu primer perfil**, selecciona **Sociedad** o **Autónomo**. Completa los datos de facturación y revisa la serie. Para recuperar un JSON, elige **Restaurar una copia** en esta misma pantalla.
+3. Pulsa **Crear perfil**. En el resumen, selecciona **Añadir un cliente** y guarda su ficha.
+4. Abre **Nueva factura**, elige el cliente y añade conceptos, cantidades y precios. Revisa las fechas y los impuestos antes de emitirla.
+5. En **Facturas**, busca un cliente para descargar sus PDF con **Descargar todas**.
 
-Windows, generado desde macOS:
+Puedes añadir otro perfil desde la esquina inferior izquierda. La barra lateral se pliega con **⌘B**. Usa **⌘T** para abrir una pestaña, **⌘K** para buscar una vista y **⌃⌘L** para bloquear la aplicación.
 
-```bash
-cd facturamas/app/desktop
-npm install
-npm run package:win
-```
+## Guardar una copia y actualizar
 
-Los paquetes se generan en `desktop/out/`.
+En **Configuración → Copias de seguridad**, pulsa **Descargar copia del perfil**. Repite el proceso con cada perfil. Para copias automáticas, activa **Programar copias** si tienes iCloud Drive disponible, elige la carpeta, la frecuencia y la hora y guarda la programación.
 
-## Funcionalidades principales
+La base de datos se guarda en `~/Library/Application Support/Facturamas/`. Cada actualización conserva los datos y la aplicación anterior. Para seguir el desarrollo desde `main`, consulta [cómo actualizar una instalación](README.md#actualizar-una-instalación).
 
-- Dashboard con resumen facturado, presupuestado, programado y proyeccion anual.
-- Perfiles de facturacion independientes.
-- Facturas con numeracion automatica, PDF y estados.
-- Presupuestos con numeracion propia y conversion a factura.
-- Facturas programadas recurrentes con generacion manual de pendientes.
-- Clientes y contactos reutilizables.
-- Backup manual JSON.
+## Si algo falla
 
-## Variables habituales
-
-Backend:
-
-```env
-MONGODB_URI=mongodb://mongo:27017
-DB_NAME=facturamas
-SERVER_PORT=3000
-CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-PDF_OUTPUT_DIR=storage/pdfs
-LOGO_STORAGE_DIR=storage/logos
-```
-
-Frontend:
-
-```env
-VITE_API_URL=http://localhost:3000/api
-```
-
-## Comandos utiles
-
-Backend:
-
-```bash
-go test ./...
-go build ./...
-```
-
-Frontend:
-
-```bash
-npm run build
-npm run test
-```
-
-Auditoria npm:
-
-```bash
-npm audit --omit=dev
-```
-
-## API principal
-
-- `GET /health`
-- `GET /api/profiles`
-- `PUT /api/profiles/:id`
-- `GET /api/settings`
-- `PUT /api/settings`
-- `GET /api/settings/backup`
-- `POST /api/settings/import-backup`
-- `GET /api/clients`
-- `POST /api/clients`
-- `GET /api/contacts`
-- `POST /api/contacts`
-- `GET /api/invoices`
-- `POST /api/invoices`
-- `GET /api/budgets`
-- `POST /api/budgets`
-- `POST /api/budgets/:id/convert-to-invoice`
-- `GET /api/invoice-schedules`
-- `POST /api/invoice-schedules`
-- `POST /api/invoice-schedules/:id/generate-due`
+| Síntoma | Qué comprobar |
+| --- | --- |
+| Terminal no encuentra `node`, `npm` o `go` | Comprueba los [requisitos del Mac](README.md#1-preparar-el-mac) y abre de nuevo Terminal tras instalar las herramientas. |
+| El instalador pide cerrar la aplicación | Sal con **⌘Q**. Cerrar solo la ventana mantiene Facturamas en el Dock. |
+| El instalador no puede intercambiar las dos versiones | Comprueba los permisos de Aplicaciones y que el proyecto esté en el mismo volumen. |
+| Los servicios locales no arrancan | Comprueba que otra instancia no esté usando los puertos 5174, 3001 o 27027. Mantén intacta la carpeta de datos. |

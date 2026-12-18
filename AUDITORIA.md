@@ -1,6 +1,16 @@
-# Auditoría de Facturamas 1.6.1
+# Auditoría de Facturamas
 
 18 de diciembre de 2026 · macOS Apple Silicon
+
+## Seguimiento de la versión 1.7.0
+
+Se retiraron el instalador de Windows y sus dependencias directas. En un clon limpio de la versión 1.7.0, las auditorías completas de npm de escritorio e interfaz y `govulncheck` terminaron sin avisos. El comando `bash scripts/check.sh --audit` incluye ahora las dependencias de desarrollo de escritorio. Los resultados son los obtenidos en la fecha de la revisión.
+
+Se verificaron la compilación local para macOS, la firma ad hoc, las pruebas Go con MongoDB 8.2.12 temporal, 35 pruebas de interfaz, 26 de escritorio y dos de ventana. Con autorización simulada y carpetas temporales se comprobaron el primer inicio, la emisión de una factura, la generación de PDF, la restauración y la actualización desde 1.6.2. El ensayo mantuvo separados los datos de usuario y los puertos de la aplicación instalada.
+
+La distribución pública de la aplicación compilada, el uso de Touch ID físico y la sincronización entre dos equipos quedan fuera de estas pruebas. Las nuevas publicaciones en GitHub incluyen únicamente las fuentes del proyecto.
+
+## Revisión original de la versión 1.6.1
 
 ## Resultado
 
@@ -35,7 +45,7 @@ Resultados de los análisis realizados sobre los archivos de bloqueo y el códig
 | Escritorio, npm audit completo | 25 avisos | 13 de desarrollo |
 | Escritorio, npm audit --omit=dev | Sin medición inicial separada | 0 |
 
-Los 13 avisos restantes corresponden al árbol de herramientas de empaquetado de Windows. Uno es de gravedad alta en `tar` y doce son moderados. Se comprobaron los nombres y rutas afectados en el ASAR instalado y no figuran en él. La actualización automática forzada proponía retroceder a otra versión de `electron-builder`. Se conserva la versión estable compatible hasta probar una sustitución con un instalador Windows real.
+En la versión 1.6.1, los 13 avisos restantes correspondían a las herramientas de empaquetado de Windows. Uno era de gravedad alta en `tar` y doce eran moderados. Los paquetes afectados quedaban fuera del ASAR instalado. En 1.7.0 se retiró `electron-builder`.
 
 El análisis de Go se ejecutó con Go 1.27.5. El mínimo del módulo ahora es Go 1.26. El cliente MongoDB sigue en la rama 1.x actualizada a 1.17.7. Su paso a 2.x requiere migrar las interfaces y volver a probar las restauraciones. El entorno de JavaScript utilizó Node 24.24.0 y Electron 42.11.18.
 
@@ -55,10 +65,10 @@ En esta revisión pasaron 27 pruebas de interfaz, 26 de escritorio, las pruebas 
 
 ## Pendientes antes de ampliar el uso
 
-1. **Distribución pública.** La firma es local. Antes de distribuir por Internet, validar con Developer ID, notarización y una instalación limpia, incluido el primer arranque sin MongoDB en caché. Resolver y comprobar el empaquetado Windows en un equipo Windows.
+1. **Distribución pública.** La firma es local. Antes de distribuir el paquete compilado por Internet, validar con Developer ID, notarización y una instalación limpia en otro Mac.
 2. **Acceso compartido.** La protección de sesión de Electron se aplica a macOS. El servicio web y la base de datos local carecen de autenticación multiusuario. Evitar exponer los puertos a Internet o a equipos no confiables. Antes de compartir datos se necesita autenticación, autorización por perfil y protección del acceso a la base de datos.
 3. **Continuidad de la numeración.** Una interrupción entre reservar el número y guardar la factura todavía puede dejar un hueco. Los bloqueos de conversión y generación están en un único proceso. Para varias instancias hay que coordinar las escrituras y definir una política de recuperación de reservas.
 4. **Recuperación ante interrupciones.** La restauración prepara las colecciones y revierte los errores detectados. MongoDB local no ofrece aquí una transacción global frente a una pérdida de corriente. Conservar copias independientes y probar la recuperación con el volumen real antes de migrar datos. La API admite 4 MiB por petición ordinaria y 512 MiB por importación. Las copias JSON no llevan cifrado adicional. Si el disco impide guardar el estado y se cierra la aplicación, al reabrir puede repetirse una copia.
-5. **Verificación adicional.** Faltan una prueba real de subida y recuperación desde otro dispositivo iCloud, Touch ID físico con la nueva firma, la ejecución completa de los contenedores y la validación en Windows. En Docker se conserva el usuario raíz del backend para leer los antiguos PDF privados, con capacidades retiradas y sistema de archivos de solo lectura fuera de los volúmenes y temporales. Antes de recrear contenedores antiguos, seguir la [migración de logotipos](README.md#migración-de-docker).
+5. **Verificación adicional.** Faltan una prueba real de subida y recuperación desde otro dispositivo iCloud, Touch ID físico con la nueva firma y la ejecución completa de los contenedores. En Docker se conserva el usuario raíz del backend para leer los antiguos PDF privados, con capacidades retiradas y sistema de archivos de solo lectura fuera de los volúmenes y temporales. Antes de recrear contenedores antiguos, seguir la [migración de logotipos](README.md#migración-de-docker).
 
 Las restricciones de navegación y el aislamiento de Electron se revisaron con la [guía de seguridad de Electron](https://www.electronjs.org/docs/latest/tutorial/security) y su [API de solicitudes de red](https://www.electronjs.org/docs/latest/api/web-request). La validación de destinos de logotipos sigue las recomendaciones de [OWASP para solicitudes del servidor a recursos externos](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).

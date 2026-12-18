@@ -1,88 +1,127 @@
-# Facturamas API - Backend
+# Servicio de facturación
 
-Backend Go de Facturamas para gestionar facturas, presupuestos, clientes, contactos, backups y perfiles de facturación.
+El escritorio de [Facturamas para macOS](../README.md) compila e inicia esta API de Go y Gin. Electron proporciona la sesión local, las rutas de archivos y la conexión a la base de datos. Para instalar el escritorio basta con seguir la [guía rápida](../GUIA_RAPIDA.md).
 
-## Structure
+## Desarrollo independiente
 
-```
-cmd/
-  └── main.go              # Application entry point
-internal/
-  ├── config/              # Configuration and MongoDB setup
-  ├── domain/              # Domain models and interfaces
-  ├── handlers/            # HTTP request handlers
-  ├── middleware/          # Middleware (CORS, etc)
-  ├── repositories/        # MongoDB data access layer
-  └── services/            # Business logic layer
-```
+Necesitas Go 1.26 o posterior y una instancia de MongoDB de desarrollo. Con MongoDB local en el puerto 27017, ejecuta desde la raíz del repositorio lo siguiente.
 
-## API Endpoints
-
-### Profiles
-- `GET /api/profiles` returns `[]` on a fresh installation. Startup never creates sample profiles.
-- `POST /api/profiles` creates the first profile without a profile header. The first profile becomes the default. Subsequent requests leave existing profiles and preferences unchanged.
-
-### Settings
-- `GET /api/settings` - Get current settings
-- `PUT /api/settings` - Update settings
-
-### Invoices
-- `GET /api/invoices` - List all invoices
-- `POST /api/invoices` - Create new invoice
-- `GET /api/invoices/:id` - Get invoice by ID
-- `PUT /api/invoices/:id` - Update invoice
-- `DELETE /api/invoices/:id` - Delete invoice
-- `POST /api/invoices/:id/duplicate` - Duplicate invoice
-
-### Health
-- `GET /health` - Health check
-
-## Running Locally
-
-### Prerequisites
-- Go 1.26+
-- MongoDB running
-
-### Setup
-
-1. Install dependencies:
 ```bash
+cd backend
 go mod download
+MONGODB_URI=mongodb://127.0.0.1:27017 DB_NAME=facturamas_dev go run ./cmd
 ```
 
-2. Create .env file:
-```bash
-cp .env.example .env
+La API estará en `http://127.0.0.1:3000/api` y el estado del servicio en `http://127.0.0.1:3000/health`. También puedes usar [Docker Compose](../README.md#desarrollo-web-opcional) para levantar todos los servicios. El nombre `mongo` de [.env.example](.env.example) corresponde a la red del contenedor. Fuera de Docker, apunta a tu instancia de desarrollo.
+
+| Variable | Función |
+| --- | --- |
+| `MONGODB_URI` y `DB_NAME` | Servidor y base de datos de trabajo. |
+| `SERVER_HOST` y `SERVER_PORT` | Dirección y puerto del servicio. |
+| `CORS_ALLOWED_ORIGINS` | Orígenes de la interfaz de desarrollo separados por comas. |
+| `PDF_OUTPUT_DIR` y `LOGO_STORAGE_DIR` | Carpetas de documentos y logotipos. |
+
+Evita exponer el servicio web de desarrollo a otras redes. El escritorio utiliza una sesión propia y comprueba la instancia que responde. Los perfiles permiten separar la información de emisores de una misma cuenta local.
+
+## Estructura y pruebas
+
+El punto de entrada está en `cmd/`. En `internal/`, `handlers` recibe las peticiones, `services` aplica las reglas de negocio y `repositories` accede a MongoDB. Los contratos y modelos se definen en `domain`.
+
+El servidor recalcula los importes y reserva cada número por perfil y serie de forma atómica. Si falla la inserción después de reservar un número, puede quedar un hueco. Para ejecutar la revisión del proyecto y las pruebas de integración con una base temporal, sigue [desarrollo y pruebas](../README.md#desarrollo-y-pruebas).
+
+## API REST principal
+
+La aplicación envía el perfil en `X-Profile-Id`. La exportación de una copia individual requiere esta cabecera. La exportación sin `scope` se conserva para consumidores antiguos y contiene todos los perfiles. Las importaciones individuales indican `scope=profile` y `profileId` en la URL.
+
+Al arrancar sin perfiles, `GET /api/profiles` devuelve `[]`. La primera alta con `POST /api/profiles` crea el perfil predeterminado. Las altas posteriores conservan la selección existente.
+
+### Perfiles y configuración
+
+```text
+GET    /api/profiles
+POST   /api/profiles
+GET    /api/profiles/:id
+PUT    /api/profiles/:id
+GET    /api/assets/logos/:filename
+GET    /api/settings
+PUT    /api/settings
+GET    /api/settings/backup?scope=profile
+POST   /api/settings/import-backup
+POST   /api/settings/sync-profiles
+POST   /api/settings/reset-invoices
+POST   /api/settings/reset-clients
+POST   /api/settings/reset-contacts
 ```
 
-3. Update .env with your MongoDB URI
+### Clientes y contactos
 
-4. Run:
-```bash
-go run ./cmd
+```text
+GET    /api/clients
+POST   /api/clients
+GET    /api/clients/:id
+PUT    /api/clients/:id
+DELETE /api/clients/:id
+
+GET    /api/contacts
+POST   /api/contacts
+GET    /api/contacts/:id
+PUT    /api/contacts/:id
+DELETE /api/contacts/:id
 ```
 
-API will be available at `http://localhost:3000`
+### Facturas
 
-## Docker
-
-Build image:
-```bash
-docker build -t facturamas-api .
+```text
+GET    /api/invoices
+POST   /api/invoices
+POST   /api/invoices/download-zip
+GET    /api/invoices/:id
+PUT    /api/invoices/:id
+DELETE /api/invoices/:id
+POST   /api/invoices/:id/duplicate
+GET    /api/invoices/:id/pdf
+GET    /api/invoices/:id/pdf/download
 ```
 
-Run container:
-```bash
-docker run -p 127.0.0.1:3000:3000 \
-  -e MONGODB_URI=mongodb://mongo:27017 \
-  -e DB_NAME=facturamas \
-  facturamas-api
+### Presupuestos
+
+```text
+GET    /api/budgets
+POST   /api/budgets
+GET    /api/budgets/:id
+PUT    /api/budgets/:id
+DELETE /api/budgets/:id
+POST   /api/budgets/:id/duplicate
+POST   /api/budgets/:id/convert-to-invoice
 ```
 
-## Invoice Number Generation
+### Programaciones
 
-The server reserves each sequence number atomically per profile and series in MongoDB. A failed insert after a reservation may leave a gap. Format: `{SERIES}-{SEQUENCE}` (e.g., `2026-00001`)
+```text
+GET    /api/invoice-schedules
+POST   /api/invoice-schedules
+GET    /api/invoice-schedules/:id
+PUT    /api/invoice-schedules/:id
+DELETE /api/invoice-schedules/:id
+POST   /api/invoice-schedules/:id/generate-due
+```
 
-## Data Validation
+### Finanzas
 
-All calculations (subtotals, VAT, withholding, totals) are performed server-side to ensure accuracy and prevent tampering. Frontend calculations should be for UX only.
+```text
+GET    /api/expenses
+POST   /api/expenses
+PUT    /api/expenses/:id
+DELETE /api/expenses/:id
+GET    /api/expenses/:id/pdf
+GET    /api/bank-movements
+POST   /api/bank-movements
+PUT    /api/bank-movements/:id
+DELETE /api/bank-movements/:id
+```
+
+### Salud
+
+```text
+GET    /health
+```
