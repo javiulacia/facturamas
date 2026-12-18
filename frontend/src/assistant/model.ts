@@ -11,7 +11,7 @@ export const draftSchema = z.object({
 })
 export type AssistantDraft = z.infer<typeof draftSchema> & { prompt: string }
 export type DraftKind = 'invoices' | 'budgets'
-export type Task = 'status' | 'draft' | 'query'
+export type Task = 'status' | 'draft' | 'query' | 'expense'
 export type AssistantMode = DraftKind | 'query'
 export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
 
@@ -46,6 +46,7 @@ export async function request<T>(id: string, task: Task, prompt: string, schema:
     const failure = z.object({ error: z.string() }).safeParse(result)
     if (failure.success) throw Error(failure.data.error)
     const parsed = schema.safeParse(result)
+    if (!parsed.success && task === 'expense') throw Error('Prueba con otra imagen o registra el gasto manualmente.')
     if (!parsed.success) throw Error('No se pudieron interpretar los datos. Prueba con una frase más sencilla.')
     return parsed.data
   } finally { signal.removeEventListener('abort', cancel) }

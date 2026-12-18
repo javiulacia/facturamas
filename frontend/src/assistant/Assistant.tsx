@@ -11,7 +11,7 @@ export function AssistantSettings({ profile }: { profile: Profile }) {
   const { status, refresh } = useAvailability()
   return <section className="prefs-panel">
     <h2><Sparkles />Apple Intelligence</h2>
-    <p>La IA trabaja en este Mac y recibe únicamente el texto que envías. Revisa cada propuesta antes de guardarla.</p>
+    <p>La IA trabaja en este Mac con el texto que envías o el justificante que elijas en Gastos. Revisa cada propuesta antes de guardarla.</p>
     {window.invoicesDesktop?.assistant ? <>
       <label className="flex items-center gap-2"><input type="checkbox" disabled={!status?.available} checked={enabled}
         onChange={event => setEnabled(id, event.target.checked)} />Usar el asistente en {profile.name}</label>

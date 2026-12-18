@@ -119,3 +119,7 @@ El ejecutable Swift `bin/facturamas-assistant` se compila con `npm run build:ass
 ## Consultas de facturación · 1.9.0
 
 El modelo interpreta la pregunta sin recibir los registros de facturación. El cliente valida los filtros, calcula las fechas de calendario y consulta `GET /api/reports/invoices`. Go comprueba el identificador de perfil explícito, suma céntimos por moneda y devuelve una proyección sin líneas ni direcciones. La consulta evita la emisión de programaciones pendientes.
+
+## Digitalizar gastos · 1.10.0
+
+El lector local usa PDFKit para el texto de un PDF y Vision para imágenes y páginas escaneadas. Lee como máximo los primeros y últimos 2000 caracteres si el documento supera los 4000. Foundation Models extrae una propuesta que se contrasta con el texto antes de presentarla. El proceso acepta un documento en base64 por entrada estándar y se cancela al bloquear la sesión. La API recibe los campos confirmados, sin el archivo ni el texto reconocido.

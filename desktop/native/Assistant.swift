@@ -5,7 +5,7 @@ import FoundationModels
 
 // Each request gets a new process and session. No shared transcript, tools or database access.
 private struct Request: Decodable {
-    enum Task: String, Decodable { case status, draft, query }
+    enum Task: String, Decodable { case status, draft, query, expense }
     let task: Task
     let prompt: String?
 }
@@ -194,17 +194,20 @@ private struct Assistant {
     }
 
     private static func process() async -> Reply {
+        // Allow one 6 MiB receipt in base64 plus the JSON envelope.
+        let limit = 8 * 1024 * 1024 + 128
         var input = Data()
-        while input.count <= 32_768 {
-            let chunk = FileHandle.standardInput.readData(ofLength: 32_769 - input.count)
+        while input.count <= limit {
+            let chunk = FileHandle.standardInput.readData(ofLength: min(65_536, limit + 1 - input.count))
             if chunk.isEmpty { break }
             input.append(chunk)
         }
-        guard input.count <= 32_768,
+        guard input.count <= limit,
               let request = try? JSONDecoder().decode(Request.self, from: input)
         else { return ["error": "Petición del asistente no válida."] }
-        let prompt = request.prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if request.task != .status && (prompt.isEmpty || prompt.utf16.count > 4_000) {
+        let content = request.prompt ?? ""
+        let prompt = request.task == .expense ? content : content.trimmingCharacters(in: .whitespacesAndNewlines)
+        if request.task != .status && request.task != .expense && (prompt.isEmpty || prompt.utf16.count > 4_000) {
             return ["error": "Escribe entre 1 y 4000 caracteres."]
         }
 
@@ -217,8 +220,10 @@ private struct Assistant {
                 case .status: return ["available": true]
                 case .draft: return try await draft(prompt, model: model)
                 case .query: return try await query(prompt, model: model)
+                case .expense: return try await expense(prompt, model: model)
                 }
             } catch {
+                if request.task == .expense { return ["error": "No se pudo interpretar el justificante. Revisa la imagen o introduce el gasto manualmente."] }
                 // System errors can carry the prompt. Never expose them in logs or JSON.
                 return ["error": "No se pudo interpretar el texto. Prueba con una frase más breve."]
             }
