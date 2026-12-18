@@ -1,0 +1,51 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { Profile } from '../types'
+import Assistant from './Assistant'
+import { AvailabilityContext, draftSchema, setEnabled, useModelStatus } from './model'
+
+const profile = { id: 'a'.repeat(24), name: 'Ficticio', defaultCurrency: 'EUR' } as Profile
+const draft = { cliente: 'Taller Norte', concepto: 'Soporte', horas: 8, precioHora: 65, vencimientoDias: null }
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+  delete window.invoicesDesktop
+})
+
+it('opts in per profile and delivers only a reviewable draft', async () => {
+  const assistant = vi.fn(async (_id, _key, task) => task === 'status' ? { available: true } : draft)
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  setEnabled('b'.repeat(24), true)
+  const review = vi.fn()
+  function Screen() {
+    return <AvailabilityContext.Provider value={useModelStatus(profile.id!)}>
+      <Assistant profile={profile} initial="budgets" review={review} />
+    </AvailabilityContext.Provider>
+  }
+  render(<Screen />)
+  await screen.findByText(/Modelo disponible/)
+  expect(assistant).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Soporte' } })
+  fireEvent.click(screen.getByText('Preparar borrador'))
+  await vi.waitFor(() => expect(review).toHaveBeenCalledWith('budgets', { ...draft, prompt: 'Soporte' }))
+  expect(assistant).toHaveBeenCalledWith(profile.id, expect.any(String), 'draft', 'Soporte')
+  expect(JSON.stringify(localStorage)).not.toContain('Soporte')
+})
+
+it('blocks invalid numbers and ignores model-supplied identity and taxes', () => {
+  expect(draftSchema.safeParse({ ...draft, horas: -2 }).success).toBe(false)
+  expect(draftSchema.parse({ ...draft, profileId: 'other', vat: 7 })).toEqual(draft)
+})
+
+it('blocks activation even with an existing preference on an incompatible Mac', () => {
+  const assistant = vi.fn()
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  setEnabled(profile.id!, true)
+  render(<AvailabilityContext.Provider value={{ status: { available: false, reason: 'Incompatible' }, refresh: vi.fn() }}>
+    <Assistant profile={profile} review={vi.fn()} />
+  </AvailabilityContext.Provider>)
+  expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(assistant).not.toHaveBeenCalled()
+})

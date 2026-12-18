@@ -1,0 +1,90 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
+import type { Profile } from '../types'
+import { draftSchema, request, setEnabled, useAvailability, useEnabled, type AssistantDraft, type DraftKind } from './model'
+import './assistant.css'
+
+export function AssistantSettings({ profile }: { profile: Profile }) {
+  const id = profile.id!
+  const enabled = useEnabled(id)
+  const { status, refresh } = useAvailability()
+  return <section className="prefs-panel">
+    <h2><Sparkles />Apple Intelligence</h2>
+    <p>La IA trabaja en este Mac y recibe únicamente el texto que envías. Revisa cada propuesta antes de guardarla.</p>
+    {window.invoicesDesktop?.assistant ? <>
+      <label className="flex items-center gap-2"><input type="checkbox" disabled={!status?.available} checked={enabled}
+        onChange={event => setEnabled(id, event.target.checked)} />Usar el asistente en {profile.name}</label>
+      <Availability status={status} refresh={refresh} />
+    </> : <p>Disponible en Facturamas para macOS con Apple Intelligence.</p>}
+    <p>Requiere macOS 26 o posterior, Apple Intelligence activado y el modelo local descargado. Puedes seguir utilizando los formularios manuales.</p>
+  </section>
+}
+
+function Availability({ status, refresh }: ReturnType<typeof useAvailability>) {
+  if (!status) return <p role="status">Comprobando el modelo local…</p>
+  if (status.available) return <p className="flex items-center gap-2"><ShieldCheck size={16} />Modelo disponible en este Mac</p>
+  return <div role="status"><p>{status.reason || 'Apple Intelligence no está disponible.'}</p>
+    <button className="prefs-btn" onClick={refresh}>Volver a comprobar</button></div>
+}
+
+interface Props {
+  profile: Profile
+  initial?: DraftKind
+  review: (kind: DraftKind, draft: AssistantDraft) => void
+}
+
+export default function Assistant({ profile, initial = 'invoices', review }: Props) {
+  const id = profile.id!
+  const enabled = useEnabled(id)
+  const availability = useAvailability()
+  const [kind, choose] = useState(initial)
+  const [prompt, setPrompt] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const job = useRef<AbortController>()
+  useEffect(() => {
+    setBusy(false)
+    return () => job.current?.abort()
+  }, [enabled])
+
+  async function prepare() {
+    if (busy || !prompt.trim() || !availability.status?.available) return
+    const controller = new AbortController()
+    job.current = controller
+    setBusy(true)
+    setError('')
+    try {
+      const draft = await request(id, 'draft', prompt.trim(), draftSchema, controller.signal)
+      if (!controller.signal.aborted) review(kind, { ...draft, prompt })
+    } catch (reason) {
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Revisa la petición.')
+    } finally { if (!controller.signal.aborted) setBusy(false) }
+  }
+  return <article className="fm-assistant">
+    <header><Sparkles /><h1>Asistente</h1></header>
+    <p>{profile.name} · {profile.defaultCurrency}</p>
+    {!enabled ? <AssistantSettings profile={profile} /> : <>
+      <Availability {...availability} />
+      <div className="ai-modes">
+        <button disabled={busy} aria-pressed={kind === 'invoices'} onClick={() => choose('invoices')}>Factura</button>
+        <button disabled={busy} aria-pressed={kind === 'budgets'} onClick={() => choose('budgets')}>Presupuesto</button>
+      </div>
+      <form onSubmit={event => { event.preventDefault(); void prepare() }}>
+        <label>Describe el trabajo, el cliente y el precio por hora
+          <textarea maxLength={4000} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)}
+            placeholder="Para Taller Norte, 8 horas de soporte técnico a 65 por hora, con un plazo de 30 días."
+            onKeyDown={e => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); void prepare() } }} />
+        </label>
+        <footer>
+          <span>Se abrirá un borrador en otra pestaña.</span>
+          {busy ? <button className="prefs-btn" type="button" onClick={() => { job.current?.abort(); setBusy(false) }}>Cancelar</button> :
+            <button type="submit" className="prefs-btn primary" disabled={!prompt.trim() || !availability.status?.available}>
+              Preparar borrador <ArrowRight size={16} />
+            </button>}
+        </footer>
+        {busy && <p role="status">Preparando el borrador en este Mac…</p>}
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </>}
+  </article>
+}

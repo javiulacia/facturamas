@@ -1,11 +1,12 @@
 import {
   BookUser, CalendarDays, FilePenLine, FilePlus2, FileText, Landmark, LayoutDashboard,
-  Plus, Receipt, ReceiptText, Repeat2, Settings, Users, type LucideIcon,
+  Plus, Receipt, ReceiptText, Repeat2, Settings, Sparkles, Users, type LucideIcon,
 } from 'lucide-react'
 import { blank, type Tab } from './tabs'
 
 export type View = { path: string; name: string; icon: LucideIcon }
 export const dashboard = { path: '/dashboard', name: 'Resumen', icon: LayoutDashboard }
+export const assistant = { path: '/assistant', name: 'Asistente', icon: Sparkles }
 export const settings = { path: '/settings', name: 'Configuración', icon: Settings }
 export const groups = [
   { title: 'Facturación', views: [
@@ -32,7 +33,7 @@ const recordForms = [
   { path: '/clients/new', name: 'Nuevo cliente', editName: 'Editar cliente', icon: Users },
   { path: '/contacts/new', name: 'Nuevo contacto', editName: 'Editar contacto', icon: BookUser },
 ]
-export const views = [dashboard, ...groups.flatMap(group => group.views), settings, ...shortcuts, ...recordForms]
+export const views = [dashboard, assistant, ...groups.flatMap(group => group.views), settings, ...shortcuts, ...recordForms]
 const empty = { path: blank, name: 'Nueva pestaña', icon: Plus }
 
 export function describe({ path, number }: Pick<Tab, 'path' | 'number'>): View {

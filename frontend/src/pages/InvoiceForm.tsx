@@ -1,5 +1,6 @@
 import { useTabStatus } from '../workspace/refresh'
-import { useCollection } from '../hooks/useCollection'
+import type { AssistantDraft } from '../assistant/model'
+import { deadline, DocumentAssistant, initialLine, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
 import { useDocument } from '../hooks/useDocument'
 import LoadError from '../components/LoadError'
 import { DocumentErrors, TaxOptions } from '../components/DocumentFields'
@@ -8,12 +9,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { formResolver } from '../utils/formResolver'
-import { apiError, clientsAPI, invoicesAPI } from '../services/api'
+import { apiError, invoicesAPI } from '../services/api'
 import { BillingUnit, Client, Invoice, Profile } from '../types'
 import { InvoiceSchema } from '../utils/validation'
 import { dateInput, formatCurrency, formatDate, getDefaultInvoiceDates } from '../utils'
 
-interface InvoiceFormProps {
+interface InvoiceFormProps extends DocumentAssistantProps {
   activeProfile: Profile | null
   settings: Profile | null
   mode: 'create' | 'view' | 'edit'
@@ -28,12 +29,14 @@ function FieldValue({ label, value }: { label: string; value?: string }) {
   )
 }
 
-function getDefaultInvoice(settings: Profile | null): Invoice {
+function getDefaultInvoice(settings: Profile | null, draft?: AssistantDraft): Invoice {
+  const { issueDate } = getDefaultInvoiceDates()
   return {
-    ...getDefaultInvoiceDates(),
+    issueDate,
+    dueDate: deadline(issueDate, draft?.vencimientoDias),
     status: 'issued',
     billingUnit: 'hours',
-    lines: [newLine(settings)],
+    lines: [initialLine(settings, draft)],
     currency: settings?.defaultCurrency || 'EUR',
     client: clientSnapshot(),
     notes: '',
@@ -57,16 +60,15 @@ function getCurrencySuffix(currency?: string) {
   return currency
 }
 
-export default function InvoiceForm({ activeProfile, settings, mode }: InvoiceFormProps) {
+export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, onAssistant }: InvoiceFormProps) {
   const { id } = useParams()
   const navigate = useNavigate()
   const isReadOnly = mode === 'view'
   const isEditing = mode === 'edit'
+  const draft = mode === 'create' ? aiDraft : undefined
   const autoDueDate = useRef(true)
   const [saving, setSaving] = useState(false)
   const [pdfUrl, setPdfUrl] = useState('')
-  const { rows: clients, failed: clientsFailed, reload: reloadClients } = useCollection(clientsAPI.listClients, !isReadOnly)
-  const [clientSearch, setClientSearch] = useState('')
   const [showClientResults, setShowClientResults] = useState(false)
   const [clientSelectionError, setClientSelectionError] = useState('')
   const isCompanyProfile = activeProfile?.type === 'company'
@@ -88,16 +90,18 @@ export default function InvoiceForm({ activeProfile, settings, mode }: InvoiceFo
     formState: { isDirty, errors },
   } = useForm<Invoice>({
     resolver: formResolver<Invoice>(InvoiceSchema),
-    defaultValues: getDefaultInvoice(settings),
+    defaultValues: getDefaultInvoice(settings, draft),
   })
 
+  const { clients, clientsFailed, reloadClients, clientSearch, setClientSearch } =
+    useDocumentClients(!isReadOnly, activeProfile?.id, draft, setValue)
   const { fields, append, remove } = useFieldArray({
     control,
     name: 'lines',
   })
 
   const values = watch()
-  useTabStatus(mode !== 'view' && isDirty, values.number)
+  useTabStatus(mode !== 'view' && (isDirty || !!draft), values.number)
   const isServiceBilling = values.billingUnit === 'service'
   const { lines, totals, grandTotal } = previewDocument(values.lines, isServiceBilling, isCompanyProfile)
 
@@ -125,7 +129,7 @@ export default function InvoiceForm({ activeProfile, settings, mode }: InvoiceFo
     setClientSearch(invoice.client?.name || '')
     setClientSelectionError('')
     refreshPdf()
-  }, [reset, refreshPdf])
+  }, [reset, refreshPdf, setClientSearch])
   const { status, reload } = useDocument(id, invoicesAPI.getInvoice, applyDocument, isReadOnly)
 
   useEffect(() => {
@@ -354,6 +358,7 @@ export default function InvoiceForm({ activeProfile, settings, mode }: InvoiceFo
             {isEditing ? values.number || 'Factura' : 'Crear factura'}
           </h1>
         </div>
+        {mode === 'create' && <DocumentAssistant aiDraft={draft} onAssistant={onAssistant} />}
         {isEditing && id && (
           <button
             type="button"
@@ -445,7 +450,7 @@ export default function InvoiceForm({ activeProfile, settings, mode }: InvoiceFo
               {...register('issueDate', {
                 onChange: (event) => {
                   if (mode === 'create' && autoDueDate.current) {
-                    setValue('dueDate', event.target.value, { shouldDirty: true })
+                    setValue('dueDate', deadline(event.target.value, draft?.vencimientoDias), { shouldDirty: true })
                   }
                 },
               })}

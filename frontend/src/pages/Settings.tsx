@@ -4,12 +4,13 @@ import { useForm } from 'react-hook-form'
 import { formResolver } from '../utils/formResolver'
 import {
   Building2, Cloud, ContactRound, Database, Landmark, ReceiptText, RefreshCw, Save,
-  SlidersHorizontal, Trash2, UserRound,
+  SlidersHorizontal, Sparkles, Trash2, UserRound,
 } from 'lucide-react'
 import { useTabStatus } from '../workspace/refresh'
 import { apiError, settingsAPI } from '../services/api'
 import type { Profile } from '../types'
 import { SettingsSchema, type Settings } from '../utils/validation'
+import { AssistantSettings } from '../assistant/Assistant'
 import CloudSchedule from './CloudSchedule'
 import ManualBackups from './ManualBackups'
 import './settings.css'
@@ -23,6 +24,7 @@ interface SettingsProps {
 const pages = [
   { key: 'profile', name: 'Perfil y facturación', Icon: SlidersHorizontal },
   { key: 'backups', name: 'Copias de seguridad', Icon: Cloud },
+  { key: 'ai', name: 'Apple Intelligence', Icon: Sparkles },
   { key: 'data', name: 'Gestión de datos', Icon: Database },
 ] as const
 
@@ -188,6 +190,7 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, ope
       <CloudSchedule profileId={profile.id!} visible={page === 'backups'} onDirty={setScheduleDirty} />
       <ManualBackups profile={profile} />
     </div>
+    {page === 'ai' && <AssistantSettings profile={profile} />}
     <div hidden={page !== 'data'}><DataActions profile={profile} /></div>
   </div>
 }

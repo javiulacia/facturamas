@@ -1,19 +1,20 @@
 import { useTabStatus } from '../workspace/refresh'
-import { useCollection } from '../hooks/useCollection'
+import type { AssistantDraft } from '../assistant/model'
+import { deadline, DocumentAssistant, initialLine, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
 import { useDocument } from '../hooks/useDocument'
 import LoadError from '../components/LoadError'
 import { DocumentErrors, TaxOptions } from '../components/DocumentFields'
 import { clientSnapshot, matchClientId, newLine, previewDocument } from '../utils/billing'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { formResolver } from '../utils/formResolver'
-import { apiError, budgetsAPI, clientsAPI } from '../services/api'
+import { apiError, budgetsAPI } from '../services/api'
 import { BillingUnit, Budget, Client, Profile } from '../types'
 import { BudgetSchema } from '../utils/validation'
 import { dateInput, formatCurrency, formatDate, getDefaultInvoiceDates } from '../utils'
 
-interface BudgetFormProps {
+interface BudgetFormProps extends DocumentAssistantProps {
   activeProfile: Profile | null
   settings: Profile | null
   mode: 'create' | 'view' | 'edit'
@@ -28,13 +29,14 @@ function FieldValue({ label, value }: { label: string; value?: string }) {
   )
 }
 
-function getDefaultBudget(settings: Profile | null): Budget {
+function getDefaultBudget(settings: Profile | null, draft?: AssistantDraft): Budget {
+  const { issueDate } = getDefaultInvoiceDates()
   return {
-    issueDate: getDefaultInvoiceDates().issueDate,
-    validUntil: '',
+    issueDate,
+    validUntil: draft?.vencimientoDias == null ? '' : deadline(issueDate, draft.vencimientoDias),
     status: 'draft',
     billingUnit: 'hours',
-    lines: [newLine(settings)],
+    lines: [initialLine(settings, draft)],
     currency: settings?.defaultCurrency || 'EUR',
     client: clientSnapshot(),
     notes: '',
@@ -65,31 +67,33 @@ function getStatusLabel(status?: Budget['status']) {
   return 'Borrador'
 }
 
-export default function BudgetForm({ activeProfile, settings, mode }: BudgetFormProps) {
+export default function BudgetForm({ activeProfile, settings, mode, aiDraft, onAssistant }: BudgetFormProps) {
   const { id } = useParams()
   const navigate = useNavigate()
   const isReadOnly = mode === 'view'
   const isEditing = mode === 'edit'
+  const draft = mode === 'create' ? aiDraft : undefined
+  const autoValidity = useRef(draft?.vencimientoDias != null)
   const [saving, setSaving] = useState(false)
   const [converting, setConverting] = useState(false)
-  const { rows: clients, failed: clientsFailed, reload: reloadClients } = useCollection(clientsAPI.listClients, !isReadOnly)
-  const [clientSearch, setClientSearch] = useState('')
   const [showClientResults, setShowClientResults] = useState(false)
   const [clientSelectionError, setClientSelectionError] = useState('')
   const isCompanyProfile = activeProfile?.type === 'company'
 
   const { control, register, handleSubmit, reset, setValue, watch, formState: { isDirty, errors } } = useForm<Budget>({
     resolver: formResolver<Budget>(BudgetSchema),
-    defaultValues: getDefaultBudget(settings),
+    defaultValues: getDefaultBudget(settings, draft),
   })
 
+  const { clients, clientsFailed, reloadClients, clientSearch, setClientSearch } =
+    useDocumentClients(!isReadOnly, activeProfile?.id, draft, setValue)
   const { fields, append, remove } = useFieldArray({
     control,
     name: 'lines',
   })
 
   const values = watch()
-  useTabStatus(mode !== 'view' && isDirty, values.number)
+  useTabStatus(mode !== 'view' && (isDirty || !!draft), values.number)
   const isServiceBilling = values.billingUnit === 'service'
   const { lines, totals, grandTotal } = previewDocument(values.lines, isServiceBilling, isCompanyProfile)
 
@@ -116,7 +120,7 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
     })
     setClientSearch(budget.client?.name || '')
     setClientSelectionError('')
-  }, [reset])
+  }, [reset, setClientSearch])
   const { status, reload } = useDocument(id, budgetsAPI.getBudget, applyDocument, isReadOnly)
 
   useEffect(() => {
@@ -297,6 +301,7 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
           <p className="text-sm font-medium uppercase tracking-wide text-blue-600">{isEditing ? 'Editar presupuesto' : 'Nuevo presupuesto'}</p>
           <h1 className="mt-1 text-3xl font-bold text-gray-900">{isEditing ? values.number || 'Presupuesto' : 'Crear presupuesto'}</h1>
         </div>
+        {mode === 'create' && <DocumentAssistant aiDraft={draft} onAssistant={onAssistant} />}
         {isEditing && id && (
           <button type="button" onClick={() => navigate(`/budgets/${id}`)} className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
             Cancelar
@@ -362,11 +367,19 @@ export default function BudgetForm({ activeProfile, settings, mode }: BudgetForm
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div>
             <label className="block text-sm font-medium text-gray-700">Fecha de emisión *</label>
-            <input type="date" {...register('issueDate')} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input type="date" {...register('issueDate', {
+              onChange: event => {
+                if (autoValidity.current) {
+                  setValue('validUntil', deadline(event.target.value, draft?.vencimientoDias), { shouldDirty: true })
+                }
+              },
+            })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700">Válido hasta</label>
-            <input type="date" {...register('validUntil')} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input type="date" {...register('validUntil', {
+              onChange: () => { autoValidity.current = false },
+            })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700">Estado</label>

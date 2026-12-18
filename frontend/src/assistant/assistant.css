@@ -1,0 +1,11 @@
+.fm-assistant { max-width: 860px; margin: 4vh auto; display: grid; gap: 18px; }
+.fm-assistant header, .fm-assistant footer, .ai-modes { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.fm-assistant header svg { color: var(--accent-text); }
+.fm-assistant header h1 { font-weight: 650; }
+.fm-assistant p, .fm-assistant footer span { color: var(--muted); font-size: 13px; }
+.fm-assistant [role=alert] { color: var(--doc-negative); }
+.fm-assistant form { border-radius: 12px; background: var(--doc-panel); padding: 18px; border: 1px solid var(--doc-line); }
+.fm-assistant form textarea { display: block; width: 100%; min-height: 132px; padding: 14px; margin: 12px 0; resize: vertical; }
+.fm-assistant footer { justify-content: space-between; }
+.ai-modes button { border-radius: 6px; padding: 6px 12px; background: var(--doc-panel); }
+.ai-modes button[aria-pressed=true] { color: var(--accent-text); background: var(--accent-tint); }

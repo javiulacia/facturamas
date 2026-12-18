@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense, type ReactNode, useCallback, useMemo, type Dispatch, type MouseEvent } from 'react'
 import { createPath, Router, Routes, Route, type Navigator, type To } from 'react-router-dom'
+import Assistant from '../assistant/Assistant'
+import { useEnabled } from '../assistant/model'
 import DashboardPage from '../pages/DashboardPage'
 // The workspace consumes the #backups action on the first render.
 import Settings from '../pages/Settings'
@@ -55,6 +57,7 @@ const href = (to: To) => typeof to === 'string' ? to : createPath(to)
 // not change useParams(), form state or scroll position in any other tab.
 export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles, openBackups }: PaneProps) {
   const { id, path, dirty } = tab
+  const enabled = useEnabled(profile.id!)
   const report = useCallback((dirty: boolean, number?: string) => {
     dispatch({ type: 'report', id, dirty, number })
   }, [dispatch, id])
@@ -98,6 +101,8 @@ export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles,
             <PaneBoundary>
               <Suspense fallback={<p role="status">Cargando vista…</p>}>
                 <Routes>
+                  <Route path="/assistant" element={<Assistant profile={profile} initial={tab.input?.mode}
+                    review={(kind, draft) => dispatch({ type: 'open', path: '/' + kind + '/new', input: { draft } })} />} />
                   <Route path="/dashboard" element={<DashboardPage activeProfile={profile} />} />
                   <Route path="/invoices" element={<InvoicesList activeProfile={profile} />} />
                   <Route path="/budgets" element={<BudgetsList activeProfile={profile} />} />
@@ -115,10 +120,12 @@ export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles,
                   <Route path="/fiscal-calendar" element={<FiscalCalendarPage activeProfile={profile} />} />
                   {(['create', 'view', 'edit'] as const).map(mode => {
                     const suffix = mode === 'create' ? 'new' : mode === 'edit' ? ':id/edit' : ':id'
-                    const props = { activeProfile: profile, settings: profile, mode }
+                    const props = { activeProfile: profile, settings: profile, mode, aiDraft: tab.input?.draft }
+                    const assistant = (kind: 'invoices' | 'budgets') => enabled && mode === 'create'
+                      ? () => dispatch({ type: 'open', path: '/assistant', input: { mode: kind } }) : undefined
                     return [
-                      <Route key={'i' + mode} path={'/invoices/' + suffix} element={<InvoiceForm {...props} />} />,
-                      <Route key={'b' + mode} path={'/budgets/' + suffix} element={<BudgetForm {...props} />} />,
+                      <Route key={'i' + mode} path={'/invoices/' + suffix} element={<InvoiceForm {...props} onAssistant={assistant('invoices')} />} />,
+                      <Route key={'b' + mode} path={'/budgets/' + suffix} element={<BudgetForm {...props} onAssistant={assistant('budgets')} />} />,
                     ]
                   })}
                   <Route path={blank} element={<Launcher active={active} pick={open} />} />

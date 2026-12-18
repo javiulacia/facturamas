@@ -10,7 +10,7 @@ const resources = new Set([
   '', '/package.json', '/main.mjs', '/local-server.mjs', '/preload.cjs',
   '/assets', '/assets/app.png', '/bin', '/bin/facturamas-backend',
   '/mac', '/mac/access.mjs', '/mac/window.mjs', '/mac/lock.html', '/mac/lock.cjs',
-  '/mac/backups.mjs', '/mac/backup-scheduler.mjs', '/mac/icloud.mjs',
+  '/bin/facturamas-assistant', '/mac/assistant.mjs', '/mac/backups.mjs', '/mac/backup-scheduler.mjs', '/mac/icloud.mjs',
   '/frontend-dist', '/frontend-dist/index.html', '/frontend-dist/accent.css',
   '/frontend-dist/assets', '/frontend-dist/brand', '/frontend-dist/brand/facturamas-icon.png',
   '/frontend-dist/brand/favicon-16.png', '/frontend-dist/brand/favicon-32.png',

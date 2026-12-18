@@ -1,5 +1,6 @@
 import { createLocalServer } from './local-server.mjs'
 import { createMacWindow } from './mac/window.mjs'
+import { createAssistant } from './mac/assistant.mjs'
 import { createMacBackups } from './mac/backups.mjs'
 import { app, BrowserWindow, dialog, Menu, shell } from 'electron/main'
 import { spawn } from 'node:child_process'
@@ -31,6 +32,10 @@ const MAX_UPGRADE_BACKUPS = 5
 let mainWindow = null
 let macWindow = null
 let macBackups
+const assistant = createAssistant({
+  origin: FRONTEND_URL, current: () => macWindow?.contents,
+  executable: path.join(path.dirname(getBackendExecutable()), 'facturamas-assistant'),
+})
 let macServices = Promise.resolve()
 let staticServer = null
 let backendProcess = null
@@ -358,6 +363,7 @@ function startMacServices(current) {
 }
 
 function stopMacServices() {
+  assistant.stop()
   macToken = undefined
   const stopped = macBackups?.stop()
   macServices = macServices.then(() => stopped).then(shutdownServices).catch(error => {
@@ -517,6 +523,7 @@ function isInvoicePDF(target) {
 
 function configureWorkspace(contents) {
   macBackups.attach(contents, mainWindow)
+  assistant.attach(contents)
   // Chromium adds the credential after the renderer has built its request.
   // The preview may fetch its own PDF, never arbitrary API routes.
   contents.session.webRequest.onBeforeSendHeaders({ urls: [API_ORIGIN + '/api/*'] }, (details, callback) => {
@@ -573,7 +580,10 @@ async function createWindow() {
       instance: () => macInstance, token: () => macToken, current: () => macWindow?.contents,
     })
     macWindow = createMacWindow({ options, url: FRONTEND_URL, start: startMacServices,
-      stop: stopMacServices, menu: createMenu, configure: configureWorkspace, onUnlock: macBackups.start })
+      stop: stopMacServices, menu: createMenu, configure: configureWorkspace, onUnlock: () => {
+        macBackups.start()
+        macWindow?.contents?.send('facturamas:unlocked')
+      } })
     mainWindow = macWindow.win
     mainWindow.once('closed', () => {
       mainWindow = null

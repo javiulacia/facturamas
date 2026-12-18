@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { AvailabilityContext, useModelStatus } from './assistant/model'
 import UpdateNotice from './components/UpdateNotice'
 import { getStoredActiveProfileId, profilesAPI, setStoredActiveProfileId } from './services/api'
 import type { Profile } from './types'
@@ -47,6 +48,7 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
   reloadProfiles: () => void
   addProfile: (profile: Profile) => void
 }) {
+  const availability = useModelStatus(profile.id!)
   const [state, dispatch] = useReducer(reduceTabs, null, () => start(currentPath()))
   const [collapsed, setCollapsed] = useState(() => readPreference('fm.collapsed') === 'true' || innerWidth < 760)
   const [right, setRight] = useState(false)
@@ -139,7 +141,8 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
     }
   })
 
-  return <div className={'fm-workspace' + (collapsed ? ' is-compact' : '') + (mac ? ' is-mac' : '') + (right ? ' with-outline' : '')}>
+  return <AvailabilityContext.Provider value={availability}>
+    <div className={'fm-workspace' + (collapsed ? ' is-compact' : '') + (mac ? ' is-mac' : '') + (right ? ' with-outline' : '')}>
     <Sidebar collapsed={collapsed} toggle={toggle} profiles={profiles} profile={profile} active={active.path}
       saved={saved} remove={bookmark} open={open} show={show}
       selectProfile={id => {
@@ -179,6 +182,7 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
       </div>}
     </Popup>}
   </div>
+  </AvailabilityContext.Provider>
 }
 
 export default function App() {

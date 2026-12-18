@@ -4,8 +4,9 @@ import {
   FolderClosed, PanelLeft, Search, Settings, X,
 } from 'lucide-react'
 import type { Profile } from '../types'
+import { useAvailability } from '../assistant/model'
 import { ProfileMenu } from './ProfileMenu'
-import { dashboard, groups, shortcuts, type View } from './views'
+import { assistant, dashboard, groups, shortcuts, type View } from './views'
 
 interface SidebarProps {
   collapsed: boolean
@@ -21,6 +22,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, toggle, active, saved, remove, profiles, profile, selectProfile, open, show }: SidebarProps) {
+  const { status } = useAvailability()
   const [bookmarks, setBookmarks] = useState(false)
   const [sorted, setSorted] = useState(false)
   const [folded, setFolded] = useState<string[]>([])
@@ -67,6 +69,7 @@ export function Sidebar({ collapsed, toggle, active, saved, remove, profiles, pr
             </>}
           </div>
           {nav(dashboard)}
+          {status?.available && nav(assistant)}
           {groups.map(({ title, views }) => {
             const closed = folded.includes(title)
             return <div className="fm-group" key={title}>

@@ -15,6 +15,7 @@ interface Window {
     platform: 'desktop'
     os: 'darwin'
     nativeCommands: boolean
+    assistant?: import('./assistant/model').Bridge
     backups?: import('./types/backup').CloudBackups
   }
 }

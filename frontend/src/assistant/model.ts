@@ -1,0 +1,81 @@
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { z } from 'zod'
+import { readPreference, savePreference } from '../utils/preferences'
+
+export const draftSchema = z.object({
+  cliente: z.string().trim().max(250),
+  concepto: z.string().trim().max(2000),
+  horas: z.number().positive().max(1e6).nullable(),
+  precioHora: z.number().nonnegative().max(1e9).nullable(),
+  vencimientoDias: z.number().int().min(0).max(3650).nullable(),
+})
+export type AssistantDraft = z.infer<typeof draftSchema> & { prompt: string }
+export type DraftKind = 'invoices' | 'budgets'
+export type Task = 'status' | 'draft'
+export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
+
+const subscribers = new Set<() => void>()
+function subscribe(callback: () => void) {
+  subscribers.add(callback)
+  return () => { subscribers.delete(callback) }
+}
+const preference = (id: string) => 'fm.assistant.' + id
+export function useEnabled(id: string) {
+  const available = useContext(AvailabilityContext).status?.available
+  const preferred = useSyncExternalStore(subscribe, () =>
+    !!window.invoicesDesktop?.assistant && readPreference(preference(id)) === 'true')
+  return !!available && preferred
+}
+
+export function setEnabled(id: string, enabled: boolean) {
+  savePreference(preference(id), enabled ? 'true' : '')
+  subscribers.forEach(update => update())
+}
+
+export async function request<T>(id: string, task: Task, prompt: string, schema: z.ZodType<T>, signal: AbortSignal) {
+  const bridge = window.invoicesDesktop?.assistant
+  if (!bridge) throw Error('Se necesita Facturamas para macOS.')
+  const key = crypto.randomUUID()
+  const cancel = () => { void bridge(id, key, 'cancel', '').catch(() => {}) }
+  signal.throwIfAborted()
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    const result = await bridge(id, key, task, prompt)
+    signal.throwIfAborted()
+    const failure = z.object({ error: z.string() }).safeParse(result)
+    if (failure.success) throw Error(failure.data.error)
+    const parsed = schema.safeParse(result)
+    if (!parsed.success) throw Error('No se pudieron interpretar los datos. Prueba con una frase más sencilla.')
+    return parsed.data
+  } finally { signal.removeEventListener('abort', cancel) }
+}
+
+const statusSchema = z.object({ available: z.boolean(), reason: z.string().optional() })
+export function useModelStatus(id: string) {
+  const check = !!window.invoicesDesktop?.assistant
+  const [revision, retry] = useState(0)
+  const [status, setStatus] = useState<z.infer<typeof statusSchema>>()
+  useEffect(() => {
+    const controller = new AbortController()
+    if (check) void request(id, 'status', '', statusSchema, controller.signal)
+      .then(setStatus).catch(() => {
+        if (!controller.signal.aborted) setStatus({ available: false, reason: 'No se pudo consultar Apple Intelligence.' })
+      })
+    return () => controller.abort()
+  }, [id, check, revision])
+  useEffect(() => {
+    const recheck = () => retry(value => value + 1)
+    window.addEventListener('facturamas:unlocked', recheck)
+    window.addEventListener('focus', recheck)
+    return () => {
+      window.removeEventListener('facturamas:unlocked', recheck)
+      window.removeEventListener('focus', recheck)
+    }
+  }, [])
+  return { status, refresh: () => retry(value => value + 1) }
+}
+
+export const AvailabilityContext = createContext<ReturnType<typeof useModelStatus>>({
+  status: undefined, refresh: () => {},
+})
+export const useAvailability = () => useContext(AvailabilityContext)

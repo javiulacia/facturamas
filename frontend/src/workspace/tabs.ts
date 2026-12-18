@@ -1,4 +1,7 @@
-export type Tab = { id: number; path: string; dirty?: boolean; number?: string }
+import type { AssistantDraft, DraftKind } from '../assistant/model'
+
+type TabInput = { draft?: AssistantDraft; mode?: DraftKind }
+export type Tab = { id: number; path: string; input?: TabInput; dirty?: boolean; number?: string }
 export type Workspace = {
   tabs: Tab[]
   active: number
@@ -13,7 +16,7 @@ export function start(path: string): Workspace {
 }
 
 export type Action =
-  | { type: 'open'; path: string; duplicate?: boolean }
+  | { type: 'open'; path: string; duplicate?: boolean; input?: TabInput }
   | { type: 'select' | 'close' | 'only'; id: number }
   | { type: 'replace' | 'return'; id: number; path: string }
   | { type: 'report'; id: number; dirty: boolean; number?: string }
@@ -30,14 +33,14 @@ export function reduceTabs(state: Workspace, action: Action): Workspace {
   switch (action.type) {
     case 'open': {
       const current = tabs.find(tab => tab.id === active)!
-      if (current.path === blank && action.path !== blank) {
+      if (!action.input && current.path === blank && action.path !== blank) {
         return reduceTabs(state, { type: 'replace', id: active, path: action.path })
       }
-      if (!action.duplicate && action.path !== blank) {
+      if (!action.input && !action.duplicate && action.path !== blank) {
         const match = tabs.find(tab => tab.path === action.path)
         if (match) return select(state, match.id)
       }
-      return select({ ...state, tabs: [...tabs, { id: next, path: action.path }], next: next + 1 }, next)
+      return select({ ...state, tabs: [...tabs, { id: next, path: action.path, input: action.input }], next: next + 1 }, next)
     }
     case 'select':
       return select(state, action.id)

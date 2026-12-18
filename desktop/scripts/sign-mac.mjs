@@ -5,7 +5,7 @@ import { sign } from '@electron/osx-sign'
 
 const appPath = resolve(process.env.MAC_APP_PATH || join(process.env.MAC_OUT_DIR || 'out', 'Facturamas-darwin-arm64/Facturamas.app'))
 const bin = join(appPath, 'Contents', 'Resources', 'app.asar.unpacked', 'bin')
-const binaries = [join(bin, 'facturamas-backend'), join(bin, 'mongodb', 'mongod')]
+const binaries = [join(bin, 'facturamas-backend'), join(bin, 'facturamas-assistant'), join(bin, 'mongodb', 'mongod')]
 const identity = process.env.MAC_CODESIGN_IDENTITY
 
 function run(command, args) {

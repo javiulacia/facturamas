@@ -2,15 +2,15 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 1.7.1 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 1.8.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 1.7.1
+## Novedades de la versión 1.8.0
 
-En **Programaciones, Clientes y Contactos**, el listado ocupa todo el ancho de la pestaña. Busca una ficha y pulsa su nombre o el lápiz para editarla en otra pestaña. También puedes abrir un formulario nuevo desde **⌘K**. Si mantienes abierto el listado, al volver encontrarás la misma búsqueda y el mismo orden.
+El asistente local prepara borradores de facturas y presupuestos en una pestaña independiente. La activación es opcional por perfil y depende de la disponibilidad del modelo en el Mac.
 
-Consulta la [guía de uso de las tres vistas](GUIA_RAPIDA.md#trabajar-con-listados-y-fichas) y las [notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v1.7.1).
+[Aprende a usar el asistente](https://github.com/javiulacia/facturamas/wiki/Asistente-local) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v1.8.0)
 
 ## Compilar e instalar en macOS
 
@@ -19,6 +19,8 @@ Las nuevas publicaciones de GitHub contienen el código fuente. Para obtener `Fa
 ### 1. Preparar el Mac
 
 Necesitas un Mac con Apple Silicon, macOS 14 o posterior, las herramientas de línea de comandos de Xcode, Node.js 24 o posterior con npm y Go 1.26 o posterior. La primera compilación descarga dependencias, Electron y el motor de datos.
+
+Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 26 o posterior. Comprueba la versión con `xcrun --show-sdk-version`. En tiempo de ejecución se comprueban macOS 26 o posterior, la disponibilidad del modelo local y el idioma español. Si falta algún requisito, los formularios manuales siguen disponibles desde macOS 14.
 
 Si aún no tienes las herramientas de Xcode, ejecuta `xcode-select --install` y termina la instalación. Comprueba el entorno desde Terminal.
 
@@ -43,7 +45,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir esta versión exacta desde un clon nuevo, ejecuta `git switch --detach v1.7.1` antes de instalar las dependencias.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir esta versión exacta desde un clon nuevo, ejecuta `git switch --detach v1.8.0` antes de instalar las dependencias.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -101,6 +103,7 @@ Si habías seleccionado una etiqueta con `--detach`, vuelve a la rama con `git s
 | Área | Qué puedes hacer |
 | --- | --- |
 | Espacio de trabajo | Abrir vistas en pestañas, plegar la barra lateral, guardar favoritos y buscar con **⌘K**. |
+| Asistente | Activar Apple Intelligence por perfil y preparar borradores de una línea con revisión manual. |
 | Resumen | Consultar importes facturados, presupuestados y programados, y la previsión anual por moneda. |
 | Perfiles | Configurar datos fiscales, logotipo, serie, moneda, IVA y retención por emisor. |
 | Facturas | Crear, editar, duplicar, marcar como pagadas y obtener el PDF. La fecha de vencimiento parte de la fecha de emisión. Al filtrar por un cliente, **Descargar todas** reúne sus PDF en un ZIP. |
@@ -167,6 +170,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 1.8.0 | El asistente local prepara borradores de facturas y presupuestos en una pestaña independiente. La activación es opcional por perfil y depende de la disponibilidad del modelo en el Mac. | [v1.8.0](https://github.com/javiulacia/facturamas/tree/v1.8.0) |
 | 1.7.1 | Listados a todo el ancho y formularios en pestañas independientes para Programaciones, Clientes y Contactos. | [v1.7.1](https://github.com/javiulacia/facturamas/tree/v1.7.1) |
 | 1.7.0 | Desarrollo exclusivo para macOS, retirada del instalador de Windows y actualización de las instrucciones de compilación. | [v1.7.0](https://github.com/javiulacia/facturamas/tree/v1.7.0) |
 | 1.6.2 | Primer inicio vacío, creación o restauración del primer perfil y motor local incluido en el paquete. | [v1.6.2](https://github.com/javiulacia/facturamas/tree/v1.6.2) |
@@ -186,7 +190,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 | 1.0.1 | Flujo de notarización de macOS y ajustes del servicio de escritorio. | [v1.0.1](https://github.com/javiulacia/facturamas/tree/v1.0.1) |
 | 1.0.0 | Primera versión etiquetada, avisos de actualización y empaquetado para Mac. | [v1.0.0](https://github.com/javiulacia/facturamas/tree/v1.0.0) |
 
-Consulta los [cambios de v1.7.0 a v1.7.1](https://github.com/javiulacia/facturamas/compare/v1.7.0...v1.7.1) o la [transición a macOS de v1.6.2 a v1.7.0](https://github.com/javiulacia/facturamas/compare/v1.6.2...v1.7.0).
+Consulta los [cambios de v1.7.1 a v1.8.0](https://github.com/javiulacia/facturamas/compare/v1.7.1...v1.8.0) o la [transición a macOS de v1.6.2 a v1.7.0](https://github.com/javiulacia/facturamas/compare/v1.6.2...v1.7.0).
 
 ## Licencia y contacto
 
