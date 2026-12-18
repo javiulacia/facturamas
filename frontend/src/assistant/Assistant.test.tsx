@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { Profile } from '../types'
 import Assistant from './Assistant'
-import { AvailabilityContext, draftSchema, setEnabled, useModelStatus } from './model'
+import { AvailabilityContext, checkCurrency, draftSchema, setEnabled, useModelStatus } from './model'
 
 const profile = { id: 'a'.repeat(24), name: 'Ficticio', defaultCurrency: 'EUR' } as Profile
 const draft = { cliente: 'Taller Norte', concepto: 'Soporte', horas: 8, precioHora: 65, vencimientoDias: null }
@@ -48,4 +48,10 @@ it('blocks activation even with an existing preference on an incompatible Mac', 
   expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(assistant).not.toHaveBeenCalled()
+})
+
+it('prevents silently changing the currency of a price', () => {
+  expect(() => checkCurrency('Soporte 65 USD', 'EUR')).toThrow()
+  expect(() => checkCurrency('Dos horas por 20 libras', 'EUR')).toThrow()
+  expect(() => checkCurrency('Dos horas a 120 €', 'EUR')).not.toThrow()
 })

@@ -12,7 +12,7 @@ export const draftSchema = z.object({
 })
 export type AssistantDraft = z.infer<typeof draftSchema> & { prompt: string; schedule?: ScheduleRule }
 export type DraftKind = 'invoices' | 'budgets' | 'invoice-schedules'
-export type Task = 'status' | 'draft' | 'query' | 'expense'
+export type Task = 'status' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
 export type AssistantMode = DraftKind | 'query'
 export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
 
@@ -82,3 +82,16 @@ export const AvailabilityContext = createContext<ReturnType<typeof useModelStatu
   status: undefined, refresh: () => {},
 })
 export const useAvailability = () => useContext(AvailabilityContext)
+
+// This flow cannot convert currencies. Check the source before extraction so
+// a missing currency in the model output never re-labels an explicit price.
+export function checkCurrency(prompt: string, currency: string) {
+  const text = prompt.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+  const units = text.match(/[€$£]|\b(?:eur|euros?|usd|dolares?|gbp|libras?|chf|jpy|cad|mxn|ars|cny|brl|aud|cop)\b/g) ?? []
+  for (const unit of units) {
+    const code = unit === '€' || unit.startsWith('eur') ? 'EUR'
+      : unit === '$' || unit.startsWith('dolar') ? 'USD'
+        : unit === '£' || unit.startsWith('libra') ? 'GBP' : unit.toUpperCase()
+    if (currency.toUpperCase() !== code) throw Error('Indica el precio en la moneda del perfil (' + currency + ').')
+  }
+}

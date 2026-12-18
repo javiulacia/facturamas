@@ -8,10 +8,12 @@ Necesitas Git, las herramientas de línea de comandos de Xcode, Node.js 24 o pos
 
 Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 26 o posterior. Comprueba la versión con `xcrun --show-sdk-version`. En tiempo de ejecución se comprueban macOS 26 o posterior, la disponibilidad del modelo local y el idioma español. Si falta algún requisito, los formularios manuales siguen disponibles desde macOS 14.
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 1.11.0, ejecuta lo siguiente.
+Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
+
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.0.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v1.11.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v2.0.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -96,3 +98,19 @@ La digitalización conserva solo los campos que confirmas. Guarda el justificant
 En **Asistente → Consultar facturas → Comparar años**, elige el año de referencia y el año que quieres comparar. También puedes escribir «Compara la facturación de este año con el anterior». La comparación agrupa por moneda y año de emisión. La columna de cobros refleja el estado actual de las facturas emitidas ese año.
 
 Para preparar una emisión periódica, elige **Asistente → Programación** y escribe «Para Taller Norte, mantenimiento por 500 € cada día 1». También se admiten «cada lunes» y «cada 2 meses». Indica un solo concepto y una frecuencia. Comprueba el cliente, el importe y las fechas. Si falta un día concreto, tendrás que elegir la primera fecha. La programación empieza en pausa. Activa la emisión automática solo cuando quieras que se ejecute.
+
+## Siri, Atajos y redacción asistida
+
+Con la aplicación instalada y abierta al menos una vez, busca **Facturamas** en Atajos. Si macOS ha indexado la extensión, prueba estas frases en Siri.
+
+| Frase | Destino | Enlace para «Abrir URL» |
+| --- | --- | --- |
+| Abre el asistente de Facturamas | Asistente | `facturamas://assistant` |
+| Prepara una factura en Facturamas | Borrador de factura | `facturamas://assistant/invoice` |
+| Prepara un presupuesto en Facturamas | Borrador de presupuesto | `facturamas://assistant/budget` |
+| Abre las consultas de Facturamas | Consultas | `facturamas://assistant/query` |
+
+Los accesos solo abren una vista. Desbloquea Facturamas y comprueba el perfil antes de continuar. Si aún no aparecen las acciones, crea un atajo con **Abrir URL** y uno de los enlaces de la tabla. Para generar texto se requiere un Mac compatible y activar la opción en **Configuración → Apple Intelligence**.
+
+- Al editar una línea con texto, pulsa **Mejorar descripción**. Lee la propuesta y pulsa **Aplicar cambio** o **Descartar**. El asistente rechaza cambios en las cifras detectadas.
+- En la vista de una factura pendiente con importe positivo, pulsa **Redactar recordatorio de cobro**. El modelo prepara una frase de cortesía. Facturamas incorpora los datos de la factura al borrador. Revisa el resultado y pulsa **Copiar borrador**. El envío queda en tus manos.

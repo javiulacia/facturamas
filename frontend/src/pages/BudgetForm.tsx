@@ -1,3 +1,4 @@
+import { LineWriting } from '../assistant/Writing'
 import { useTabStatus } from '../workspace/refresh'
 import type { AssistantDraft } from '../assistant/model'
 import { deadline, DocumentAssistant, initialLine, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
@@ -421,6 +422,8 @@ export default function BudgetForm({ activeProfile, settings, mode, aiDraft, onA
                 <tr key={field.id}>
                   <td className="px-4 py-2">
                     <input type="text" {...register(`lines.${index}.description`)} className="w-full rounded border border-gray-300 px-2 py-1 text-sm" placeholder="Descripción" />
+                    <LineWriting profileId={activeProfile?.id} description={values.lines[index]?.description} disabled={saving}
+                      apply={text => setValue(`lines.${index}.description`, text, { shouldDirty: true, shouldValidate: true })} />
                     {isCompanyProfile && <input type="hidden" {...register(`lines.${index}.withholding`, { valueAsNumber: true })} />}
                   </td>
                   {!isServiceBilling && (

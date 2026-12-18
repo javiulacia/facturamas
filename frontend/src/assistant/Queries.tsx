@@ -18,6 +18,13 @@ function Result({ answer }: { answer: Answer }) {
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const customer = singleCustomer(items)
+  const ranked = new Map<string, typeof ranking>()
+  if (query.accion === 'ranking') {
+    for (const row of ranking) {
+      if (!ranked.has(row.currency)) ranked.set(row.currency, [])
+      ranked.get(row.currency)!.push(row)
+    }
+  }
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -40,14 +47,17 @@ function Result({ answer }: { answer: Answer }) {
     <p>{filters}</p>
     <div role="status">{items.length ? totals.map(t =>
       <strong key={t.currency}>{money(t.amount, t.currency)} · {t.count} facturas</strong>) : 'No hay facturas con estos filtros.'}</div>
-    {query.accion === 'ranking' && <ol>{ranking.slice(0, limit).map((r, i) =>
-      <li key={i}>{r.client.name} · {r.count} facturas · {money(r.amount, r.currency)}</li>)}</ol>}
+    {Array.from(ranked, ([currency, rows]) => <section key={currency}>
+      <h3>Clientes por facturación en {currency}</h3>
+      <ol>{rows.slice(0, limit).map((r, i) =>
+        <li key={i}>{i + 1}. {r.client.name} · {r.count} facturas · {money(r.amount, r.currency)}</li>)}</ol>
+    </section>)}
     {query.accion !== 'ranking' && items.slice(0, limit).map(row =>
       <Link to={'/invoices/' + row.id} key={row.id}>
         <span>{row.number} · {row.client.name}</span><span>{formatDate(row.issueDate)} · {row.status === 'paid' ? 'Cobrada' : 'Pendiente'}</span>
         <b>{money(row.grandTotal, row.currency)}</b>
       </Link>)}
-    {limit < (query.accion === 'ranking' ? ranking.length : items.length) &&
+    {(query.accion === 'ranking' ? [...ranked.values()].some(rows => rows.length > limit) : limit < items.length) &&
       <button className="prefs-btn" onClick={() => setLimit(limit + 20)}>Ver más</button>}
     {customer ? <button className="prefs-btn" disabled={busy} onClick={download}>
       {busy ? 'Preparando…' : 'Descargar ZIP de ' + customer.name}</button> :
@@ -59,6 +69,7 @@ function Result({ answer }: { answer: Answer }) {
 export default function Queries({ profileId }: { profileId: string }) {
   const [question, setQuestion] = useState('')
   const counter = useRef(0)
+  const [comparison, resetComparison] = useState(0)
   const [compare, setCompare] = useState(false)
   const [answers, remember] = useState<Answer[]>([])
   const [busy, setBusy] = useState(false)
@@ -68,6 +79,7 @@ export default function Queries({ profileId }: { profileId: string }) {
   async function ask() {
     if (!question.trim() || busy) return
     if (/^¿?compara(?:r)? (?:la )?facturación (?:de )?este año con el (?:año )?(?:pasado|anterior)[.?!]?$/iu.test(question.trim())) {
+      resetComparison(value => value + 1)
       setCompare(true)
       setQuestion('')
       fail('')
@@ -107,7 +119,7 @@ export default function Queries({ profileId }: { profileId: string }) {
     </form>
     <button className="prefs-btn justify-self-start" aria-expanded={compare} disabled={busy}
       onClick={() => setCompare(!compare)}>{compare ? 'Cerrar comparación' : 'Comparar años'}</button>
-    {compare && <CompareYears profileId={profileId} />}
+    {compare && <CompareYears key={comparison} profileId={profileId} />}
     {answers.length > 0 && <button className="justify-self-start text-blue-600" onClick={() => remember([])}>Limpiar conversación</button>}
     {answers.map(answer => <Result key={answer.id} answer={answer} />)}
   </>

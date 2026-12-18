@@ -2,15 +2,15 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 1.11.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 2.0.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 1.11.0
+## Novedades de la versión 2.0.0
 
-Banco sugiere coincidencias con facturas pendientes y señala posibles duplicados. El asistente compara dos ejercicios y prepara programaciones semanales o mensuales en pausa.
+Cuatro acciones de Siri y Atajos abren el asistente de Facturamas. Puedes mejorar las descripciones de facturas y presupuestos y redactar recordatorios para facturas pendientes. La aplicación no envía mensajes.
 
-[Aprende a usar el asistente](https://github.com/javiulacia/facturamas/wiki/Asistente-local) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v1.11.0)
+[Aprende a usar el asistente](https://github.com/javiulacia/facturamas/wiki/Asistente-local) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v2.0.0)
 
 ## Compilar e instalar en macOS
 
@@ -21,6 +21,8 @@ Las nuevas publicaciones de GitHub contienen el código fuente. Para obtener `Fa
 Necesitas un Mac con Apple Silicon, macOS 14 o posterior, las herramientas de línea de comandos de Xcode, Node.js 24 o posterior con npm y Go 1.26 o posterior. La primera compilación descarga dependencias, Electron y el motor de datos.
 
 Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 26 o posterior. Comprueba la versión con `xcrun --show-sdk-version`. En tiempo de ejecución se comprueban macOS 26 o posterior, la disponibilidad del modelo local y el idioma español. Si falta algún requisito, los formularios manuales siguen disponibles desde macOS 14.
+
+Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
 Si aún no tienes las herramientas de Xcode, ejecuta `xcode-select --install` y termina la instalación. Comprueba el entorno desde Terminal.
 
@@ -45,7 +47,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir esta versión exacta desde un clon nuevo, ejecuta `git switch --detach v1.11.0` antes de instalar las dependencias.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir esta versión exacta desde un clon nuevo, ejecuta `git switch --detach v2.0.0` antes de instalar las dependencias.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -103,13 +105,13 @@ Si habías seleccionado una etiqueta con `--detach`, vuelve a la rama con `git s
 | Área | Qué puedes hacer |
 | --- | --- |
 | Espacio de trabajo | Abrir vistas en pestañas, plegar la barra lateral, guardar favoritos y buscar con **⌘K**. |
-| Asistente | Activar Apple Intelligence por perfil y preparar borradores de una línea con revisión manual. |
+| Asistente | Preparar facturas, presupuestos y programaciones de una línea, comparar ejercicios, consultar cobros y revisar propuestas de redacción. [Activación y Atajos](https://github.com/javiulacia/facturamas/wiki/Asistente-local). |
 | Resumen | Consultar importes facturados, presupuestados y programados, y la previsión anual por moneda. |
 | Perfiles | Configurar datos fiscales, logotipo, serie, moneda, IVA y retención por emisor. |
 | Facturas | Crear, editar, duplicar, marcar como pagadas y obtener el PDF. La fecha de vencimiento parte de la fecha de emisión. Al filtrar por un cliente, **Descargar todas** reúne sus PDF en un ZIP. |
 | Presupuestos | Crear presupuestos con numeración propia y convertirlos en facturas. |
 | Programaciones | Buscar por nombre o cliente, consultar el total estimado y la próxima emisión y configurar facturas semanales o mensuales. El servicio comprueba las emisiones pendientes al arrancar y al cargar la lista. |
-| Finanzas | Digitalizar justificantes de gastos, consultar adjuntos restaurados, consultar movimientos bancarios y revisar el calendario fiscal orientativo. |
+| Finanzas | Digitalizar justificantes de gastos, consultar adjuntos restaurados, revisar coincidencias de cobros y avisos bancarios, y consultar el calendario fiscal orientativo. |
 | Agenda | Buscar, ordenar y editar clientes y contactos del perfil activo en pestañas independientes. La sincronización manual añade las fichas que faltan en cada perfil. |
 | Acceso | Bloquear con **⌃⌘L** o al suspender el equipo, bloquear la sesión o superar el tiempo configurado de inactividad. |
 
@@ -138,9 +140,10 @@ Después de compilar el paquete, puedes usar su motor en las pruebas de integrac
 export FACTURAMAS_TEST_MONGOD="$PWD/desktop/out/Facturamas-darwin-arm64/Facturamas.app/Contents/Resources/app.asar.unpacked/bin/mongodb/mongod"
 bash scripts/check.sh
 npm run test:mac:window --prefix desktop
+npm run test:mac:assistant --prefix desktop
 ```
 
-El script comprueba la versión de ambos manifiestos, el formato de Go, los módulos, el análisis estático, las pruebas con detección de carreras, ESLint, Vitest, la compilación web y las pruebas de escritorio. Sin `FACTURAMAS_TEST_MONGOD` se omiten las pruebas que necesitan MongoDB. La prueba de ventana simula la autorización de macOS.
+El script comprueba la versión de ambos manifiestos, el formato de Go, los módulos, el análisis estático, las pruebas con detección de carreras, ESLint, Vitest, la compilación web y las pruebas de escritorio. Sin `FACTURAMAS_TEST_MONGOD` se omiten las pruebas que necesitan MongoDB. La prueba de ventana simula la autorización de macOS. La prueba del asistente usa un perfil ficticio y comprueba que un Mac incompatible no permita activarlo. Consulta las [pruebas con el modelo real](desktop/README.md#probar-el-asistente-local).
 
 Para auditar dependencias ejecuta `bash scripts/check.sh --audit` con `govulncheck` en el PATH y conexión a internet. Consulta el [informe de auditoría](AUDITORIA.md) para conocer el alcance de las comprobaciones y las limitaciones.
 
@@ -170,6 +173,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 2.0.0 | Cuatro acciones de Siri y Atajos abren el asistente de Facturamas. Puedes mejorar las descripciones de facturas y presupuestos y redactar recordatorios para facturas pendientes. La aplicación no envía mensajes. | [v2.0.0](https://github.com/javiulacia/facturamas/tree/v2.0.0) |
 | 1.11.0 | Banco sugiere coincidencias con facturas pendientes y señala posibles duplicados. El asistente compara dos ejercicios y prepara programaciones semanales o mensuales en pausa. | [v1.11.0](https://github.com/javiulacia/facturamas/tree/v1.11.0) |
 | 1.10.0 | Gastos permite leer facturas y tickets en el Mac, revisar una propuesta y buscar por número de factura o categoría. | [v1.10.0](https://github.com/javiulacia/facturamas/tree/v1.10.0) |
 | 1.9.0 | Pregunta por importes, clientes y cobros en el asistente. Los informes separan las monedas y permiten abrir las facturas o descargar un ZIP de un solo cliente. | [v1.9.0](https://github.com/javiulacia/facturamas/tree/v1.9.0) |
@@ -193,7 +197,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 | 1.0.1 | Flujo de notarización de macOS y ajustes del servicio de escritorio. | [v1.0.1](https://github.com/javiulacia/facturamas/tree/v1.0.1) |
 | 1.0.0 | Primera versión etiquetada, avisos de actualización y empaquetado para Mac. | [v1.0.0](https://github.com/javiulacia/facturamas/tree/v1.0.0) |
 
-Consulta los [cambios de v1.10.0 a v1.11.0](https://github.com/javiulacia/facturamas/compare/v1.10.0...v1.11.0) o la [transición a macOS de v1.6.2 a v1.7.0](https://github.com/javiulacia/facturamas/compare/v1.6.2...v1.7.0).
+Consulta los [cambios de v1.11.0 a v2.0.0](https://github.com/javiulacia/facturamas/compare/v1.11.0...v2.0.0) o la [transición a macOS de v1.6.2 a v1.7.0](https://github.com/javiulacia/facturamas/compare/v1.6.2...v1.7.0).
 
 ## Licencia y contacto
 

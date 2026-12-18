@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
 import type { Profile } from '../types'
-import { draftSchema, request, setEnabled, useAvailability, useEnabled, type AssistantDraft, type DraftKind, type AssistantMode } from './model'
+import { checkCurrency, draftSchema, request, setEnabled, useAvailability, useEnabled, type AssistantDraft, type DraftKind, type AssistantMode } from './model'
 import Queries from './Queries'
 import { scheduleDraft, scheduleRule } from './schedule'
 import './assistant.css'
@@ -63,6 +63,7 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
     setBusy(true)
     setError('')
     try {
+      checkCurrency(prompt, profile.defaultCurrency || 'EUR')
       const schedule = recurring ? scheduleRule(prompt, profile.defaultCurrency || 'EUR') : undefined
       const draft = await request(id, 'draft', prompt.trim(), draftSchema, controller.signal)
       const proposal = { ...draft, prompt }

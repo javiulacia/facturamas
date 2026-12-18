@@ -128,4 +128,10 @@ El lector local usa PDFKit para el texto de un PDF y Vision para imágenes y pá
 
 Las sugerencias se calculan sobre los movimientos del perfil y las facturas pendientes del informe. Los avisos de importe inusual comparan contra tres veces la mediana de al menos cinco movimientos del mismo signo y moneda. Las comparativas anuales emplean céntimos enteros y omiten el porcentaje cuando la base es cero o negativa. La frecuencia y el calendario se obtienen del texto explícito, separados de la extracción de conceptos. Los borradores de programación bloquean las fechas de inicio pasadas.
 
+### Probar el asistente local
+
 Para comprobar el acceso de extremo a extremo desde `desktop/`, ejecuta `npm run build:desktop` y `npm run test:mac:assistant`. La prueba usa una ventana oculta, una sesión en memoria y respuestas simuladas de la API. Añade `FACTURAMAS_TEST_MODEL=1` al segundo comando para usar el modelo local con un texto ficticio. Puedes especificar la ruta del ejecutable firmado mediante `FACTURAMAS_TEST_ASSISTANT`.
+
+## Siri, Atajos y redacción asistida · 2.0.0
+
+Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadatos de cuatro acciones de [App Intents](https://developer.apple.com/documentation/appintents/app-extension). Se firma la extensión aislada en `Contents/Extensions/FacturamasIntents.appex`. El empaquetador busca Xcode en `DEVELOPER_DIR` o en `/Applications/Xcode.app`. Con solo las herramientas de línea de comandos se mantienen los enlaces locales. Solo se admiten cuatro URL exactas, sin datos ni parámetros. Se entrega el último destino durante dos minutos tras recibir la petición, cuando la sesión y el perfil estén disponibles. La integración con Apple Intelligence sigue sujeta al estado real del modelo en el equipo.

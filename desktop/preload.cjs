@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('invoicesDesktop', {
   platform: 'desktop',
   os: process.platform,
   nativeCommands: true,
+  assistantWorkspace: active => ipcRenderer.send('assistant:workspace', active === true),
   assistant: (id, key, task, prompt) => ipcRenderer.invoke('assistant:local', id, key, task, prompt),
   backups: {
     status: (id, refresh) => ipcRenderer.invoke('backups:icloud', refresh ? 'refresh' : 'get', id),

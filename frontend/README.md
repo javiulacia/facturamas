@@ -21,6 +21,7 @@ La compilación de escritorio usa la API local en el puerto 3001 y obtiene `VITE
 | --- | --- |
 | `src/App.tsx` y `src/workspace/` | Primer inicio, selección de perfil, pestañas, favoritos, navegación y atajos. |
 | `src/pages/` | Facturas, presupuestos, programaciones, finanzas, agenda, configuración y copias. |
+| `src/assistant/` | Estado del modelo local, validación de propuestas, lectura de justificantes, consultas por perfil, conciliación y redacción. |
 | `src/components/` | Controles reutilizables y avisos. |
 | `src/services/api.ts` | Cliente HTTP y cabecera de perfil activo. |
 | `src/hooks/`, `src/utils/` y `src/types/` | Carga de datos, validaciones, cálculos, fechas y tipos. |

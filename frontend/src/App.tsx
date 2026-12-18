@@ -109,6 +109,10 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
       if (dialog === 'new-profile') return
       if (dialog) { show(null); return }
       switch (name) {
+        case 'assistant': open('/assistant', true); break
+        case 'assistant-invoice': dispatch({ type: 'open', path: '/assistant', input: { mode: 'invoices' } }); break
+        case 'assistant-budget': dispatch({ type: 'open', path: '/assistant', input: { mode: 'budgets' } }); break
+        case 'assistant-query': dispatch({ type: 'open', path: '/assistant', input: { mode: 'query' } }); break
         case 'new-tab': open(blank); break
         case 'close-tab': close(active.id); break
         case 'toggle-sidebar': toggle(); break
@@ -140,6 +144,11 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
       window.removeEventListener('keydown', keyboard)
     }
   })
+
+  useEffect(() => {
+    desktop?.assistantWorkspace?.(!dialog)
+    return () => { desktop?.assistantWorkspace?.(false) }
+  }, [dialog])
 
   return <AvailabilityContext.Provider value={availability}>
     <div className={'fm-workspace' + (collapsed ? ' is-compact' : '') + (mac ? ' is-mac' : '') + (right ? ' with-outline' : '')}>

@@ -1,3 +1,4 @@
+import { LineWriting, PaymentReminder } from '../assistant/Writing'
 import { useTabStatus } from '../workspace/refresh'
 import type { AssistantDraft } from '../assistant/model'
 import { deadline, DocumentAssistant, initialLine, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
@@ -225,6 +226,8 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
             </button>
           </div>
         </div>
+
+        <PaymentReminder profileId={activeProfile?.id} invoice={values} />
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_520px]">
           <div className="space-y-6">
@@ -517,6 +520,8 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
                       className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
                       placeholder="Descripción"
                     />
+                    <LineWriting profileId={activeProfile?.id} description={values.lines[index]?.description} disabled={saving}
+                      apply={text => setValue(`lines.${index}.description`, text, { shouldDirty: true, shouldValidate: true })} />
                     {isCompanyProfile && (
                       <input type="hidden" {...register(`lines.${index}.withholding`, { valueAsNumber: true })} />
                     )}

@@ -1,3 +1,4 @@
+import { createAssistantLinks } from './mac/assistant-links.mjs'
 import { createLocalServer } from './local-server.mjs'
 import { createMacWindow } from './mac/window.mjs'
 import { createAssistant } from './mac/assistant.mjs'
@@ -32,6 +33,7 @@ const MAX_UPGRADE_BACKUPS = 5
 let mainWindow = null
 let macWindow = null
 let macBackups
+const links = createAssistantLinks({ app, activate, origin: FRONTEND_URL, current: () => macWindow?.contents })
 const assistant = createAssistant({
   origin: FRONTEND_URL, current: () => macWindow?.contents,
   executable: path.join(path.dirname(getBackendExecutable()), 'facturamas-assistant'),
@@ -524,6 +526,7 @@ function isInvoicePDF(target) {
 function configureWorkspace(contents) {
   macBackups.attach(contents, mainWindow)
   assistant.attach(contents)
+  links.attach(contents)
   // Chromium adds the credential after the renderer has built its request.
   // The preview may fetch its own PDF, never arbitrary API routes.
   contents.session.webRequest.onBeforeSendHeaders({ urls: [API_ORIGIN + '/api/*'] }, (details, callback) => {
@@ -582,6 +585,7 @@ async function createWindow() {
     macWindow = createMacWindow({ options, url: FRONTEND_URL, start: startMacServices,
       stop: stopMacServices, menu: createMenu, configure: configureWorkspace, onUnlock: () => {
         macBackups.start()
+        links.flush()
         macWindow?.contents?.send('facturamas:unlocked')
       } })
     mainWindow = macWindow.win

@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { packager } from '@electron/packager'
 import manifest from '../package.json' with { type: 'json' }
+import { buildMacIntents } from './build-intents-mac.mjs'
 import { prepareMongo } from './prepare-mongo-mac.mjs'
 
 // Paths are relative to the project root, prefixed with "/" by Packager.
@@ -10,7 +11,7 @@ const resources = new Set([
   '', '/package.json', '/main.mjs', '/local-server.mjs', '/preload.cjs',
   '/assets', '/assets/app.png', '/bin', '/bin/facturamas-backend',
   '/mac', '/mac/access.mjs', '/mac/window.mjs', '/mac/lock.html', '/mac/lock.cjs',
-  '/bin/facturamas-assistant', '/mac/assistant.mjs', '/mac/backups.mjs', '/mac/backup-scheduler.mjs', '/mac/icloud.mjs',
+  '/bin/facturamas-assistant', '/mac/assistant.mjs', '/mac/assistant-links.mjs', '/mac/backups.mjs', '/mac/backup-scheduler.mjs', '/mac/icloud.mjs',
   '/frontend-dist', '/frontend-dist/index.html', '/frontend-dist/accent.css',
   '/frontend-dist/assets', '/frontend-dist/brand', '/frontend-dist/brand/facturamas-icon.png',
   '/frontend-dist/brand/favicon-16.png', '/frontend-dist/brand/favicon-32.png',
@@ -30,7 +31,14 @@ await packager({
   dir: '.', name: 'Facturamas', platform: 'darwin', arch: 'arm64',
   appVersion: manifest.version, appBundleId: manifest.config.appBundleId,
   out: process.env.MAC_OUT_DIR || 'out', overwrite: true,
-  icon: 'assets/app.icns', extendInfo: { LSMinimumSystemVersion: '14.0' },
+  icon: 'assets/app.icns', extendInfo: {
+    LSMinimumSystemVersion: '14.0',
+    CFBundleURLTypes: [{
+      CFBundleURLName: manifest.config.appBundleId,
+      CFBundleURLSchemes: ['facturamas'],
+      CFBundleTypeRole: 'Editor',
+    }],
+  },
   asar: { unpackDir: 'bin' }, prune: true, ignore: file => !include(file),
   afterCopy: [async ({ buildPath }) => {
     // Keep the MongoDB executable out of the source tree.
@@ -41,3 +49,5 @@ await packager({
     }))
   }],
 })
+
+buildMacIntents(join(process.env.MAC_OUT_DIR || 'out', 'Facturamas-darwin-arm64/Facturamas.app'), manifest)

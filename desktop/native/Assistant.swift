@@ -5,7 +5,7 @@ import FoundationModels
 
 // Each request gets a new process and session. No shared transcript, tools or database access.
 private struct Request: Decodable {
-    enum Task: String, Decodable { case status, draft, query, expense }
+    enum Task: String, Decodable { case status, draft, query, expense, rewrite, reminder }
     let task: Task
     let prompt: String?
 }
@@ -149,6 +149,11 @@ private func query(_ prompt: String, model: SystemLanguageModel) async throws ->
     let threshold = #/\b(?:superior(?:es)? a|mayor(?:es)? (?:de|que|a)|mas de|por encima de)\s*([0-9]+(?:[.,][0-9]+)*)/#
     let minimum = filters.matches(of: threshold)
     let dates = filters.replacing(threshold, with: "")
+    // A year inside an exact date must not widen a document selection.
+    if dates.contains(#/\b\d{1,4}[\/.-]\d{1,2}(?:[\/.-]\d{1,4})?\b/#) ||
+        dates.contains(#/\b\d{1,2} (?:de )?(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/#) {
+        return ["error": "Consulta por mes, trimestre o año. Las fechas concretas no están admitidas."]
+    }
     let years = dates.matches(of: #/\b(?:19|20)[0-9]{2}\b/#).compactMap { Int($0.output) }
     let relative = dates.matches(of: #/\b(?:mes|trimestre|ano)\b/#)
     guard month.count <= 1, years.count <= 1, minimum.count <= 1, relative.count <= 1,
@@ -220,6 +225,7 @@ private struct Assistant {
                 case .status: return ["available": true]
                 case .draft: return try await draft(prompt, model: model)
                 case .query: return try await query(prompt, model: model)
+                case .rewrite, .reminder: return try await writing(prompt, reminder: request.task == .reminder, model: model)
                 case .expense: return try await expense(prompt, model: model)
                 }
             } catch {

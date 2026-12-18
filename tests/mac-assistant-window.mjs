@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { createAssistantLinks } from '../desktop/mac/assistant-links.mjs'
 import { createAssistant, runAssistant } from '../desktop/mac/assistant.mjs'
 
 // Real Chromium + sandboxed preload. An in-memory partition intercepts every
@@ -50,6 +51,8 @@ app.whenReady().then(async () => {
     },
   })
   service.attach(contents)
+  const links = createAssistantLinks({ app, current: () => contents, activate: () => {}, origin })
+  links.attach(contents)
   const evaluate = expression => contents.executeJavaScript(expression)
   async function until(condition) {
     const start = Date.now()
@@ -78,6 +81,8 @@ app.whenReady().then(async () => {
     await evaluate("document.querySelector('.fm-assistant button[type=submit]').click()")
     await until("location.pathname === '/invoices/new' && document.body.innerText.includes('Borrador con IA')")
     await until("Array.from(document.querySelectorAll('input')).some(el => el.value === '65')")
+    app.emit('open-url', { preventDefault() {} }, 'facturamas://assistant/query')
+    await until("location.pathname === '/assistant' && document.body.innerText.includes('Comparar años')")
     assert.deepEqual(writes, [])
     console.log('PASS disponibilidad, puente aislado y borrador sin escrituras')
     app.exit(0)

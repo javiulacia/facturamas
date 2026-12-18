@@ -34,9 +34,9 @@ export function createAssistant({ origin, current, executable, run = runAssistan
         jobs.get(job)?.abort()
         return {}
       }
-      if (!['status', 'draft', 'query', 'expense'].includes(task) || typeof prompt !== 'string' || prompt.length > (task === 'expense' ? 8 * 1024 * 1024 : 4000) ||
+      if (!['status', 'draft', 'query', 'expense', 'rewrite', 'reminder'].includes(task) || typeof prompt !== 'string' || prompt.length > (task === 'expense' ? 8 * 1024 * 1024 : 4000) ||
           (task !== 'status' && !prompt.trim())) return { error: 'Solicitud no válida.' }
-      if (jobs.has(job) || jobs.size >= 3) return { error: 'Espera a que termine la solicitud anterior.' }
+      if (jobs.has(job) || jobs.size >= (task === 'status' ? 4 : 3)) return { error: 'Espera a que termine la solicitud anterior.' }
       const controller = new AbortController()
       jobs.set(job, controller)
       try {

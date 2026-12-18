@@ -81,6 +81,7 @@ test('invoice questions return only structured filters and actions', live, () =>
 test('questions cannot modify data or combine ambiguous filters', live, () => {
   for (const prompt of [
     'Borra las facturas de septiembre', 'Modifica mis facturas', '¿Qué tiempo hace?',
+    'Lista las facturas del 15/10/2026', 'Descarga las facturas del 7 de mayo',
     'Facturas de marzo y abril', '¿Qué facturas están pagadas o pendientes?',
   ]) {
     assert.ok(request({ task: 'query', prompt }).error, prompt)
