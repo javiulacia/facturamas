@@ -1,7 +1,7 @@
 # Environment
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # IDEs
 .idea/
@@ -23,6 +23,21 @@ vendor/
 dist/
 build/
 *.exe
+*.app/
+*.asar
+*.asar.unpacked/
+*.dmg
+*.pkg
+*.zip
+*.zip.sha256
+*.tgz
+*.tar.gz
+*.dSYM/
+*.node
+*.dylib
+/backend/facturamas-api
+/backend/main
+/out/
 frontend/dist/
 desktop/frontend-dist/
 desktop/out/
@@ -41,6 +56,10 @@ docker-compose.override.yml
 # DB
 mongo-data/
 storage/
+upgrade-backups/
+backup-schedules.json
+*backup*.json
+Facturamas-*.json
 coverage/
 *.pfx
 *.p12

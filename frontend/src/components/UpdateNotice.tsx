@@ -11,7 +11,6 @@ interface VersionInfo {
   releaseUrl?: string
   releaseNotes?: string
   downloads?: {
-    windows?: string
     macos?: string
   }
 }
@@ -62,21 +61,6 @@ export function downloadLink(value: unknown) {
   } catch { /* Ignore malformed remote metadata. */ }
 }
 
-function getPlatformDownloadUrl(versionInfo: VersionInfo) {
-  const platform = window.navigator.platform.toLowerCase()
-  const userAgent = window.navigator.userAgent.toLowerCase()
-
-  if (platform.includes('win') || userAgent.includes('windows')) {
-    return versionInfo.downloads?.windows
-  }
-
-  if (platform.includes('mac') || userAgent.includes('mac os')) {
-    return versionInfo.downloads?.macos
-  }
-
-  return versionInfo.releaseUrl
-}
-
 export default function UpdateNotice() {
   const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null)
   const [dismissedVersion, setDismissedVersion] = useState(() => {
@@ -114,7 +98,7 @@ export default function UpdateNotice() {
 
   if (!hasUpdate || !versionInfo?.latestVersion) return null
 
-  const downloadUrl = downloadLink(getPlatformDownloadUrl(versionInfo)) ?? downloadLink(versionInfo.releaseUrl) ?? 'https://facturamas.es/#descargar'
+  const downloadUrl = downloadLink(versionInfo.downloads?.macos) ?? downloadLink(versionInfo.releaseUrl) ?? 'https://facturamas.es/#descargar'
 
   const dismiss = () => {
     const latestVersion = normalizeVersion(versionInfo.latestVersion)
@@ -138,7 +122,7 @@ export default function UpdateNotice() {
             rel="noreferrer"
             className="rounded-md bg-blue-700 px-3 py-2 font-medium text-white hover:bg-blue-800"
           >
-            Descargar
+            Descargar para macOS
           </a>
           <button
             type="button"

@@ -1,5 +1,7 @@
 import { createLocalServer } from './local-server.mjs'
-import * as electronMain from 'electron/main'
+import { createMacWindow } from './mac/window.mjs'
+import { createMacBackups } from './mac/backups.mjs'
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron/main'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import http from 'node:http'
@@ -8,13 +10,9 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { MongoMemoryServer } from 'mongodb-memory-server-core'
 
-const { app, BrowserWindow, dialog, Menu, shell } = electronMain
-const isMac = process.platform === 'darwin'
-
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
-const macConfig = isMac && JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).config
-const appVersion = isMac ? macConfig.macVersion : app.getVersion()
+const { config: macConfig, version: appVersion } = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'))
 
 const FRONTEND_PORT = 5174
 const BACKEND_PORT = 3001
@@ -22,7 +20,6 @@ const MONGO_PORT = 27027
 const FRONTEND_URL = `http://127.0.0.1:${FRONTEND_PORT}`
 const API_HEALTH_URL = `http://127.0.0.1:${BACKEND_PORT}/health`
 const API_ORIGIN = new URL(API_HEALTH_URL).origin
-const ROOT_DIR = path.resolve(__dirname, '..')
 const APP_DISPLAY_NAME = 'Facturamas'
 const APP_WEBSITE_URL = 'https://facturamas.es/'
 const APP_LICENSE = 'MIT'
@@ -53,12 +50,8 @@ function getFrontendDistDir() {
 }
 
 function getBackendExecutable() {
-  const executableName = process.platform === 'win32' ? 'facturamas-backend.exe' : 'facturamas-backend'
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'app.asar.unpacked', 'bin', executableName)
-  }
-
-  return path.join(getAppRootDir(), 'bin', executableName)
+  const root = app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked') : getAppRootDir()
+  return path.join(root, 'bin', 'facturamas-backend')
 }
 
 function getAppIconPath() {
@@ -174,12 +167,8 @@ function requestOk(url) {
   return new Promise((resolve) => {
     const req = http.get(url, (response) => {
       response.resume()
-      if (isMac) {
-        const ours = url !== API_HEALTH_URL || response.headers['x-facturamas-instance'] === macInstance
-        resolve(ours && response.statusCode === 200)
-        return
-      }
-      resolve(response.statusCode && response.statusCode >= 200 && response.statusCode < 500)
+      const ours = url !== API_HEALTH_URL || response.headers['x-facturamas-instance'] === macInstance
+      resolve(ours && response.statusCode === 200)
     })
 
     req.on('error', () => resolve(false))
@@ -194,17 +183,17 @@ async function waitForServices(timeoutMs = 120000, current = () => true) {
   const startedAt = Date.now()
 
   while (Date.now() - startedAt < timeoutMs) {
-    if (!current() || (isMac && !backendProcess)) return false
+    if (!current() || !backendProcess) return false
     const [frontendReady, backendReady] = await Promise.all([
       requestOk(FRONTEND_URL),
       requestOk(API_HEALTH_URL),
     ])
 
-    if (frontendReady && backendReady && (!isMac || backendProcess?.exitCode === null)) {
+    if (frontendReady && backendReady && backendProcess?.exitCode === null) {
       return true
     }
 
-    await new Promise((resolve) => setTimeout(resolve, isMac ? 200 : 1500))
+    await new Promise((resolve) => setTimeout(resolve, 200))
   }
 
   return false
@@ -242,14 +231,14 @@ async function startMongo(userDataDir) {
   const mongoDataDir = path.join(userDataDir, 'mongo-data')
   fs.mkdirSync(mongoDataDir, { recursive: true, mode: 0o700 })
 
-  let binary
-  if (isMac && app.isPackaged) {
+  const binary = { version: macConfig.macMongoVersion }
+  if (app.isPackaged) {
     const systemBinary = path.join(path.dirname(getBackendExecutable()), 'mongodb', 'mongod')
     fs.accessSync(systemBinary, fs.constants.X_OK)
     // The library prioritizes environment settings over binary.systemBinary.
     process.env.MONGOMS_SYSTEM_BINARY = systemBinary
     process.env.MONGOMS_RUNTIME_DOWNLOAD = 'false'
-    binary = { systemBinary, version: macConfig.macMongoVersion }
+    binary.systemBinary = systemBinary
   }
 
   mongoServer = await MongoMemoryServer.create({
@@ -280,10 +269,8 @@ function startBackend(userDataDir) {
     '/usr/local/bin',
     process.env.PATH || '',
   ].filter(Boolean).join(path.delimiter)
-  if (isMac) {
-    macInstance = randomUUID()
-    macToken = randomUUID()
-  }
+  macInstance = randomUUID()
+  macToken = randomUUID()
   const env = {
     ...process.env,
     PATH: binaryPath,
@@ -294,36 +281,22 @@ function startBackend(userDataDir) {
     PDF_OUTPUT_DIR: pdfDir,
     LOGO_STORAGE_DIR: logoDir,
     CORS_ALLOWED_ORIGINS: FRONTEND_URL,
-    ...(isMac && {
-      FACTURAMAS_MAC_DESKTOP: '1', FACTURAMAS_MAC_INSTANCE: macInstance, FACTURAMAS_MAC_TOKEN: macToken,
-    }),
+    FACTURAMAS_MAC_DESKTOP: '1',
+    FACTURAMAS_MAC_INSTANCE: macInstance,
+    FACTURAMAS_MAC_TOKEN: macToken,
   }
 
-  if (app.isPackaged || isMac) {
-    const backendExecutable = getBackendExecutable()
-    if (!fs.existsSync(backendExecutable)) {
-      throw new Error(`No se ha encontrado el binario del backend en ${backendExecutable}`)
-    }
-
-    backendProcess = spawn(backendExecutable, [], {
-      stdio: process.platform === 'win32' ? 'ignore' : 'inherit',
-      windowsHide: true,
-      env,
-    })
-  } else {
-    backendProcess = spawn('go', ['run', 'cmd/main.go'], {
-      cwd: path.join(ROOT_DIR, 'backend'),
-      stdio: 'inherit',
-      windowsHide: true,
-      env,
-    })
+  const backendExecutable = getBackendExecutable()
+  if (!fs.existsSync(backendExecutable)) {
+    throw new Error(`No se ha encontrado el binario del backend en ${backendExecutable}`)
   }
 
-  const child = backendProcess
+  const child = spawn(backendExecutable, [], { stdio: 'inherit', env })
+  backendProcess = child
   child.on('exit', () => {
     if (backendProcess !== child) return
     backendProcess = null
-    if (isMac && !quitting && !child.killed && macWindow?.contents) macWindow.lock()
+    if (!quitting && !child.killed && macWindow?.contents) macWindow.lock()
   })
   child.on('error', error => {
     console.error('Error al iniciar el servicio local:', error.message)
@@ -364,13 +337,13 @@ async function shutdownServices() {
 
   if (backendProcess && !backendProcess.killed) {
     const child = backendProcess
-    const stopped = isMac && new Promise(resolve => child.once('exit', resolve))
+    const stopped = new Promise(resolve => child.once('exit', resolve))
     child.kill('SIGTERM')
-    if (stopped) await stopped
+    await stopped
   }
 
   if (mongoServer) {
-    await mongoServer.stop(isMac ? { doCleanup: false } : undefined)
+    await mongoServer.stop({ doCleanup: false })
     mongoServer = null
   }
 }
@@ -421,10 +394,10 @@ async function showAboutDialog() {
 function workspaceItem(label, accelerator, command) {
   return {
     label,
-    accelerator: `CmdOrCtrl+${accelerator}`,
+    accelerator: `Cmd+${accelerator}`,
     click: () => {
       if (!mainWindow || mainWindow.isDestroyed()) return
-      const contents = isMac ? macWindow?.contents : mainWindow.webContents
+      const contents = macWindow?.contents
       if (!contents) return
       if (contents.getURL().startsWith(`${FRONTEND_URL}/`)) {
         contents.send('facturamas:command', command)
@@ -434,7 +407,7 @@ function workspaceItem(label, accelerator, command) {
 }
 
 function createMenu() {
-  if (isMac && !macWindow?.contents) {
+  if (!macWindow?.contents) {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{
       label: APP_DISPLAY_NAME,
       submenu: [
@@ -451,7 +424,7 @@ function createMenu() {
         { label: `Acerca de ${APP_DISPLAY_NAME}`, click: showAboutDialog },
         { type: 'separator' },
         workspaceItem('Configuración…', ',', 'settings'),
-        ...(isMac ? macWindow.menuItems : []),
+        ...macWindow.menuItems,
         { type: 'separator' },
         { role: 'quit', label: 'Salir' },
       ],
@@ -486,7 +459,6 @@ function createMenu() {
         { type: 'separator' },
         { role: 'reload', label: 'Recargar' },
         { role: 'forceReload', label: 'Forzar recarga' },
-        ...(!isMac ? [{ role: 'toggleDevTools', label: 'Herramientas de desarrollo' }] : []),
         { type: 'separator' },
         { role: 'resetZoom', label: 'Zoom 100%' },
         { role: 'zoomIn', label: 'Acercar' },
@@ -503,10 +475,6 @@ function createMenu() {
           click: showAboutDialog,
         },
         { type: 'separator' },
-        ...(!isMac ? [{
-          label: 'Abrir en navegador',
-          click: () => shell.openExternal(FRONTEND_URL),
-        }] : []),
         {
           label: 'Web de Facturamas',
           click: () => shell.openExternal(APP_WEBSITE_URL),
@@ -548,32 +516,29 @@ function isInvoicePDF(target) {
 }
 
 function configureWorkspace(contents) {
-  if (isMac) {
-    macBackups.attach(contents, mainWindow)
-    // Chromium adds the credential after the renderer has built its request.
-    // The preview may fetch its own PDF, never arbitrary API routes.
-    contents.session.webRequest.onBeforeSendHeaders({ urls: [API_ORIGIN + '/api/*'] }, (details, callback) => {
-      const target = new URL(details.url)
-      const workspace = details.webContentsId === contents.id && !contents.isDestroyed()
-      const preview = details.webContents && BrowserWindow.fromWebContents(details.webContents)
-      const allowedPreview = preview && preview.getParentWindow() === mainWindow &&
-        details.method === 'GET' && isInvoicePDF(target)
-      if (!macToken || target.origin !== API_ORIGIN || (!workspace && !allowedPreview)) {
-        callback({ cancel: true })
-        return
-      }
-      callback({ requestHeaders: { ...details.requestHeaders, 'X-Facturamas-Token': macToken } })
-    })
-  }
+  macBackups.attach(contents, mainWindow)
+  // Chromium adds the credential after the renderer has built its request.
+  // The preview may fetch its own PDF, never arbitrary API routes.
+  contents.session.webRequest.onBeforeSendHeaders({ urls: [API_ORIGIN + '/api/*'] }, (details, callback) => {
+    const target = new URL(details.url)
+    const workspace = details.webContentsId === contents.id && !contents.isDestroyed()
+    const preview = details.webContents && BrowserWindow.fromWebContents(details.webContents)
+    const allowedPreview = preview && preview.getParentWindow() === mainWindow &&
+      details.method === 'GET' && isInvoicePDF(target)
+    if (!macToken || target.origin !== API_ORIGIN || (!workspace && !allowedPreview)) {
+      callback({ cancel: true })
+      return
+    }
+    callback({ requestHeaders: { ...details.requestHeaders, 'X-Facturamas-Token': macToken } })
+  })
   contents.on('will-navigate', (event, url) => {
     if (!URL.canParse(url) || new URL(url).origin !== FRONTEND_URL) event.preventDefault()
   })
   contents.setWindowOpenHandler(({ url }) => {
-    if (!URL.canParse(url) || (isMac && macWindow?.contents !== contents)) return { action: 'deny' }
+    if (!URL.canParse(url) || macWindow?.contents !== contents) return { action: 'deny' }
     const target = new URL(url)
     if (isInvoicePDF(target)) {
-      if (isMac) macWindow.openPDF(url)
-      else void shell.openExternal(url)
+      macWindow.openPDF(url)
     } else if (target.protocol === 'https:' && !target.username && !target.password) {
       void shell.openExternal(url)
     }
@@ -583,19 +548,17 @@ function configureWorkspace(contents) {
 }
 
 async function createWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) return
   const options = {
     width: 1440,
     height: 960,
     minWidth: 390,
     minHeight: 720,
     backgroundColor: '#1e1e1e',
-    ...(process.platform === 'darwin' && {
-      titleBarStyle: 'hidden',
-      trafficLightPosition: { x: 14, y: 15 },
-    }),
+    titleBarStyle: 'hidden',
+    trafficLightPosition: { x: 14, y: 15 },
     title: APP_DISPLAY_NAME,
     icon: getAppIconPath(),
-    autoHideMenuBar: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -605,31 +568,20 @@ async function createWindow() {
   }
 
   try {
-    if (isMac) {
-      const { createMacWindow } = await import('./mac/window.mjs')
-      const { createMacBackups } = await import('./mac/backups.mjs')
-      if (mainWindow && !mainWindow.isDestroyed()) return
-      macBackups ??= createMacBackups({
-        origin: FRONTEND_URL, api: API_HEALTH_URL,
-        instance: () => macInstance, token: () => macToken, current: () => macWindow?.contents,
-      })
-      macWindow = createMacWindow({ options, url: FRONTEND_URL, start: startMacServices,
-        stop: stopMacServices, menu: createMenu, configure: configureWorkspace, onUnlock: macBackups.start })
-      mainWindow = macWindow.win
-      mainWindow.once('closed', () => {
-        mainWindow = null
-        macWindow = null
-        createMenu()
-      })
+    macBackups ??= createMacBackups({
+      origin: FRONTEND_URL, api: API_HEALTH_URL,
+      instance: () => macInstance, token: () => macToken, current: () => macWindow?.contents,
+    })
+    macWindow = createMacWindow({ options, url: FRONTEND_URL, start: startMacServices,
+      stop: stopMacServices, menu: createMenu, configure: configureWorkspace, onUnlock: macBackups.start })
+    mainWindow = macWindow.win
+    mainWindow.once('closed', () => {
+      mainWindow = null
+      macWindow = null
       createMenu()
-      await macWindow.show()
-      return
-    }
+    })
     createMenu()
-    mainWindow = new BrowserWindow(options)
-    configureWorkspace(mainWindow.webContents)
-    await ensureServices()
-    await mainWindow.loadURL(FRONTEND_URL)
+    await macWindow.show()
   } catch (error) {
     dialog.showErrorBox(
       'No se pudo abrir Facturamas',
@@ -658,26 +610,14 @@ async function activate() {
 app.on('activate', activate)
 app.on('second-instance', activate)
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit()
-  }
-})
+// Closing the last window keeps the app available in the Dock.
+app.on('window-all-closed', () => {})
 
 app.on('before-quit', async (event) => {
-  if (quitting) {
-    if (isMac) event.preventDefault()
-    return
-  }
-
-  quitting = true
   event.preventDefault()
-
-  if (isMac) {
-    macWindow?.lock()
-    await macServices
-  } else {
-    await shutdownServices()
-  }
+  if (quitting) return
+  quitting = true
+  macWindow?.lock()
+  await macServices
   app.exit(0)
 })

@@ -1,36 +1,31 @@
 {
   "name": "facturamas-desktop",
-  "version": "1.3.3",
+  "version": "1.7.0",
   "config": {
-    "macVersion": "1.6.2",
+    "appBundleId": "com.deepcom.facturamas",
     "macMongoVersion": "8.2.12"
   },
   "private": true,
-  "description": "Aplicacion de escritorio open source para facturas, presupuestos y clientes.",
+  "description": "Aplicación de facturación para macOS.",
   "author": "DEEPCOM NET, S.L.U.",
   "license": "MIT",
   "type": "module",
   "main": "main.mjs",
   "scripts": {
     "build:backend": "npm run build:backend:mac",
-    "build:backend:mac": "rm -f bin/facturamas-backend.exe && cd ../backend && GOOS=darwin GOARCH=arm64 go build -trimpath -mod=readonly -o ../desktop/bin/facturamas-backend ./cmd",
-    "build:backend:win": "rm -f bin/facturamas-backend && cd ../backend && GOOS=windows GOARCH=amd64 go build -trimpath -mod=readonly -ldflags='-H=windowsgui' -o ../desktop/bin/facturamas-backend.exe ./cmd",
-    "build:frontend": "cd ../frontend && VITE_API_URL=http://127.0.0.1:3001/api npm run build -- --outDir ../desktop/frontend-dist --emptyOutDir",
+    "build:backend:mac": "cd ../backend && GOOS=darwin GOARCH=arm64 go build -trimpath -mod=readonly -o ../desktop/bin/facturamas-backend ./cmd",
+    "build:frontend": "cd ../frontend && VITE_APP_VERSION=$npm_package_version VITE_API_URL=http://127.0.0.1:3001/api npm run build -- --outDir ../desktop/frontend-dist --emptyOutDir",
     "build:desktop": "npm run build:desktop:mac",
-    "build:desktop:mac": "VITE_APP_VERSION=$npm_package_config_macVersion npm run build:frontend && npm run build:backend:mac",
+    "build:desktop:mac": "npm run build:frontend && npm run build:backend:mac",
     "test:mac": "node --test ../tests/local-server.test.mjs ../tests/mac-access.test.mjs ../tests/backup-scheduler.test.mjs ../tests/icloud.test.mjs",
     "test:mac:window": "env -u ELECTRON_RUN_AS_NODE electron ../tests/mac-lock-window.mjs",
-    "build:desktop:win": "npm run build:frontend && npm run build:backend:win",
     "start": "npm run build:desktop && env -u ELECTRON_RUN_AS_NODE electron .",
     "dev": "npm run build:desktop && env -u ELECTRON_RUN_AS_NODE electron .",
     "package": "npm run package:mac",
     "sign:mac": "node scripts/sign-mac.mjs",
     "notarize:mac": "node scripts/notarize-mac.mjs",
-    "sign:win": "node scripts/sign-win.mjs",
     "package:mac": "npm run build:desktop:mac && env -u ELECTRON_RUN_AS_NODE node scripts/package-mac.mjs && npm run sign:mac",
     "package:mac:notarized": "npm run package:mac && npm run notarize:mac",
-    "package:win": "npm run build:desktop:win && electron-builder --win nsis --x64 --publish never",
-    "package:win:zip": "npm run build:desktop:win && env -u ELECTRON_RUN_AS_NODE electron-packager . \"Facturamas\" --platform=win32 --arch=x64 --overwrite --out=out --prune=true --app-bundle-id=com.deepcom.facturamas --icon=assets/app.ico --asar.unpackDir=bin --ignore='^/(out|bin/mongodb)($|/)' && npm run sign:win",
     "install-app": "npm run package && bash scripts/install-mac.sh",
     "update-app": "npm run install-app"
   },
@@ -41,52 +36,7 @@
     "@electron/notarize": "^3.1.1",
     "@electron/osx-sign": "^2.4.0",
     "@electron/packager": "^20.0.1",
-    "@electron/windows-sign": "^2.0.3",
-    "electron": "^42.11.18",
-    "electron-builder": "^26.15.2"
-  },
-  "build": {
-    "appId": "com.deepcom.facturamas",
-    "productName": "Facturamas",
-    "copyright": "Copyright © 2026 DEEPCOM NET, S.L.U.",
-    "directories": {
-      "output": "out"
-    },
-    "files": [
-      "main.mjs",
-      "local-server.mjs",
-      "preload.cjs",
-      "package.json",
-      "frontend-dist/**/*",
-      "assets/**/*",
-      "bin/facturamas-backend.exe"
-    ],
-    "asar": true,
-    "asarUnpack": [
-      "bin/**/*"
-    ],
-    "win": {
-      "icon": "assets/app.ico",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "Facturamas-Setup-${version}-${arch}.${ext}",
-      "signExecutable": false
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Facturamas",
-      "uninstallDisplayName": "Facturamas"
-    }
+    "electron": "^42.11.18"
   },
   "engines": {
     "node": ">=24.0.0"

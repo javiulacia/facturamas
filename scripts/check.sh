@@ -2,6 +2,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import desktop from './desktop/package.json' with { type: 'json' }
+import frontend from './frontend/package.json' with { type: 'json' }
+assert.equal(frontend.version, desktop.version, 'Las versiones de frontend y desktop deben coincidir.')
+JS
+
 (
   cd backend
   test -z "$(gofmt -l cmd internal)" || { gofmt -l cmd internal; exit 1; }
@@ -30,6 +37,6 @@ fi
 if [[ "${1:-}" == "--audit" ]]; then
   (cd backend && govulncheck ./...)
   (cd frontend && npm audit)
-  (cd desktop && npm audit --omit=dev)
+  (cd desktop && npm audit)
 fi
 git diff --check

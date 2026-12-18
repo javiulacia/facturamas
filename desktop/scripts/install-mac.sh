@@ -22,7 +22,7 @@ verify_bundle() {
 
 check_idle
 verify_bundle "$source_app"
-expected="$(node -p "require('./package.json').config.macVersion")"
+expected="$(node -p "require('./package.json').version")"
 [[ "$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$source_app/Contents/Info.plist")" == "$expected" ]]
 [[ ! -L "$installed" ]]
 if [[ -e "$installed" ]]; then verify_bundle "$installed"; fi

@@ -2,6 +2,7 @@
 
 interface ImportMetaEnv {
   readonly VITE_API_URL?: string
+  readonly VITE_APP_VERSION?: string
   readonly VITE_VERSION_URL?: string
 }
 
@@ -12,7 +13,7 @@ interface ImportMeta {
 interface Window {
   invoicesDesktop?: {
     platform: 'desktop'
-    os: string
+    os: 'darwin'
     nativeCommands: boolean
     backups?: import('./types/backup').CloudBackups
   }

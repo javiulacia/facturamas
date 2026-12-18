@@ -28,16 +28,16 @@ function include(file) {
 
 await packager({
   dir: '.', name: 'Facturamas', platform: 'darwin', arch: 'arm64',
-  appVersion: manifest.config.macVersion, appBundleId: manifest.build.appId,
+  appVersion: manifest.version, appBundleId: manifest.config.appBundleId,
   out: process.env.MAC_OUT_DIR || 'out', overwrite: true,
   icon: 'assets/app.icns', extendInfo: { LSMinimumSystemVersion: '14.0' },
   asar: { unpackDir: 'bin' }, prune: true, ignore: file => !include(file),
   afterCopy: [async ({ buildPath }) => {
-    // Keep the Mac executable out of the source tree and Windows builds.
+    // Keep the MongoDB executable out of the source tree.
     await prepareMongo(join(buildPath, 'bin', 'mongodb'))
-    const { name, main, type, config, license } = manifest
+    const { name, main, type, config, license, version } = manifest
     await writeFile(join(buildPath, 'package.json'), JSON.stringify({
-      name, main, type, config, license, version: config.macVersion,
+      name, main, type, config, license, version,
     }))
   }],
 })

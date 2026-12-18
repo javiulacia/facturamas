@@ -12,7 +12,7 @@ test('desktop serves only local assets and client-side routes, with a restricted
   t.after(() => rmSync(dir, { recursive: true }))
   writeFileSync(join(dir, 'index.html'), 'test shell')
   writeFileSync(join(dir, 'main.js'), 'test script')
-  if (process.platform !== 'win32') symlinkSync(join(dir, 'main.js'), join(dir, 'linked.js'))
+  symlinkSync(join(dir, 'main.js'), join(dir, 'linked.js'))
   const host = '127.0.0.1:5174'
   const server = createLocalServer(dir, 'http://' + host, 'http://127.0.0.1:3001')
   async function request(url, method = 'GET', authority = host) {
@@ -34,5 +34,5 @@ test('desktop serves only local assets and client-side routes, with a restricted
   assert.equal((await request('/%')).code, 400)
   assert.equal((await request('/invalid%00name')).code, 403)
   assert.equal((await request('/%2e%2e/test')).code, 403)
-  if (process.platform !== 'win32') assert.equal((await request('/linked.js')).code, 404)
+  assert.equal((await request('/linked.js')).code, 404)
 })
