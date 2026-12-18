@@ -27,6 +27,8 @@ build/
 *.asar
 *.asar.unpacked/
 *.dmg
+*.dmg.sha256
+*.dmg.submission-id
 *.pkg
 *.zip
 *.zip.sha256
@@ -65,3 +67,5 @@ coverage/
 *.p12
 *.p8
 *.pem
+*.cer
+*.certSigningRequest

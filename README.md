@@ -47,7 +47,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir esta versión exacta desde un clon nuevo, ejecuta `git switch --detach v2.0.0` antes de instalar las dependencias.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v2.0.0` antes de instalar las dependencias. Para generar el DMG, usa `main`, donde se añadieron los scripts de distribución después de esa etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -62,7 +62,7 @@ open -R "$app"
 
 Finder mostrará la aplicación generada. El empaquetador verifica la huella SHA-256 de MongoDB Community Server 8.2.12 antes de incorporar el ejecutable y sus licencias. La aplicación empaquetada puede arrancar sin conexión y sin una descarga inicial de la base de datos.
 
-La compilación local utiliza una firma ad hoc por defecto. Si vas a distribuirla fuera de tu Mac, consulta el [proceso de firma y notarización](desktop/README.md#firma-y-notarización) y las [indicaciones de Apple sobre Gatekeeper](https://support.apple.com/es-es/102445).
+La compilación local utiliza una firma ad hoc por defecto. Para entregar Facturamas a otro Mac, sigue el [proceso de creación, firma y notarización del DMG](desktop/README.md#firma-y-notarización). El destinatario abre el DMG verificado y arrastra Facturamas a Aplicaciones. Consulta también las [indicaciones de Apple sobre Gatekeeper](https://support.apple.com/es-es/102445).
 
 ### 4. Instalar en Aplicaciones
 

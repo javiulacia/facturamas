@@ -102,11 +102,45 @@ La carpeta `~/Library/Application Support/Facturamas/` pertenece a la cuenta del
 
 Las publicaciones de GitHub a partir de v1.6.2 son de código fuente. El proceso de distribución de una aplicación compilada es independiente de los tags y las notas de versión.
 
-Sin `MAC_CODESIGN_IDENTITY` se genera una firma local ad hoc. [Gatekeeper puede bloquear la apertura en otro Mac](https://support.apple.com/es-es/102445). Para una distribución externa, prepara un certificado Developer ID Application y credenciales de notarización de Apple. Con un perfil de notarización ya configurado en el Llavero mediante `xcrun notarytool store-credentials`, ejecuta desde la raíz lo siguiente, sustituyendo los valores de ejemplo.
+### Preparar el Mac de distribución
+
+1. Instala Xcode completo y prepara la [compilación local](#compilación-local). Comprueba que `/usr/bin/python3 -m pip --version` y `xcrun notarytool --version` funcionan. El generador instala las [dependencias del DMG](scripts/dmg/requirements.txt) en una carpeta temporal y verifica sus huellas.
+2. Comprueba con `security find-identity -v -p codesigning` que tienes una identidad **Developer ID Application** válida. Si falta, el titular del equipo puede [emitir el certificado](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) con una solicitud de Acceso a Llaveros. Importa el certificado en el mismo Mac que generó la clave. Conserva una copia protegida de la identidad fuera del repositorio.
+3. Configura una vez el perfil del Llavero con el comando siguiente. Sustituye el equipo y el correo. Introduce la [contraseña específica de app](https://support.apple.com/es-es/102654) en el aviso de Terminal. Si ya hay un perfil, puedes seleccionarlo con `APPLE_NOTARY_KEYCHAIN_PROFILE` y, si procede, `APPLE_NOTARY_KEYCHAIN`.
+
+```bash
+xcrun notarytool store-credentials Facturamas --team-id TU_EQUIPO --apple-id TU_CORREO
+```
+
+Si ya guardaste el perfil `Facturamas-DMG` en el Llavero de inicio de sesión, reutilízalo en la misma Terminal con estas variables.
+
+```bash
+export APPLE_NOTARY_KEYCHAIN_PROFILE="Facturamas-DMG"
+export APPLE_NOTARY_KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
+```
+
+### Generar y verificar el DMG
+
+Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer comando y copia la ruta del DMG que imprime al terminar en el segundo comando.
+
+```bash
+npm run dmg:mac --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-2.0.0-arm64.dmg" npm run notarize:dmg --prefix desktop
+```
+
+El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
+
+El segundo comando monta el DMG en modo de solo lectura y comprueba el identificador, la versión y la arquitectura de la aplicación. Verifica las firmas, el equipo, el sello de tiempo y la protección de ejecución de los binarios. Envía a Apple [únicamente el DMG firmado](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution), adjunta el ticket al DMG y valida tanto la imagen como la app montada con Gatekeeper. Si la espera se interrumpe, repite el segundo comando con la misma ruta. El archivo `.submission-id` permite reanudar la solicitud.
+
+Distribuye el **DMG** una vez terminadas las verificaciones. La huella final está en el archivo `.dmg.sha256`. Para instalarlo, abre la imagen, arrastra Facturamas a Aplicaciones y expulsa la imagen antes de abrir la aplicación instalada. Para probar únicamente el diseño, usa `npm run dmg:mac:local --prefix desktop`. El archivo `-local.dmg` tiene firma ad hoc y [Gatekeeper puede bloquearlo en otro Mac](https://support.apple.com/es-es/102445).
+
+### Notarizar la aplicación por separado
+
+Para obtener una aplicación con el ticket directamente en el paquete `.app`, puedes seguir usando el flujo independiente desde la raíz.
 
 ```bash
 export MAC_CODESIGN_IDENTITY="Developer ID Application: Nombre del desarrollador (TEAMID)"
-export APPLE_NOTARY_KEYCHAIN_PROFILE="facturamas-notary"
+export APPLE_NOTARY_KEYCHAIN_PROFILE="Facturamas"
 npm run package:mac:notarized --prefix desktop
 ```
 

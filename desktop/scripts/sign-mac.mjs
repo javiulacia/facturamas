@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { sign } from '@electron/osx-sign'
+import { executablePaths } from './dmg/verify.mjs'
 
 const appPath = resolve(process.env.MAC_APP_PATH || join(process.env.MAC_OUT_DIR || 'out', 'Facturamas-darwin-arm64/Facturamas.app'))
 const bin = join(appPath, 'Contents', 'Resources', 'app.asar.unpacked', 'bin')
@@ -28,10 +29,28 @@ if (!existsSync(appPath)) {
 }
 
 if (identity) {
+  // The DMG preview exercises the same signing order and hardened runtime locally.
+  const local = identity === '-'
+  const executable = executablePaths(appPath)
   await sign({
     app: appPath, identity, type: 'distribution', platform: 'darwin',
-    binaries: hasIntents ? [...binaries, intents] : binaries,
-    optionsForFile: file => file.startsWith(intents) ? { entitlements } : {},
+    identityValidation: !local,
+    preAutoEntitlements: false,
+    preEmbedProvisioningProfile: false,
+    // osx-sign discovers Mach-O files, apps and frameworks, but not .appex bundles.
+    binaries: hasIntents ? [intents] : [],
+    // Data files such as .pak and .asar are sealed by their enclosing bundle.
+    ignore: file => !executable.has(file) && !/\.(app|framework|appex)$/.test(file),
+    optionsForFile(file) {
+      const options = { hardenedRuntime: true, ...(local ? { timestamp: 'none' } : {}) }
+      if (file === intents || file.startsWith(intents + '/')) return { ...options, entitlements }
+      if (file === binaries[2]) {
+        return { ...options, entitlements: ['com.apple.security.cs.allow-unsigned-executable-memory'] }
+      }
+      // Only Electron needs V8 JIT. Native services and shared libraries need no exceptions.
+      const electron = file.endsWith('.app') || file.includes('/Contents/MacOS/')
+      return { ...options, entitlements: electron ? ['com.apple.security.cs.allow-jit'] : [] }
+    },
   })
 } else {
   console.warn('MAC_CODESIGN_IDENTITY no definido. Usando firma local ad-hoc para desarrollo.')
