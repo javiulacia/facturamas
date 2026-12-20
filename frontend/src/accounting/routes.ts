@@ -39,6 +39,7 @@ const details = {
   'fixed-assets': 'Ficha de activo',
   deferrals: 'Aplicar periodificación',
   accounting: 'Revisar operación',
+  quarters: 'Cierre trimestral',
   journal: 'Asiento',
   ledger: 'Mayor',
   purchases: 'Factura recibida',
@@ -57,6 +58,7 @@ export function accountingDetail(path: string, number?: string) {
   const match = path.match(/^\/([\w-]+)\/([\w-]+)$/)
   const key = match && Object.keys(details).find(name => name === match[1]) as keyof typeof details | undefined
   if (!match || !key) return
-  const label = number || (key === 'ledger' ? match[2] : '')
+  const period = key === 'quarters' && match[2].match(/^(\d{4})-Q([1-4])$/)
+  const label = period ? period[2] + 'T ' + period[1] : number || (key === 'ledger' ? match[2] : '')
   return { path, name: details[key] + (label ? ' · ' + label : ''), icon: accounting[key].icon }
 }

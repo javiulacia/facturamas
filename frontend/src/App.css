@@ -221,7 +221,7 @@
   -webkit-app-region: no-drag;
 }
 .fm-tab:not(.active):not(:last-child):not(:has(+ .active)) { background: linear-gradient(#404040,#404040) right center / 1px 19px no-repeat; }
-.fm-tab:not(.active):hover { color: #d3d3d3; background-color: #2e2e2e; }
+.fm-tab:not(.active):is(:hover, [data-context]) { color: #d3d3d3; background-color: #2e2e2e; }
 .fm-tab.active {
   color: var(--text);
   background-color: var(--canvas);
@@ -290,6 +290,9 @@
 .fm-menu button { display: flex; align-items: center; width: 100%; gap: 9px; font-size: 13px; padding: 6px 9px; border-radius: 5px; color: var(--text); }
 .fm-menu button:disabled { opacity: .4; }
 .fm-menu button svg { width: 15px; height: 15px; color: var(--muted); }
+.fm-tab-context { position: fixed; z-index: 25; user-select: none; -webkit-app-region: no-drag; }
+.fm-tab-context > div { position: static; }
+.fm-tab-context button:focus-visible { background: var(--hover); }
 
 /* Scroll containers have independent lifetimes, one per tab. */
 .fm-main { grid-area: 3 / 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; }

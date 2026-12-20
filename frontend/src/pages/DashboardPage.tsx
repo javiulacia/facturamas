@@ -2,76 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight, ChartColumn, ChevronLeft, ChevronRight, FilePlus2, FileText,
-  Import, Plus, Table2, UserPlus, BookOpen,
+  Import, Plus, Table2, UserPlus, BookOpen, RefreshCw,
 } from 'lucide-react'
-import { useRefreshOnChange } from '../workspace/refresh'
-import { budgetsAPI, invoicesAPI, invoiceSchedulesAPI } from '../services/api'
-import { Budget, Invoice, InvoiceLine, InvoiceSchedule, Profile } from '../types'
-import { calculateLineTotal, formatCurrency, formatDate } from '../utils'
+import { useRead } from '../hooks/useRead'
+import { readDashboard } from '../services/api'
+import type { Profile } from '../types'
+import { formatCurrency, formatDate } from '../utils'
+import { quarter, today } from '../accounting/model'
+import { currencyOf, documentDay, forecast, series, total, type MonthSummary } from './dashboardForecast'
+import { openBalances, quarterMetrics } from './dashboardMetrics'
+import { BalanceStrip, DueList, QuarterCards, type DueFilter } from './DashboardIndicators'
 import './dashboard-obsidian.css'
 
 interface DashboardPageProps {
   activeProfile: Profile | null
-}
-
-interface MonthSummary {
-  month: number
-  label: string
-  invoiced: number
-  budgeted: number
-  scheduled: number
-}
-
-const monthLabels = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
-
-function startOfDay(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
-}
-
-function parseDate(value?: string | Date) {
-  if (!value || String(value).startsWith('0001-01-01')) return null
-  const date = value instanceof Date ? value : new Date(value)
-  return Number.isNaN(date.getTime()) ? null : date
-}
-
-function sameYear(date: Date, year: number) {
-  return date.getFullYear() === year
-}
-
-function lineTotal(line: InvoiceLine, billingUnit?: InvoiceSchedule['billingUnit']) {
-  return calculateLineTotal(
-    billingUnit === 'service' ? 1 : line.quantity,
-    line.unitPrice,
-    line.vat,
-    line.withholding
-  )
-}
-
-function scheduleTotal(schedule: InvoiceSchedule) {
-  return schedule.lines.reduce((sum, line) => sum + lineTotal(line, schedule.billingUnit), 0)
-}
-
-function advanceScheduleDate(date: Date, frequency: InvoiceSchedule['frequency'], interval: number) {
-  const next = new Date(date)
-  const safeInterval = interval > 0 ? interval : 1
-
-  if (frequency === 'weekly') {
-    next.setDate(next.getDate() + (7 * safeInterval))
-    return next
-  }
-
-  next.setMonth(next.getMonth() + safeInterval)
-  return next
-}
-
-const series = [
-  { key: 'invoiced', label: 'Facturado', title: 'Facturas emitidas y pagadas', path: '/invoices' },
-  { key: 'budgeted', label: 'Presupuestado', title: 'Presupuestos abiertos, enviados o aceptados', path: '/budgets' },
-  { key: 'scheduled', label: 'Programado', title: 'Emisiones automáticas previstas hasta fin de año', path: '/invoice-schedules' },
-] as const
-
-function total(month: MonthSummary) {
-  return month.invoiced + month.budgeted + month.scheduled
 }
 
 interface SummaryProps {
@@ -105,7 +49,7 @@ function ForecastTable({ months, currency }: SummaryProps) {
 }
 
 // Keep credits below the zero line even when another series has a positive value.
-function ForecastChart({ months, currency }: SummaryProps) {
+function ForecastChart({ months, currency, part }: SummaryProps & { part: number }) {
   const values = months.map(month => series.map(({ key }) => month[key]))
   const upper = Math.max(...values.map(row => row.reduce((sum, n) => sum + Math.max(0, n), 0)))
   const lower = Math.min(...values.map(row => row.reduce((sum, n) => sum + Math.min(0, n), 0)))
@@ -141,7 +85,7 @@ function ForecastChart({ months, currency }: SummaryProps) {
                   <div key={key} className={'overview-' + key} style={{ height: month[key] / (bottom * tick) * 100 + '%' }} />)}
               </div>
             )}
-            <span className="overview-month">{month.label}</span>
+            <span className="overview-month" data-selected={Math.floor(month.month / 3) + 1 === part}>{month.label}</span>
             <div className="overview-tooltip">
               <strong>{month.label} <span>{formatCurrency(total(month), currency)}</span></strong>
               {series.map(({ key, label }) => (
@@ -167,162 +111,154 @@ function Welcome({ showSummary }: { showSummary: () => void }) {
         <Link to="/accounting"><BookOpen />Abrir contabilidad</Link>
         <Link to="/settings#backups"><Import />Importar una copia de seguridad</Link>
       </div>
-      <button className="overview-link" onClick={showSummary}>Ver resumen anual <ArrowRight /></button>
+      <button className="overview-link" onClick={showSummary}>Ver resumen <ArrowRight /></button>
     </div>
   )
 }
 
+type Data = Awaited<ReturnType<typeof readDashboard>>
+const quarters = ['Enero – marzo', 'Abril – junio', 'Julio – septiembre', 'Octubre – diciembre']
+
 export default function DashboardPage({ activeProfile }: DashboardPageProps) {
-  const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [budgets, setBudgets] = useState<Budget[]>([])
-  const [schedules, setSchedules] = useState<InvoiceSchedule[]>([])
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  return activeProfile?.id ? <Overview key={activeProfile.id} profile={activeProfile} /> : null
+}
+
+function Overview({ profile }: { profile: Profile }) {
+  const [data, setData] = useState<Data>()
+  const panel = useRef<HTMLElement>(null)
+  const [filter, setFilter] = useState<DueFilter>('all')
   const [showTable, setShowTable] = useState(false)
   const [showSummary, setShowSummary] = useState(false)
-  const [year, setYear] = useState(() => new Date().getFullYear())
+  const [day, setDay] = useState(today)
+  const [selection, select] = useState('')
   const [selectedCurrency, setSelectedCurrency] = useState('')
-  const request = useRef(0)
-
-  const loadDashboard = useCallback(async () => {
-    const id = ++request.current
-    try {
-      const [invoicesResponse, budgetsResponse, schedulesResponse] = await Promise.all([
-        invoicesAPI.listInvoices(),
-        budgetsAPI.listBudgets(),
-        invoiceSchedulesAPI.listSchedules(),
-      ])
-      if (request.current !== id) return
-      setInvoices(Array.isArray(invoicesResponse.data) ? invoicesResponse.data : [])
-      setBudgets(Array.isArray(budgetsResponse.data) ? budgetsResponse.data : [])
-      setSchedules(Array.isArray(schedulesResponse.data) ? schedulesResponse.data : [])
-      setStatus('ready')
-    } catch {
-      if (request.current === id) setStatus('error')
+  function filterDue(key: DueFilter) {
+    setFilter(key)
+    panel.current?.scrollIntoView?.({ block: 'nearest' })
+  }
+  const current = quarter(day)
+  const period = selection || current
+  const year = Number(period.slice(0, 4))
+  const part = Number(period.slice(-1))
+  const read = useCallback((signal: AbortSignal) => readDashboard(profile.id!, signal), [profile.id])
+  const { status, reload } = useRead(read, setData)
+  useEffect(() => {
+    const refreshDay = () => setDay(today())
+    const timer = window.setInterval(refreshDay, 60_000)
+    window.addEventListener('focus', refreshDay)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refreshDay)
     }
   }, [])
 
-  useRefreshOnChange(loadDashboard)
-  useEffect(() => {
-    setStatus('loading')
-    setSelectedCurrency('')
-    setShowSummary(false)
-    void loadDashboard()
-    return () => { request.current++ }
-  }, [activeProfile?.id, loadDashboard])
-
-  const fallbackCurrency = activeProfile?.defaultCurrency || 'EUR'
-  const currencies = Array.from(new Set([...invoices, ...budgets, ...schedules].map(item => item.currency || fallbackCurrency)))
-  const currency = currencies.includes(selectedCurrency) ? selectedCurrency : currencies[0] || fallbackCurrency
-
-  const dashboard = useMemo(() => {
-    const months: MonthSummary[] = monthLabels.map((label, month) => ({
-      month, label, invoiced: 0, budgeted: 0, scheduled: 0,
-    }))
-    const issued = invoices.filter(invoice => {
-      const date = parseDate(invoice.issueDate)
-      return date && sameYear(date, year) && (invoice.currency || fallbackCurrency) === currency
-    })
-
-    issued.forEach(invoice => {
-      months[new Date(invoice.issueDate).getMonth()].invoiced += invoice.grandTotal || 0
-    })
-    budgets.forEach(budget => {
-      if ((budget.currency || fallbackCurrency) !== currency || budget.status === 'rejected' || budget.status === 'converted') return
-      const budgetDate = parseDate(budget.validUntil) || parseDate(budget.issueDate)
-      if (!budgetDate || !sameYear(budgetDate, year)) return
-      months[budgetDate.getMonth()].budgeted += budget.grandTotal || 0
-    })
-
-    const today = startOfDay(new Date())
-    const yearEnd = new Date(year, 11, 31, 23, 59, 59)
-
-    schedules.forEach(schedule => {
-      if (!schedule.active || (schedule.currency || fallbackCurrency) !== currency) return
-      let date = parseDate(schedule.nextRunDate) || parseDate(schedule.startDate)
-      if (!date) return
-      const endDate = parseDate(schedule.endDate)
-      const amount = scheduleTotal(schedule)
-      while (date <= yearEnd) {
-        if (endDate && date > endDate) break
-        if (date >= today && sameYear(date, year)) months[date.getMonth()].scheduled += amount
-        const next = advanceScheduleDate(date, schedule.frequency, schedule.interval)
-        if (next <= date) break
-        date = next
-      }
-    })
-
-    return {
-      months,
-      projection: months.reduce((sum, month) => sum + total(month), 0),
-      latest: issued.sort((a, b) => +new Date(b.issueDate) - +new Date(a.issueDate)).slice(0, 5),
+  const fallback = currencyOf(profile.defaultCurrency)
+  const { currencies, invalidCurrency } = useMemo(() => {
+    const codes = new Set<string>()
+    if (!data) return { currencies: [], invalidCurrency: false }
+    if (data.books?.config) codes.add('EUR')
+    for (const list of [data.invoices, data.budgets, data.schedules]) {
+      for (const item of list) codes.add(currencyOf(item.currency, fallback))
     }
-  }, [budgets, currency, fallbackCurrency, invoices, schedules, year])
+    for (const row of data.books?.items ?? []) {
+      if (row.kind === 'expense') codes.add(currencyOf(row.currency, ''))
+    }
+    const invalidCurrency = codes.delete('') || !fallback
+    return { currencies: [...codes], invalidCurrency }
+  }, [data, fallback])
+  const defaultCode = data?.books?.config ? 'EUR' : fallback || 'EUR'
+  const currency = currencies.includes(selectedCurrency) ? selectedCurrency
+    : currencies.includes(defaultCode) ? defaultCode : currencies[0] || defaultCode
+  const annual = useMemo(() => data && forecast(data.invoices, data.budgets, data.schedules, year, currency, fallback, day),
+    [data, year, currency, fallback, day])
+  const metric = useMemo(() => data && quarterMetrics(data.invoices, data.books, period, currency, fallback),
+    [data, period, currency, fallback])
+  const balance = useMemo(() => data?.books && openBalances(data.invoices, data.books, currency, fallback, day),
+    [data, currency, fallback, day])
 
-  if (status === 'loading') return <div className="overview-empty" role="status">Cargando resumen…</div>
-  if (status === 'error') {
-    return <div className="overview" role="alert">
-      No se ha podido cargar el resumen. <button className="overview-link" onClick={loadDashboard}>Reintentar</button>
-    </div>
-  }
-  if (!showSummary && !invoices.length && !budgets.length && !schedules.length) {
+  if (status === 'failed') return <div className="overview" role="alert">
+    No se ha podido cargar el resumen. <button className="overview-link" onClick={reload}>Reintentar</button>
+  </div>
+  if (!data || !annual || !metric) return <div className="overview-empty" role="status">Cargando resumen…</div>
+  const { invoices, budgets, schedules, books } = data
+  if (!showSummary && !invoices.length && !budgets.length && !schedules.length && books && !books.config && !books.items.length) {
     return <Welcome showSummary={() => setShowSummary(true)} />
   }
 
   return (
-    <div className="overview">
-      <div className="overview-heading">
-        <h1>Resumen anual</h1>
+    <div className="overview" aria-busy={status === 'loading'}>
+      <div className="overview-heading overview-header">
+        <div>
+          <h1>Resumen</h1>
+          <p aria-live="polite">{quarters[part - 1]} de {year} · {profile.name}</p>
+        </div>
         <div className="overview-controls">
-          <Link className="overview-link" to="/accounting">Revisión contable <ArrowRight /></Link>
+          {period !== current && <button className="overview-link" onClick={() => select('')}>Trimestre actual</button>}
           {currencies.length > 1 && <select aria-label="Moneda" value={currency} onChange={event => setSelectedCurrency(event.target.value)}>
             {currencies.map(code => <option key={code}>{code}</option>)}
           </select>}
           <div className="overview-switch">
-            <button aria-label="Año anterior" disabled={year <= 1900} onClick={() => setYear(year - 1)}><ChevronLeft /></button>
-            <span aria-live="polite">{year}</span>
-            <button aria-label="Año siguiente" disabled={year >= 2100} onClick={() => setYear(year + 1)}><ChevronRight /></button>
+            <button aria-label="Año anterior" disabled={year <= 1900} onClick={() => select((year - 1) + '-Q' + part)}><ChevronLeft /></button>
+            <span>{year}</span>
+            <button aria-label="Año siguiente" disabled={year >= 2100} onClick={() => select((year + 1) + '-Q' + part)}><ChevronRight /></button>
           </div>
+          <div className="overview-switch overview-quarters" role="group" aria-label="Trimestre">
+            {quarters.map((name, i) => <button key={name} title={name} aria-pressed={i + 1 === part}
+              onClick={() => select(year + '-Q' + (i + 1))}>{i + 1}T</button>)}
+          </div>
+          <button className="overview-refresh" title="Actualizar resumen" aria-label="Actualizar resumen" disabled={status === 'loading'}
+            onClick={() => { setDay(today()); void reload() }}><RefreshCw /></button>
           <Link className="overview-create" to="/invoices/new"><Plus />Nueva factura</Link>
         </div>
       </div>
-
-      <div className="overview-stats">
-        {series.map(({ key, path, title, label }) => (
-          <Link to={path} key={key} title={title}>
-            <span><i className={'overview-' + key} />{label}</span>
-            <strong>{formatCurrency(dashboard.months.reduce((sum, month) => sum + month[key], 0), currency)}</strong>
-          </Link>
-        ))}
-        <div title="Facturado, presupuestado y programado">
-          <span>Proyección anual</span>
-          <strong>{formatCurrency(dashboard.projection, currency)}</strong>
-        </div>
-      </div>
-
-      <section>
-        <div className="overview-heading">
-          <h2>Previsión mensual</h2>
-          <div className="overview-switch">
-            <button aria-label="Gráfico mensual" title="Gráfico" aria-pressed={!showTable} onClick={() => setShowTable(false)}><ChartColumn /></button>
-            <button aria-label="Tabla mensual" title="Tabla" aria-pressed={showTable} onClick={() => setShowTable(true)}><Table2 /></button>
+      {invalidCurrency && <p role="alert" className="overview-alert">
+        Revisa los códigos de moneda. Los importes sin una moneda válida quedan fuera del resumen.
+      </p>}
+      {!books && <p role="alert" className="overview-alert">
+        No se han podido leer los libros. Solo se muestran datos de facturación y previsiones.
+        <button className="overview-link" onClick={reload}>Reintentar</button>
+      </p>}
+      <QuarterCards metric={metric} books={books} period={period} currency={currency} />
+      {balance && <BalanceStrip balance={balance} currency={currency} filter={filter} choose={filterDue} />}
+      <div className={balance ? 'overview-split' : ''}>
+        <section className="overview-forecast">
+          <div className="overview-heading">
+            <h2>Previsión mensual · {year}</h2>
+            <div className="overview-switch">
+              <button aria-label="Gráfico mensual" title="Gráfico" aria-pressed={!showTable} onClick={() => setShowTable(false)}><ChartColumn /></button>
+              <button aria-label="Tabla mensual" title="Tabla" aria-pressed={showTable} onClick={() => setShowTable(true)}><Table2 /></button>
+            </div>
           </div>
-        </div>
-        {showTable
-          ? <ForecastTable months={dashboard.months} currency={currency} />
-          : <ForecastChart months={dashboard.months} currency={currency} />}
-      </section>
-
+          <div className="overview-stats">
+            {series.map(({ key, path, title, label }) => (
+              <Link to={path} key={key} title={title}>
+                <span><i className={'overview-' + key} />{label}</span>
+                <strong>{formatCurrency(annual.months.reduce((sum, month) => sum + month[key], 0), currency)}</strong>
+              </Link>
+            ))}
+            <div title="Suma de facturas, presupuestos y emisiones programadas">
+              <span>Proyección anual</span>
+              <strong>{formatCurrency(annual.projection, currency)}</strong>
+            </div>
+          </div>
+          {showTable
+            ? <ForecastTable months={annual.months} currency={currency} />
+            : <ForecastChart months={annual.months} currency={currency} part={part} />}
+        </section>
+        {balance && <DueList key={filter + currency} balance={balance} currency={currency} today={day}
+          filter={filter} panel={panel} reset={() => setFilter('all')} />}
+      </div>
       <section>
         <div className="overview-heading">
-          <h2>Últimas facturas</h2>
+          <h2>Últimas facturas · {year}</h2>
           <Link className="overview-link" to="/invoices">Ver todas <ArrowRight /></Link>
         </div>
-        {!dashboard.latest.length && <p className="overview-empty">No hay facturas en {currency} para {year}.</p>}
-        {dashboard.latest.map(invoice => (
+        {!annual.latest.length && <p className="overview-empty">No hay facturas en {currency} para {year}.</p>}
+        {annual.latest.map(invoice => (
           <Link className="overview-invoice" key={invoice.id} to={'/invoices/' + invoice.id}>
             <span><FileText />{invoice.number}</span>
             <span>{invoice.client.name}</span>
-            <span>{formatDate(invoice.issueDate)}</span>
+            <span>{formatDate(documentDay(invoice.issueDate))}</span>
             <span className={invoice.status === 'paid' ? 'paid' : ''}>{invoice.status === 'paid' ? 'Pagada' : 'Emitida'}</span>
             <strong>{formatCurrency(invoice.grandTotal || 0, currency)}</strong>
           </Link>

@@ -4,7 +4,7 @@ import UpdateNotice from './components/UpdateNotice'
 import { getStoredActiveProfileId, profilesAPI, setStoredActiveProfileId } from './services/api'
 import type { Profile } from './types'
 import { readPreference, savePreference } from './utils/preferences'
-import { blank, reduceTabs, start } from './workspace/tabs'
+import { blank, reduceTabs, start, tabsToClose, type CloseMode } from './workspace/tabs'
 import { describe, type View } from './workspace/views'
 import { Sidebar } from './workspace/Sidebar'
 import { ProfileSetup } from './workspace/ProfileSetup'
@@ -33,6 +33,12 @@ function currentPath() {
   return describe({ path }).path === path ? path : '/dashboard'
 }
 
+// Old links and bookmarks open the accounting section of the same settings tab.
+function destination(url: string) {
+  const [path, hash] = url.split('#')
+  return path === '/accounting-setup' ? { path: '/settings', hash: 'accounting' } : { path, hash }
+}
+
 function readSaved(key: string) {
   try {
     const saved: { path: string; name: string }[] = JSON.parse(readPreference(key) || '[]')
@@ -49,31 +55,32 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
   addProfile: (profile: Profile) => void
 }) {
   const availability = useModelStatus(profile.id!)
-  const [state, dispatch] = useReducer(reduceTabs, null, () => start(currentPath()))
+  const [state, dispatch] = useReducer(reduceTabs, null, () => start(destination(currentPath()).path))
   const [collapsed, setCollapsed] = useState(() => readPreference('fm.collapsed') === 'true' || innerWidth < 760)
   const [right, setRight] = useState(false)
   const [dialog, show] = useState<'help' | 'search' | 'new-profile' | null>(null)
   const [notice, setNotice] = useState('')
   const savedKey = 'fm.bookmarks.' + profile.id
   const [saved, setSaved] = useState(() => readSaved(savedKey))
-  const [anchor, setAnchor] = useState(location.hash)
+  const [anchor, setAnchor] = useState<string | undefined>(() => destination(currentPath() + location.hash).hash)
   const active = state.tabs.find(tab => tab.id === state.active)!
   const title = describe(active).name
   const modified = state.tabs.some(tab => tab.dirty)
   const toggle = () => setCollapsed(previous => !previous)
 
   const open = useCallback((url: string, duplicate = false) => {
-    const [path, hash] = url.split('#')
+    const { path, hash } = destination(url)
     show(null)
-    setAnchor(hash ? '#' + hash : '')
+    setAnchor(hash)
     dispatch({ type: 'open', path, duplicate })
     if (innerWidth < 760) setCollapsed(true)
   }, [])
 
-  const close = (id: number, others = false) => {
-    const unsaved = state.tabs.some(tab => tab.dirty && (others ? tab.id !== id : tab.id === id))
-    if (unsaved && !window.confirm('Se perderán los cambios sin guardar. ¿Cerrar de todas formas?')) return
-    dispatch({ type: others ? 'only' : 'close', id })
+  const close = (id: number, type: CloseMode = 'close') => {
+    const unsaved = tabsToClose(state.tabs, id, type).filter(tab => tab.dirty).length
+    const warning = unsaved > 1 ? 'Se perderán los cambios sin guardar de ' + unsaved + ' pestañas.' : 'Se perderán los cambios sin guardar.'
+    if (unsaved && !window.confirm(warning + ' ¿Cerrar de todas formas?')) return
+    dispatch({ type, id })
   }
 
   function bookmark(view: View) {
@@ -91,7 +98,7 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
   useEffect(() => { document.title = title + ' · Facturamas' }, [title])
   useEffect(() => {
     if (currentPath() !== active.path) {
-      if (desktop) history.replaceState(null, '', active.path)
+      if (desktop || currentPath() === '/accounting-setup') history.replaceState(null, '', active.path)
       else history.pushState(null, '', active.path)
     }
     const pop = () => open(currentPath() + location.hash)
@@ -99,9 +106,9 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
     return () => window.removeEventListener('popstate', pop)
   }, [active.path, open])
   useEffect(() => {
-    if (active.path !== '/settings' || anchor !== '#backups') return
+    if (active.path !== '/settings' || !anchor) return
     document.getElementById('pane-' + active.id)?.scrollTo(0, 0)
-    setAnchor('')
+    setAnchor(undefined)
   }, [active.id, active.path, anchor])
 
   useEffect(() => {
@@ -167,7 +174,7 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
       {import.meta.env.VITE_MAC_APP_STORE !== '1' && <div className="fm-page"><UpdateNotice /></div>}
       {state.tabs.map(tab => <ViewPane key={tab.id} tab={tab} active={active.id === tab.id} open={open}
         profile={profile} dispatch={dispatch} reloadProfiles={reloadProfiles}
-        openBackups={tab.id === active.id && anchor === '#backups'} />)}
+        settingsSection={tab.id === active.id && (anchor === 'backups' || anchor === 'accounting') ? anchor : undefined} />)}
     </main>
     {right && <Outline tab={active} tabs={state.tabs} select={id => dispatch({ type: 'select', id })} close={() => setRight(false)} />}
     {dialog === 'new-profile' && <ProfileSetup keepDrafts={modified} close={() => show(null)}

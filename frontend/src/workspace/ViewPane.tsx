@@ -3,8 +3,8 @@ import { createPath, Router, Routes, Route, type Navigator, type To } from 'reac
 import Assistant from '../assistant/Assistant'
 import { useEnabled, type DraftKind } from '../assistant/model'
 import DashboardPage from '../pages/DashboardPage'
-// The workspace consumes the #backups action on the first render.
-import Settings from '../pages/Settings'
+// Settings consumes section shortcuts on the first render.
+import Settings, { type SettingsSection } from '../pages/Settings'
 import type { Profile } from '../types'
 import { TabContext } from './refresh'
 import { blank, type Action, type Tab } from './tabs'
@@ -50,14 +50,14 @@ interface PaneProps {
   dispatch: Dispatch<Action>
   open: (path: string, duplicate?: boolean) => void
   reloadProfiles: () => void
-  openBackups: boolean
+  settingsSection?: SettingsSection
 }
 
 const href = (to: To) => typeof to === 'string' ? to : createPath(to)
 
 // Each mounted router has its own location. Navigating inside one tab does
 // not change useParams(), form state or scroll position in any other tab.
-export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles, openBackups }: PaneProps) {
+export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles, settingsSection }: PaneProps) {
   const { id, path, dirty } = tab
   const enabled = useEnabled(profile.id!)
   const assistant = (kind: DraftKind) => enabled && path === '/' + kind + '/new'
@@ -121,7 +121,7 @@ export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles,
                   ])}
                   <Route path="/expenses" element={<FinancePage kind="expenses" profileId={profile.id!} />} />
                   <Route path="/bank-movements" element={<FinancePage kind="bank-movements" profileId={profile.id!} />} />
-                  <Route path="/settings" element={<Settings activeProfile={profile} onProfileUpdated={reloadProfiles} openBackups={openBackups} />} />
+                  <Route path="/settings" element={<Settings activeProfile={profile} onProfileUpdated={reloadProfiles} settingsSection={settingsSection} />} />
                   <Route path="/fiscal-calendar" element={<FiscalCalendarPage activeProfile={profile} />} />
                   {accountingRoutes.map(route =>
                     <Route key={route} path={route} element={<AccountingPage profile={profile} />} />

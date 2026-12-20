@@ -36,6 +36,42 @@ test('reordering keeps the selected tab and its navigation history', () => {
   expect(reduceTabs(state, { type: 'back' }).active).toBe(2)
 })
 
+test('closing right follows the visible order and preserves the active draft and valid history', () => {
+  const state = run(invoices, clients, { type: 'report', id: 3, dirty: true },
+    invoices, { type: 'select', id: 1 }, { type: 'back' }, { type: 'back' },
+    { type: 'move', id: 3, to: 1 }, { type: 'closeRight', id: 1 })
+  expect(state.tabs.map(tab => tab.id)).toEqual([3, 1])
+  expect(state.active).toBe(3)
+  expect(state.tabs[0].dirty).toBe(true)
+  expect(state.back).toEqual([1])
+  expect(state.forward).toEqual([1])
+})
+
+test('closing right selects the anchor when the active tab is removed', () => {
+  const state = run(invoices, clients, { type: 'open', path: '/settings' },
+    { type: 'move', id: 3, to: 1 }, { type: 'closeRight', id: 1 })
+  expect(state.tabs.map(tab => tab.id)).toEqual([3, 1])
+  expect(state.active).toBe(1)
+  expect(state.back).not.toContain(2)
+  expect(state.back).not.toContain(4)
+})
+
+test('closing all replaces even an existing launcher with a fresh one and clears both histories', () => {
+  const before = run(invoices, clients, { type: 'open', path: blank }, { type: 'back' })
+  const state = reduceTabs(before, { type: 'closeAll', id: 2 })
+  expect(state.tabs).toEqual([{ id: before.next, path: blank }])
+  expect(state.active).toBe(before.next)
+  expect(state.next).toBe(before.next + 1)
+  expect(state.back).toEqual([])
+  expect(state.forward).toEqual([])
+})
+
+test('bulk close actions ignore an anchor that is no longer open', () => {
+  const state = run(invoices, clients, { type: 'close', id: 2 })
+  expect(reduceTabs(state, { type: 'closeRight', id: 2 })).toEqual(state)
+  expect(reduceTabs(state, { type: 'closeAll', id: 2 })).toEqual(state)
+})
+
 test('returning to a filtered list prefers the last copy and never steals focus after a background save', () => {
   const secondList: Action = { type: 'open', path: '/clients', duplicate: true }
   const edit: Action = { type: 'open', path: '/clients/abc/edit' }

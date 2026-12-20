@@ -48,6 +48,7 @@ function Page({ path }: { path: string }) {
   if (path.startsWith('/deferrals/')) return <ApplyDeferral />
   if (path.startsWith('/accounting/')) return <SourceReview />
   if (path.startsWith('/settlements/')) return <Settlement />
+  if (path.startsWith('/quarters/')) return <Quarters />
   if (path.startsWith('/ledger')) return <Reports mode="ledger" />
   return <EntryDetails purchase={path.startsWith('/purchases/')} />
 }

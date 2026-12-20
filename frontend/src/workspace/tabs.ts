@@ -15,9 +15,23 @@ export function start(path: string): Workspace {
   return { tabs: [{ id: 1, path }], active: 1, next: 2, back: [], forward: [] }
 }
 
+export type CloseMode = 'close' | 'only' | 'closeRight' | 'closeAll'
+
+// The discard prompt and reducer must always use the same set of tabs.
+export function tabsToClose(tabs: Tab[], id: number, mode: CloseMode) {
+  const index = tabs.findIndex(tab => tab.id === id)
+  if (index < 0) return []
+  switch (mode) {
+    case 'close': return [tabs[index]]
+    case 'only': return tabs.filter(tab => tab.id !== id)
+    case 'closeRight': return tabs.slice(index + 1)
+    case 'closeAll': return tabs
+  }
+}
+
 export type Action =
   | { type: 'open'; path: string; duplicate?: boolean; input?: TabInput }
-  | { type: 'select' | 'close' | 'only'; id: number }
+  | { type: 'select' | CloseMode; id: number }
   | { type: 'replace' | 'return'; id: number; path: string }
   | { type: 'report'; id: number; dirty: boolean; number?: string }
   | { type: 'move'; id: number; to: number }
@@ -58,15 +72,22 @@ export function reduceTabs(state: Workspace, action: Action): Workspace {
     case 'report':
       return { ...state, tabs: tabs.map(tab => tab.id === action.id ? { ...tab, dirty: action.dirty, number: action.number } : tab) }
     case 'only':
-      return { ...state, active: action.id, tabs: tabs.filter(tab => tab.id === action.id), back: [], forward: [] }
+    case 'closeRight':
+    case 'closeAll':
     case 'close': {
-      const index = tabs.findIndex(tab => tab.id === action.id)
-      if (index < 0) return state
-      const keep = tabs.filter(tab => tab.id !== action.id)
+      const closing = new Set(tabsToClose(tabs, action.id, action.type).map(tab => tab.id))
+      if (!closing.size) return state
+      const keep = tabs.filter(tab => !closing.has(tab.id))
       if (!keep.length) return { ...start(blank), tabs: [{ id: next, path: blank }], active: next, next: next + 1 }
-      const back = state.back.filter(id => id !== action.id)
-      const forward = state.forward.filter(id => id !== action.id)
-      const newActive = active === action.id ? back.pop() ?? keep[Math.min(index, keep.length - 1)].id : active
+      const back = state.back.filter(id => !closing.has(id))
+      const forward = state.forward.filter(id => !closing.has(id))
+      let newActive = active
+      if (closing.has(active)) {
+        const index = tabs.findIndex(tab => tab.id === active)
+        newActive = action.type === 'close' ? back.pop() ?? keep[Math.min(index, keep.length - 1)].id : action.id
+      }
+      while (back[back.length - 1] === newActive) back.pop()
+      while (forward[forward.length - 1] === newActive) forward.pop()
       return { ...state, tabs: keep, active: newActive, back, forward }
     }
     case 'back':

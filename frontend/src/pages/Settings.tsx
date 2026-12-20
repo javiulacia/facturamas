@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react'
 import { useRead } from '../hooks/useRead'
 import { useForm } from 'react-hook-form'
 import { formResolver } from '../utils/formResolver'
 import {
   Building2, Cloud, ContactRound, Database, Landmark, ReceiptText, RefreshCw, Save,
-  SlidersHorizontal, Sparkles, Trash2, UserRound,
+  Settings2, SlidersHorizontal, Sparkles, Trash2, UserRound,
 } from 'lucide-react'
-import { useTabStatus } from '../workspace/refresh'
+import { TabContext, useTabStatus } from '../workspace/refresh'
 import { apiError, settingsAPI } from '../services/api'
 import type { Profile } from '../types'
 import { SettingsSchema, type Settings } from '../utils/validation'
@@ -16,14 +15,18 @@ import CloudSchedule from './CloudSchedule'
 import ManualBackups from './ManualBackups'
 import './settings.css'
 
+const AccountingSettings = lazy(() => import('../accounting/AccountingSettings'))
+export type SettingsSection = 'backups' | 'accounting'
+
 interface SettingsProps {
   activeProfile: Profile
   onProfileUpdated: () => void
-  openBackups: boolean
+  settingsSection?: SettingsSection
 }
 
 const pages = [
   { key: 'profile', name: 'Perfil y facturación', Icon: SlidersHorizontal },
+  { key: 'accounting', name: 'Configuración contable', Icon: Settings2 },
   { key: 'backups', name: 'Copias de seguridad', Icon: Cloud },
   { key: 'ai', name: 'Apple Intelligence', Icon: Sparkles },
   { key: 'data', name: 'Gestión de datos', Icon: Database },
@@ -75,8 +78,10 @@ function DataActions({ profile }: { profile: Profile }) {
   </>
 }
 
-export default function Settings({ activeProfile: profile, onProfileUpdated, openBackups }: SettingsProps) {
-  const [page, setPage] = useState<typeof pages[number]['key']>(openBackups ? 'backups' : 'profile')
+export default function Settings({ activeProfile: profile, onProfileUpdated, settingsSection }: SettingsProps) {
+  const [page, setPage] = useState<typeof pages[number]['key']>(settingsSection ?? 'profile')
+  const { active } = useContext(TabContext)
+  const [accountingDirty, setAccountingDirty] = useState(false)
   const [scheduleDirty, setScheduleDirty] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -85,8 +90,8 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, ope
     resolver: formResolver<Settings>(SettingsSchema),
   })
 
-  useTabStatus(isDirty || scheduleDirty)
-  useEffect(() => { if (openBackups) setPage('backups') }, [openBackups])
+  useTabStatus(isDirty || scheduleDirty || accountingDirty)
+  useEffect(() => { if (settingsSection) setPage(settingsSection) }, [settingsSection])
 
   const applySettings = useCallback(({ data }: { data: Settings }) => {
     reset(data)
@@ -124,15 +129,14 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, ope
     <header>
       <div>
         <h1>Configuración</h1>
-        <p>{company ? <Building2 /> : <UserRound />}{company ? 'Sociedad' : 'Autónomo'} · {profile.name}
-          <Link className="text-blue-700 hover:underline" to="/accounting-setup">Configuración contable</Link>
-        </p>
+        <p>{company ? <Building2 /> : <UserRound />}{company ? 'Sociedad' : 'Autónomo'} · {profile.name}</p>
       </div>
     </header>
     <nav aria-label="Secciones de configuración">
       {pages.map(({ key, name, Icon }) => <button key={key} aria-pressed={page === key} onClick={() => setPage(key)}>
         <Icon />{name}
-        {((key === 'profile' && isDirty) || (key === 'backups' && scheduleDirty)) && <i aria-label="Cambios sin guardar" />}
+        {((key === 'profile' && isDirty) || (key === 'backups' && scheduleDirty) ||
+          (key === 'accounting' && accountingDirty)) && <i aria-label="Cambios sin guardar" />}
       </button>)}
     </nav>
 
@@ -189,6 +193,13 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, ope
       </div>
     </form>
 
+    {(page === 'accounting' || accountingDirty) && <div hidden={page !== 'accounting'}>
+      <TabContext.Provider value={{ active: active && page === 'accounting', report: setAccountingDirty }}>
+        <Suspense fallback={<p role="status">Cargando la contabilidad…</p>}>
+          <AccountingSettings key={profile.id} profile={profile} />
+        </Suspense>
+      </TabContext.Provider>
+    </div>}
     <div id="backups" hidden={page !== 'backups'} className="prefs-columns">
       <CloudSchedule profileId={profile.id!} visible={page === 'backups'} onDirty={setScheduleDirty} />
       <ManualBackups profile={profile} />

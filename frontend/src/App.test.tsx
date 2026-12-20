@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import App from './App'
@@ -6,7 +7,10 @@ import { apiClient, getStoredActiveProfileId, setStoredActiveProfileId } from '.
 vi.mock('./workspace/TabBar', () => ({ TabBar: () => null }))
 vi.mock('./components/UpdateNotice', () => ({ default: () => null }))
 vi.mock('./workspace/ViewPane', () => ({
-  ViewPane: ({ profile }: { profile: { id: string } }) => <p>Activo {profile.id}</p>,
+  ViewPane: ({ profile, settingsSection }: { profile: { id: string }; settingsSection?: string }) => {
+    const [opened] = useState(settingsSection)
+    return <p>Activo {profile.id}{opened && ' · ' + opened}</p>
+  },
 }))
 
 const profile = { id: '1234567890abcdef01234567', name: 'Perfil de prueba', isDefault: true }
@@ -87,4 +91,15 @@ test('un fallo de red o una respuesta incorrecta nunca simulan una instalación 
   }
   await screen.findByText('Activo ' + other.id)
   expect(screen.queryByText('Crear perfil')).toBeNull()
+})
+
+test.each([
+  ['/accounting-setup', 'accounting'],
+  ['/settings#backups', 'backups'],
+])('abre el acceso %s en la sección de Configuración correspondiente', async (path, section) => {
+  history.replaceState(null, '', path)
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [profile] })
+  render(<App />)
+  await screen.findByText('Activo ' + profile.id + ' · ' + section)
+  expect(location.pathname).toBe('/settings')
 })

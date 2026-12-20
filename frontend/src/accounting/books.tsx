@@ -22,8 +22,8 @@ export function useBooks() {
   return state
 }
 
-export function Books({ profile, title, setup, children }: {
-  profile: Profile; title: string; setup: boolean; children: ReactNode
+export function Books({ profile, title, setup, embedded = false, children }: {
+  profile: Profile; title: string; setup: boolean; embedded?: boolean; children: ReactNode
 }) {
   const profileId = profile.id!
   const navigate = useNavigate()
@@ -69,7 +69,8 @@ export function Books({ profile, title, setup, children }: {
       apply(asSnapshot(result.data))
       request.current = undefined
       edit(undefined)
-      if (target) navigate(target, { replace: true })
+      // Keep other settings drafts mounted when activation opens the accounting review.
+      if (target) navigate(target, { replace: !embedded })
       else notify('Cambios guardados en ' + profile.name + '.')
       return true
     } catch (reason) {
@@ -86,10 +87,10 @@ export function Books({ profile, title, setup, children }: {
   }
 
   return <Context.Provider value={{ data, profile, submit, busy, change }}>
-    <article className="accounts-page">
+    <article className="accounts-page" aria-label={embedded ? title : undefined}>
       <header className="ac-row">
-        <div className="ac-grow"><h1>{title}</h1>
-          <p>{profile.name} · {profile.taxId}{data.config?.activity && ' · ' + data.config.activity}</p>
+        <div className="ac-grow">{!embedded && <h1>{title}</h1>}
+          <p>{embedded ? 'NIF ' : profile.name + ' · '}{profile.taxId}{data.config?.activity && ' · ' + data.config.activity}</p>
         </div>
         <div className="ac-actions ac-screen">
           {!setup && data.config && <Link to="/accounting-setup">Configuración contable</Link>}

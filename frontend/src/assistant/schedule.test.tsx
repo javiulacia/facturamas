@@ -70,7 +70,7 @@ function open(clients = [client]) {
     const tab = state.tabs.find(t => t.id === state.active)!
     return <AvailabilityContext.Provider value={{ status: { available: true }, refresh: vi.fn() }}>
       <ViewPane key={tab.id} tab={tab} active profile={profile} dispatch={dispatch}
-        open={vi.fn()} reloadProfiles={vi.fn()} openBackups={false} />
+        open={vi.fn()} reloadProfiles={vi.fn()} />
     </AvailabilityContext.Provider>
   }
   render(<Panel />)

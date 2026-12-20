@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.3.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.4.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v2.3.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v2.4.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -36,6 +36,20 @@ La firma local está pensada para tu Mac. Consulta las [instrucciones completas 
 5. En **Facturas**, busca un cliente para descargar sus PDF con **Descargar todas**.
 
 Puedes añadir otro perfil desde la esquina inferior izquierda. La barra lateral se pliega con **⌘B**. Usa **⌘T** para abrir una pestaña, **⌘K** para buscar una vista y **⌃⌘L** para bloquear la aplicación.
+
+Haz clic derecho en una pestaña superior y elige **Cerrar a la derecha** para conservar esa pestaña y las que están a su izquierda. **Cerrar todas** deja una pestaña nueva. Si alguna de las pestañas que vas a cerrar tiene cambios sin guardar, Facturamas pide confirmación una sola vez. También encontrarás estas opciones en el menú **…** de la pestaña activa.
+
+## Leer el Resumen
+
+Elige el año, el trimestre y, si usas más de una, la moneda. **Trimestre actual** vuelve al periodo de hoy. Los importes de distintas monedas se muestran por separado.
+
+- **Facturado sin IVA** suma las bases de las facturas emitidas y pagadas. El total de las facturas incluye el IVA y descuenta las retenciones.
+- **Resultado contable** muestra ingresos menos gastos registrados en el trimestre. Con la contabilidad desactivada verás el importe de los gastos registrados en su lugar.
+- **IVA del trimestre** muestra la diferencia entre las cuotas devengadas y deducibles de los libros en euros, antes de compensaciones y ajustes. Pulsa la tarjeta para abrir el trimestre correspondiente. Si hay operaciones pendientes, revisa los importes parciales. Si se requiere revisión manual o las cuotas difieren del Mayor, la diferencia queda en blanco. Sin libros aplicables se muestra solo el IVA de las ventas.
+- **Saldos pendientes** incluye todos los periodos. Con libros activos en euros se usa el importe que queda por cobrar o pagar después de los pagos parciales. Los pagos históricos por justificar se indican aparte. Sin libros se estiman los cobros según el estado de cada factura.
+- Pulsa **Vencido** o **Próximos 7 días** para filtrar los cobros. El segundo filtro incluye hoy. Abre una fila para consultar la factura o registrar su cobro.
+
+La **previsión mensual** combina importes facturados con presupuestos abiertos y emisiones programadas. Puedes alternar entre el gráfico y la tabla. La proyección anual incluye operaciones que aún podrían no materializarse.
 
 ## Trabajar con listados y fichas
 
@@ -117,6 +131,10 @@ Los accesos solo abren una vista. Desbloquea Facturamas y comprueba el perfil an
 
 ## Contabilidad por perfil
 
-Haz una copia y entra en **Revisión contable → Configurar contabilidad**. Elige la actividad y la fecha inicial de cada emisor. Revisa primero una venta, vincula una recibida a su gasto y concilia los cobros y pagos. Consulta los [pasos y límites de cada versión](CONTABILIDAD.md).
+Haz una copia y abre la pestaña **Configuración → Configuración contable**. También puedes entrar desde **Revisión contable → Configurar contabilidad**. Elige la actividad y la fecha inicial de cada emisor. Revisa primero una venta, vincula una recibida a su gasto y concilia los cobros y pagos. Consulta los [pasos y límites de cada versión](CONTABILIDAD.md).
+
+En **Cuentas y registro → Plan contable** puedes ver el plan elegido. Con la contabilidad activa, pulsa **Ver cuentas** o entra en **Contabilidad → Sumas y saldos** y marca **Incluir cuentas sin movimientos**. Verás las cuentas del perfil. Pulsa un código para consultar su Mayor. El listado inicial es parcial y común a los dos planes. El selector queda bloqueado cuando ya hay asientos, activos o trimestres cerrados.
+
+**2.4.0** · Resumen trimestral, configuración contable integrada y cierre de varias pestañas. Los perfiles y las copias v5 se conservan sin conversión.
 
 **2.3.0** · Compras con tratamientos específicos, anticipos de clientes y conciliación posterior con el banco. Nuevas hojas de trabajo para el criterio de caja y la estimación objetiva.

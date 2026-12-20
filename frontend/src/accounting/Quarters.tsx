@@ -1,37 +1,29 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CalendarCheck, LockKeyhole } from 'lucide-react'
 import { formatDate } from '../utils'
 import { useBooks } from './books'
 import { Editor, Stat } from './controls'
-import { eur, quarter, rangeFor, sum, today, type Snapshot } from './model'
-import { balances, inRange, manualVAT, taxes } from './reportData'
+import { eur, quarter, rangeFor, today } from './model'
+import { manualVAT, quarterStatus } from './reportData'
 import { Export } from './Reports'
 
-export function quarterStatus(data: Snapshot, period: string) {
-  const dates = rangeFor(period)
-  const { output, input, assessed } = taxes(data, dates)
-  const rows = balances(data, dates)
-  const pending = data.pending.filter(s => !s.date || !Number.isFinite(Date.parse(s.date)) || inRange(s.date, dates))
-  const items = data.entries.filter(e => inRange(e.date, dates))
-  const settled = items.find(e => e.kind === 'vat' && !e.reversed)
-  const vat = rows.filter(r => /^(472|477)/.test(r.code))
-  const needsVAT = !settled && vat.some(r => r.debit !== r.credit)
-  const debit = sum(rows, r => r.debit)
-  const credit = sum(rows, r => r.credit)
-  const recordedOutput = sum(vat.filter(r => r.code.startsWith('477')), r => r.credit - r.debit)
-  const recordedInput = sum(vat.filter(r => r.code.startsWith('472')), r => r.debit - r.credit)
-  const differs = !settled && (output !== recordedOutput || input !== recordedInput)
-  return { dates, output, input, assessed, pending, items, settled, needsVAT, debit, credit, differs, recordedOutput, recordedInput }
-}
+export { quarterStatus } from './reportData'
 
 export function Quarters() {
   const { data } = useBooks()
   const current = today()
-  const [period, choose] = useState(quarter(current))
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const [selected, setSelected] = useState(quarter(current))
+  const period = id && /^\d{4}-Q[1-4]$/.test(id) ? id : selected
+  const choose = (next: string) => {
+    if (id) navigate('/quarters/' + next, { replace: true })
+    else setSelected(next)
+  }
   const year = Number(period.slice(0, 4))
   const [memo, setMemo] = useState('')
-  const years = [...new Set([Number(current.slice(0, 4)), Number(data.config!.start.slice(0, 4)),
+  const years = [...new Set([year, Number(current.slice(0, 4)), Number(data.config!.start.slice(0, 4)),
     ...[...data.pending, ...data.entries].map(e => Number(e.date?.slice(0, 4))),
     ...[data.nextYear?.start, data.nextYear?.end].map(d => Number(d?.slice(0, 4))),
     ...data.closed.map(p => Number(p.slice(0, 4)))])].filter(y => y >= 1900 && y <= 9998).sort((a, b) => b - a)

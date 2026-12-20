@@ -1,6 +1,6 @@
 import { formatDate } from '../utils'
 import { advanceLabel } from './advances'
-import { decimal, entryNames, sum, type Entry, type Snapshot, type Special } from './model'
+import { decimal, entryNames, rangeFor, sum, type Entry, type Snapshot, type Special } from './model'
 
 export interface Dates { from: string; to: string }
 export function fiscalYear(start: number, asOf: string): Dates {
@@ -62,6 +62,23 @@ export function taxes(data: Snapshot, dates: Dates) {
   const output = sum(sales, t => t.vat) + assessed
   const input = sum(purchases, t => t.deductible)
   return { sales, purchases, output, input, assessed }
+}
+
+export function quarterStatus(data: Snapshot, period: string) {
+  const dates = rangeFor(period)
+  const { output, input, assessed } = taxes(data, dates)
+  const rows = balances(data, dates)
+  const pending = data.pending.filter(s => !s.date || !Number.isFinite(Date.parse(s.date)) || inRange(s.date, dates))
+  const items = data.entries.filter(e => inRange(e.date, dates))
+  const settled = items.find(e => e.kind === 'vat' && !e.reversed)
+  const vat = rows.filter(r => /^(472|477)/.test(r.code))
+  const needsVAT = !settled && vat.some(r => r.debit !== r.credit)
+  const debit = sum(rows, r => r.debit)
+  const credit = sum(rows, r => r.credit)
+  const recordedOutput = sum(vat.filter(r => r.code.startsWith('477')), r => r.credit - r.debit)
+  const recordedInput = sum(vat.filter(r => r.code.startsWith('472')), r => r.debit - r.credit)
+  const differs = !settled && (output !== recordedOutput || input !== recordedInput)
+  return { dates, output, input, assessed, pending, items, settled, needsVAT, debit, credit, differs, recordedOutput, recordedInput }
 }
 
 // All numeric cells are cents. Never pass user-entered text as a number.

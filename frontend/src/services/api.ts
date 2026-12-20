@@ -1,3 +1,4 @@
+import { asSnapshot, type Snapshot } from '../accounting/model'
 import { dataChanged } from '../workspace/refresh'
 import type { Client, Contact, Invoice, Budget, InvoiceSchedule, Profile } from '../types'
 import type { NewProfile } from '../utils/newProfile'
@@ -102,10 +103,55 @@ const withProfileQuery = (path: string, profileId?: string) => {
 
 // Keep catch-up on opening a list, without letting GET issue a sale. Pin the
 // profile for both requests even if the user switches tabs while waiting.
-async function afterScheduledInvoices<T>(path: string, signal?: AbortSignal) {
-  const config = { signal, headers: { 'X-Profile-Id': getStoredActiveProfileId() || '' } }
+async function catchUp(profileId: string, signal?: AbortSignal) {
+  const config = { signal, headers: { 'X-Profile-Id': profileId } }
   await apiClient.post(dueSchedules, undefined, { ...config, timeout: FILE_TIMEOUT })
+  return config
+}
+
+async function afterScheduledInvoices<T>(path: string, signal?: AbortSignal) {
+  const config = await catchUp(getStoredActiveProfileId() || '', signal)
   return apiClient.get<T[]>(path, config)
+}
+
+// Go may return null for an empty slice. Other payloads must not look like
+// an empty profile or reach a renderer that expects a list of records.
+function dashboardRows<T extends object>(value: T[] | null): T[] {
+  if (value === null) return []
+  if (!Array.isArray(value) || value.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
+    throw Error('Lista de datos incorrecta.')
+  }
+  return value
+}
+
+function dashboardBooks(data: Snapshot) {
+  const books = asSnapshot(data)
+  dashboardRows(books.items)
+  dashboardRows(books.pending)
+  if (!Array.isArray(books.closed) || (books.config && typeof books.config.start !== 'string')) return null
+  for (const entry of books.entries) {
+    dashboardRows(entry.taxes)
+    if (dashboardRows(entry.lines).some(line => typeof books.accounts[line.account] !== 'string')) return null
+  }
+  return books
+}
+
+// Read the lists and the books after a single catch-up for this profile.
+export async function readDashboard(profileId: string, signal: AbortSignal) {
+  const config = await catchUp(profileId, signal)
+  const [invoices, budgets, schedules, books] = await Promise.all([
+    apiClient.get<Invoice[]>('/invoices', config).then(({ data }) => dashboardRows(data)),
+    apiClient.get<Budget[]>('/budgets', config).then(({ data }) => dashboardRows(data)),
+    apiClient.get<InvoiceSchedule[]>('/invoice-schedules', config).then(({ data }) => dashboardRows(data)),
+    apiClient.get<Snapshot>('/accounting', config).then(({ data }) => dashboardBooks(data)).catch(() => null),
+  ])
+  if (invoices.some(i => typeof i.client?.name !== 'string' || (i.number != null && typeof i.number !== 'string'))) {
+    throw Error('Factura incorrecta.')
+  }
+  for (const schedule of schedules) {
+    if (schedule.active && !dashboardRows(schedule.lines).length) throw Error('Programación sin líneas.')
+  }
+  return { invoices, budgets, schedules, books }
 }
 
 export const invoicesAPI = {

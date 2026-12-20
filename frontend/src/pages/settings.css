@@ -10,7 +10,8 @@
 .prefs header p { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
 .prefs nav {
   display: flex;
-  gap: clamp(14px, 2.4cqi, 32px);
+  flex-wrap: wrap;
+  gap: 0 clamp(14px, 2cqi, 28px);
   margin: 18px 0 23px;
   border-bottom: 1px solid var(--doc-line);
 }
@@ -31,6 +32,10 @@
   background: var(--accent);
 }
 .prefs nav i { background: var(--accent-text); border-radius: 50%; width: 6px; height: 6px; flex: none; }
+.prefs .accounts-page { padding-top: 0; }
+.prefs .accounts-page header p { margin-top: 0; }
+.prefs .accounts-page form > fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.prefs .accounts-page form > .ac-actions { justify-content: flex-end; }
 .prefs-columns {
   display: grid;
   min-width: 0;
@@ -107,10 +112,10 @@
 .prefs-reset { border-top: 1px solid var(--doc-line); display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 18px; margin-top: 18px; }
 .prefs-reset p { flex: 1; min-width: min(185px, 100%); margin-top: 0; }
 @container page (width < 790px) {
-  .prefs-columns { grid-template-columns: minmax(0, 1fr); }
+  .prefs-columns, .prefs .accounts-page form > fieldset { grid-template-columns: minmax(0, 1fr); }
 }
 @container page (width < 550px) {
-  .prefs nav { gap: 12px; margin-block: 12px 16px; }
+  .prefs nav { gap: 0 12px; margin-block: 12px 16px; }
   .prefs nav button { font-size: 12px; }
   .prefs nav button svg { display: none; }
   .prefs-actions .prefs-btn { flex: auto; }

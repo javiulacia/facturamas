@@ -70,3 +70,11 @@ Selecciona **Revisión manual de IVA y cierres** en configuración contable cuan
 ### Límites pendientes del plan
 
 Quedan pendientes la emisión guiada de facturas rectificativas, las actividades simultáneas con reglas distintas en un mismo emisor, la aplicación parcial de anticipos, la regularización fiscal automática de prorrata y caja, y el tratamiento completo de diferencias de cambio. La contabilidad especial se introduce en el formulario de compras, sin convertir automáticamente extractos o facturas históricas en divisa. Los informes requieren validación profesional. El programa no presenta impuestos, no genera el depósito oficial de cuentas y no acredita cumplimiento de SIF, SII ni regímenes forales.
+
+## 2.4.0 · Consultar el trimestre desde el Resumen
+
+Elige el emisor, el ejercicio y el trimestre. Con contabilidad activa en euros, la tarjeta de IVA toma las cuotas devengadas y deducibles de los libros. Abre la tarjeta para revisar el periodo. La diferencia es orientativa, antes de compensaciones y ajustes. Comprueba los avisos de operaciones pendientes. Si el régimen requiere revisión manual o las cuotas difieren del Mayor, la diferencia queda en blanco. Sin libros aplicables, la tarjeta indica únicamente el IVA de las ventas.
+
+El resultado corresponde al trimestre elegido. Los saldos pendientes abarcan todos los periodos y tienen en cuenta los cobros y pagos parciales registrados. Las monedas se consultan por separado.
+
+Abre **Configuración → Configuración contable** para consultar el plan del perfil. En **Sumas y saldos**, activa **Incluir cuentas sin movimientos** para ver también las cuentas sin apuntes. El listado inicial es parcial. Esta versión mantiene el motor contable y el formato de copia v5 de la 2.3.0.
