@@ -68,6 +68,10 @@ type Allocation struct {
 }
 
 type Entry struct {
+	AssetID      string       `json:"assetId,omitempty"`
+	Fiscal       int64        `json:"fiscal"`
+	EndDate      string       `json:"endDate,omitempty"`
+	Released     bool         `json:"released"`
 	HistoricPaid bool         `json:"historicPaid,omitempty"`
 	ID           string       `json:"id"`
 	Kind         string       `json:"kind"`
@@ -93,6 +97,9 @@ type Entry struct {
 }
 
 type Snapshot struct {
+	Years     []Annual          `json:"years"`
+	NextYear  *Annual           `json:"nextYear"`
+	Assets    []Asset           `json:"assets"`
 	Revision  int64             `json:"revision"`
 	Config    *Config           `json:"config"`
 	Items     []Source          `json:"items"`
@@ -105,6 +112,12 @@ type Snapshot struct {
 }
 
 type Command struct {
+	AssetID     string       `json:"assetId,omitempty"`
+	Amount      *int64       `json:"amount,omitempty"`
+	Fiscal      *int64       `json:"fiscal,omitempty"`
+	Residual    int64        `json:"residual,omitempty"`
+	Months      int          `json:"months,omitempty"`
+	EndDate     string       `json:"endDate,omitempty"`
 	RequestID   string       `json:"requestId,omitempty"`
 	Revision    int64        `json:"revision,omitempty"`
 	Kind        string       `json:"kind,omitempty"`

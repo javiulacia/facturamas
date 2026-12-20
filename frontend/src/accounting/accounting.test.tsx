@@ -163,3 +163,27 @@ it('concilia un cobro parcial cuando el neto coincide con el banco tras la comis
     kind: 'settle', bankId: bank.id, fee: 100, allocations: [{ entryId: sale.id, amount: 50000 }],
   })))
 })
+
+const year = { start: '2024-01-01', end: '2024-12-31', next: '2025-01-01', profit: 90000 }
+it('oculta el cierre anual si el servidor comunica incidencias', async () => {
+  open('/year-end', () => ({ ...data, nextYear: { ...year, issues: ['Falta revisar una cuota.'] } }))
+  await screen.findByText('Falta revisar una cuota.')
+  expect(screen.queryByRole('button', { name: /Cerrar ejercicio/ })).toBeNull()
+})
+
+it('requiere copia, revisión, nota y confirmación para el cierre anual', async () => {
+  const { write } = open('/year-end', () => ({ ...data, pending: [], nextYear: year }))
+  const name = 'Cerrar ejercicio y abrir el siguiente'
+  const save = await screen.findByRole('button', { name })
+  expect(button(name).disabled).toBe(true)
+  change('Nota del cierre', 'Comprobado')
+  for (const item of screen.getAllByRole('checkbox')) fireEvent.click(item)
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+  fireEvent.click(save)
+  expect(write).not.toHaveBeenCalled()
+  fireEvent.click(save)
+  await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    kind: 'yearEnd', date: year.end, memo: 'Comprobado', revision: data.revision,
+  })))
+  expect(confirm).toHaveBeenCalledTimes(2)
+})

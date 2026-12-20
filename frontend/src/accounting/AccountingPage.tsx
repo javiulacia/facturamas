@@ -9,6 +9,9 @@ import { Suppliers, NewSupplier, Purchases, Purchase } from './Purchases'
 import { Settlements, Settlement } from './Settlements'
 import { Reports } from './Reports'
 import { Quarters } from './Quarters'
+import { Assets, NewAsset, AssetDetail, Inventory, AdjustInventory, Deferrals, NewDeferral, ApplyDeferral } from './Assets'
+import { YearEnd } from './YearEnd'
+import { AnnualReports } from './AnnualReports'
 import './accounting.css'
 
 function Page({ path }: { path: string }) {
@@ -26,7 +29,17 @@ function Page({ path }: { path: string }) {
     case '/balances/new': return <NewAccount />
     case '/registers': return <Reports mode="registers" />
     case '/quarters': return <Quarters />
+    case '/year-end': return <YearEnd />
+    case '/annual-reports': return <AnnualReports />
+    case '/fixed-assets': return <Assets />
+    case '/fixed-assets/new': return <NewAsset />
+    case '/inventory': return <Inventory />
+    case '/inventory/new': return <AdjustInventory />
+    case '/deferrals': return <Deferrals />
+    case '/deferrals/new': return <NewDeferral />
   }
+  if (path.startsWith('/fixed-assets/')) return <AssetDetail />
+  if (path.startsWith('/deferrals/')) return <ApplyDeferral />
   if (path.startsWith('/accounting/')) return <SourceReview />
   if (path.startsWith('/settlements/')) return <Settlement />
   if (path.startsWith('/ledger')) return <Reports mode="ledger" />

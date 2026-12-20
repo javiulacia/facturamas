@@ -33,6 +33,7 @@ export function Quarters() {
   const [memo, setMemo] = useState('')
   const years = [...new Set([Number(current.slice(0, 4)), Number(data.config!.start.slice(0, 4)),
     ...[...data.pending, ...data.entries].map(e => Number(e.date?.slice(0, 4))),
+    ...[data.nextYear?.start, data.nextYear?.end].map(d => Number(d?.slice(0, 4))),
     ...data.closed.map(p => Number(p.slice(0, 4)))])].filter(y => y >= 1900 && y <= 9998).sort((a, b) => b - a)
   const dates = rangeFor(period)
   const closed = data.closed.includes(period)
@@ -95,7 +96,7 @@ function Quarter({ period, closed, memo, setMemo }: {
       <p>Descarga los libros de trabajo para revisarlos con tu asesoría. El cierre solo bloquea la contabilidad local.
         Esta operación no presenta declaraciones.</p>
       <Export title={period} dates={dates} />
-      {closed ? <details className="ac-screen"><summary>Reabrir trimestre</summary>
+      {data.years?.some(y => dates.to <= y.end) ? <p>Ejercicio cerrado definitivamente.</p> : closed ? <details className="ac-screen"><summary>Reabrir trimestre</summary>
         <Editor action="Confirmar reapertura" disabled={!memo.trim()} onSubmit={async () => {
           if (window.confirm('¿Volver a permitir asientos del ' + label + '?') &&
             await submit({ kind: 'reopen', period, memo: memo.trim() })) setMemo('')

@@ -48,6 +48,7 @@ func (b *Book) View(s Sources) Snapshot {
 			}
 		}
 	}
+	b.preview(&v)
 	return v
 }
 func sourceKey(c Command) (string, string) {
@@ -108,7 +109,7 @@ func (b *Book) setup(c *Config, company bool) error {
 	if c == nil || !validDate(c.Start) || !textOK(c.Activity) || !prefix(c.Bank, "572") || c.YearStart < 1 || c.YearStart > 12 || !slices.Contains([]string{"company", "professional", "normal", "nonmercantile", "simplified"}, c.Regime) || (c.Regime == "company") != company || (c.Plan != "pymes" && c.Plan != "pgc") {
 		return errors.New("Revisa el régimen, la actividad, el banco y el ejercicio del perfil.")
 	}
-	if old := b.Config; old != nil && (len(b.Entries) > 0 || len(b.Closed) > 0) && (c.Start != old.Start || c.YearStart != old.YearStart || c.Plan != old.Plan || c.Regime != old.Regime) {
+	if old := b.Config; old != nil && (len(b.Entries) > 0 || len(b.Closed) > 0 || len(b.Assets) > 0) && (c.Start != old.Start || c.YearStart != old.YearStart || c.Plan != old.Plan || c.Regime != old.Regime) {
 		return errors.New("El régimen, plan y ejercicio están bloqueados por el historial.")
 	}
 	if b.Accounts[c.Bank] == "" {
@@ -140,6 +141,12 @@ func (b *Book) post(e event) error {
 	a := Entry{ID: c.RequestID, Kind: c.Kind, Date: c.Date, Memo: strings.TrimSpace(c.Memo), Account: c.Account}
 	var err error
 	switch c.Kind {
+	case "yearEnd":
+		return b.yearEnd(e)
+	case "asset":
+		return b.registerAsset(c)
+	case "depreciate", "dispose", "inventory", "defer", "release":
+		err = b.adjustment(&a, c)
 	case "supplier":
 		if c.Supplier == nil || !textOK(c.Supplier.Name) || !textOK(c.Supplier.TaxID) || !prefix(c.Supplier.Account, "400", "410") {
 			return errors.New("Indica nombre, NIF y cuenta 400 o 410 del proveedor.")
@@ -190,6 +197,9 @@ func (b *Book) post(e event) error {
 		}
 		i := slices.Index(b.Closed, c.Period)
 		if c.Kind == "reopen" {
+			if end(c.Period) <= b.lockedThrough() {
+				return errors.New("El ejercicio ya está cerrado. No se puede reabrir el trimestre.")
+			}
 			if i < 0 || !textOK(c.Memo) {
 				return errors.New("Selecciona un trimestre bloqueado y justifica la reapertura.")
 			}
@@ -241,7 +251,10 @@ func (b *Book) insert(a Entry) error {
 		return errors.New("El asiento requiere una fecha válida, un concepto y al menos dos apuntes.")
 	}
 	q := quarter(a.Date)
-	if slices.Contains(b.Closed, q) {
+	if b.get(a.ID) != nil {
+		return ErrConflict
+	}
+	if slices.Contains(b.Closed, q) && !annualPosting(a.Kind) {
 		return errors.New("Este periodo está cerrado.")
 	}
 	var d, h int64
@@ -249,7 +262,7 @@ func (b *Book) insert(a Entry) error {
 		if !code.MatchString(l.Account) || !bounded(l.Debit) || !bounded(l.Credit) || l.Debit < 0 || l.Credit < 0 || (l.Debit == 0) == (l.Credit == 0) {
 			return errors.New("Cada apunte necesita cuenta y un importe positivo en un único lado.")
 		}
-		if b.vat[q] && a.Kind != "vat" && prefix(l.Account, "472", "477") {
+		if b.vat[q] && a.Kind != "vat" && !annualPosting(a.Kind) && prefix(l.Account, "472", "477") {
 			return errors.New("Revierte la liquidación antes de modificar el IVA.")
 		}
 		d += l.Debit

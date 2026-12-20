@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -108,7 +109,7 @@ func (b *Book) Apply(r EventRecord) error {
 	if d.Decode(&e) != nil || d.Decode(new(any)) != io.EOF || e.Version != 1 || e.At.IsZero() || r.ProfileID == "" || r.ProfileID != b.profile || r.Sequence != b.Revision+1 || r.ID != b.profile+":"+e.Command.RequestID || !requestPattern.MatchString(e.Command.RequestID) || e.Command.Revision != b.Revision {
 		return errors.New("Evento contable incompleto o fuera de secuencia.")
 	}
-	if _, ok := b.seen[e.Command.RequestID]; ok {
+	if _, ok := b.seen[e.Command.RequestID]; ok || strings.HasPrefix(e.Command.RequestID, "yr_") {
 		return ErrConflict
 	}
 	if err := b.post(e); err != nil {
@@ -141,6 +142,13 @@ func (b *Book) Append(ctx context.Context, db *mongo.Database, c Command, s Sour
 		}
 		if src == nil {
 			return errors.New("El documento de origen no existe en el perfil activo.")
+		}
+	}
+	if c.Kind == "yearEnd" {
+		for _, p := range b.View(s).Pending {
+			if !validDate(p.Date) || p.Date <= c.Date {
+				return errors.New("Hay operaciones pendientes antes del cierre.")
+			}
 		}
 	}
 	if c.Kind == "close" || c.Kind == "vat" {

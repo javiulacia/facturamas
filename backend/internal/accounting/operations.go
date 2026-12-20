@@ -171,11 +171,14 @@ func (b *Book) settle(a *Entry, c Command, s *Source) error {
 }
 func (b *Book) reverse(a *Entry, id string) error {
 	orig := b.get(id)
-	if orig == nil || orig.Reversed || orig.Kind == "reverse" || a.Date < orig.Date || !textOK(a.Memo) {
+	if orig == nil || annualPosting(orig.Kind) || orig.Reversed || orig.Kind == "reverse" || a.Date < orig.Date || !textOK(a.Memo) {
 		return errors.New("Revisa el motivo, el asiento de origen y la fecha de reversión.")
 	}
 	if len(orig.Taxes) > 0 && orig.Remaining != orig.Total {
 		return errors.New("Deshaz antes los cobros o pagos asociados.")
+	}
+	if err := b.undoAdjustment(orig, a); err != nil {
+		return err
 	}
 	if orig.Kind == "vat" {
 		if quarter(a.Date) != orig.Period {

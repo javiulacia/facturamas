@@ -10,7 +10,7 @@ import { Empty, Stat } from './controls'
 import { eur, sum, today } from './model'
 import { accountLink, balances, csv, fiscalYear, inRange, journalGrid, link, taxes, type Dates, type Grid } from './reportData'
 
-export function Export({ dates, table, title }: { dates: Dates; table?: Grid; title: string }) {
+export function Export({ dates, table, title, workbook = true }: { dates: Dates; table?: Grid; title: string; workbook?: boolean }) {
   const { profile, busy } = useBooks()
   const [loading, setLoading] = useState(false)
   const [error, fail] = useState('')
@@ -38,8 +38,8 @@ export function Export({ dates, table, title }: { dates: Dates; table?: Grid; ti
       onClick={save}><Download />CSV de la vista</button>}
     <button className="ac-button" type="button" disabled={disabled}
       onClick={() => window.print()}><Printer />Imprimir o guardar PDF</button>
-    <button className="ac-button" type="button" disabled={disabled}
-      onClick={xlsx}><FileSpreadsheet />{loading ? 'Preparando…' : 'Libros XLSX'}</button>
+    {workbook && <button className="ac-button" type="button" disabled={disabled}
+      onClick={xlsx}><FileSpreadsheet />{loading ? 'Preparando…' : 'Libros XLSX'}</button>}
     {error && <span role="alert" className="ac-alert">{error}</span>}
   </div>
 }

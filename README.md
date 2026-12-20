@@ -2,15 +2,15 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 2.1.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 2.2.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 2.1.0
+## Novedades de la versión 2.2.0
 
-Diario, Mayor, sumas y saldos, facturas recibidas, proveedores y conciliación por perfil. Las copias v5 conservan el historial y los vínculos con facturas, gastos y banco.
+La contabilidad incorpora inmovilizado, amortización, existencias, periodificaciones, informes comparativos y una operación conjunta de regularización, cierre y apertura.
 
-[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v2.1.0)
+[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v2.2.0)
 
 ## Compilar e instalar en macOS
 
@@ -47,7 +47,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v2.1.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v2.2.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -111,6 +111,7 @@ Si habías seleccionado una etiqueta con `--detach`, vuelve a la rama con `git s
 | Facturas | Crear, duplicar y obtener el PDF. Con contabilidad activa, registra el cobro en Cobros y pagos. La fecha de vencimiento parte de la fecha de emisión. Al filtrar por un cliente, **Descargar todas** reúne sus PDF en un ZIP. |
 | Presupuestos | Crear presupuestos con numeración propia y convertirlos en facturas. |
 | Programaciones | Buscar por nombre o cliente, consultar el total estimado y la próxima emisión y configurar facturas semanales o mensuales. El servicio comprueba las emisiones pendientes al arrancar y al cargar la lista. |
+| [Contabilidad](CONTABILIDAD.md) | Revisar compras, cobros y pagos. Consultar Diario, Mayor, IVA e IRPF. Gestionar activos, periodificaciones y cierres por perfil. |
 | Finanzas | Digitalizar justificantes de gastos, consultar adjuntos restaurados, revisar coincidencias de cobros y avisos bancarios, y consultar el calendario fiscal orientativo. |
 | Agenda | Buscar, ordenar y editar clientes y contactos del perfil activo en pestañas independientes. La sincronización manual añade las fichas que faltan en cada perfil. |
 | Acceso | Bloquear con **⌃⌘L** o al suspender el equipo, bloquear la sesión o superar el tiempo configurado de inactividad. |
@@ -119,7 +120,7 @@ Si habías seleccionado una etiqueta con `--detach`, vuelve a la rama con `git s
 
 La aplicación almacena los datos fuera de `Facturamas.app`, en `~/Library/Application Support/Facturamas/`. Allí se encuentran la base de datos, los PDF, los logotipos y las preferencias locales. Al detectar un cambio de versión, se conservan hasta cinco copias previas de `mongo-data/`, `pdfs/` y `logos/` en `upgrade-backups/`.
 
-En **Configuración → Copias de seguridad** puedes exportar o restaurar un perfil completo con sus documentos y adjuntos disponibles. Las copias generales antiguas pueden sustituir todos los perfiles y requieren confirmación. Los JSON se guardan sin cifrado adicional.
+En **Configuración → Copias de seguridad** puedes exportar o restaurar un perfil completo con sus documentos y adjuntos disponibles. El formato v5 conserva el historial contable. La restauración protege los asientos ya registrados y la continuidad de numeración. Las copias generales antiguas pueden sustituir todos los perfiles y requieren confirmación. Los JSON se guardan sin cifrado adicional.
 
 Las copias de iCloud Drive se activan por separado en cada perfil. Elige la carpeta, la frecuencia y la hora. Si la aplicación estaba cerrada, al siguiente desbloqueo se guarda una copia actual por cada perfil pendiente. Las programaciones locales de copias empiezan desactivadas y cada perfil usa su propia subcarpeta. Consulta [cómo comprobar una copia](desktop/README.md#copias-de-seguridad).
 
@@ -173,6 +174,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 2.2.0 | La contabilidad incorpora inmovilizado, amortización, existencias, periodificaciones, informes comparativos y una operación conjunta de regularización, cierre y apertura. | [v2.2.0](https://github.com/javiulacia/facturamas/tree/v2.2.0) |
 | 2.1.0 | Diario, Mayor, sumas y saldos, facturas recibidas, proveedores y conciliación por perfil. Las copias v5 conservan el historial y los vínculos con facturas, gastos y banco. | [v2.1.0](https://github.com/javiulacia/facturamas/tree/v2.1.0) |
 | 2.0.0 | Cuatro acciones de Siri y Atajos abren el asistente de Facturamas. Puedes mejorar las descripciones de facturas y presupuestos y redactar recordatorios para facturas pendientes. La aplicación no envía mensajes. | [v2.0.0](https://github.com/javiulacia/facturamas/tree/v2.0.0) |
 | 1.11.0 | Banco sugiere coincidencias con facturas pendientes y señala posibles duplicados. El asistente compara dos ejercicios y prepara programaciones semanales o mensuales en pausa. | [v1.11.0](https://github.com/javiulacia/facturamas/tree/v1.11.0) |

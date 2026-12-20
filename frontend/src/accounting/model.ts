@@ -30,7 +30,25 @@ export interface Source {
 export type Line = { account: string; label: string; debit: number; credit: number }
 export type Allocation = { entryId: string; amount: number }
 export type Kind = Source['kind'] | 'purchase' | 'manual' | 'reverse' | 'settle' | 'vat'
+  | 'depreciate' | 'dispose' | 'inventory' | 'defer' | 'release' | 'result' | 'yearClose' | 'yearOpen'
+export interface Asset {
+  id: string
+  name: string
+  account: string
+  start: string
+  cost: number
+  residual: number
+  months: number
+  depreciated: number
+  fiscal: number
+  lastDate: string
+  disposed: string
+}
 export interface Entry {
+  assetId?: string
+  fiscal?: number
+  endDate?: string
+  released?: boolean
   id: string
   kind: Kind
   date: string
@@ -54,7 +72,14 @@ export interface Entry {
   reversed: boolean
   allocations: Allocation[]
 }
+export type Annual = {
+  start: string; end: string; next: string; profit: number; issues?: string[]
+  result?: string; close?: string; open?: string; memo?: string
+}
 export interface Snapshot {
+  nextYear?: Annual
+  years?: Annual[]
+  assets?: Asset[]
   revision: number
   config: Config | null
   items: Source[]
@@ -66,6 +91,13 @@ export interface Snapshot {
   accounts: Record<string, string>
 }
 export type Operation =
+  | { kind: 'asset'; memo: string; date: string; account: string; amount: number; residual: number; months: number }
+  | { kind: 'depreciate'; assetId: string; date: string; fiscal: number }
+  | { kind: 'dispose'; assetId: string; date: string; memo: string }
+  | { kind: 'inventory'; date: string; account: string; amount: number; memo: string }
+  | { kind: 'defer'; date: string; account: string; amount: number; endDate: string; memo: string }
+  | { kind: 'release'; date: string; sourceId: string }
+  | { kind: 'yearEnd'; date: string; memo: string }
   | { kind: 'setup'; config: Config }
   | { kind: 'supplier'; supplier: Omit<Party, 'id'> }
   | { kind: 'account'; account: string; memo: string }
@@ -106,6 +138,9 @@ export const outstanding = (entry: Entry) => isDocument(entry) && !entry.reverse
 export const sum = <T>(list: T[], read: (item: T) => number) => list.reduce((total, item) => total + read(item), 0)
 export const ascending = (a: Entry, b: Entry) => a.date.localeCompare(b.date) || a.seq - b.seq
 export const entryNames: Record<Kind, string> = {
+  depreciate: 'Amortización', dispose: 'Baja de activo', inventory: 'Ajuste de existencias',
+  defer: 'Periodificación', release: 'Aplicación de periodificación',
+  result: 'Resultado del ejercicio', yearClose: 'Cierre anual', yearOpen: 'Apertura del ejercicio',
   sale: 'Venta', purchase: 'Recibida', expense: 'Gasto', manual: 'Manual', reverse: 'Reversión',
   bank: 'Banco', settle: 'Cobro o pago', vat: 'Liquidación de IVA',
 }
@@ -113,7 +148,7 @@ export const entryNames: Record<Kind, string> = {
 export function asSnapshot(data: Snapshot): Snapshot {
   if (!Number.isSafeInteger(data?.revision)) throw Error('Revisión de datos incorrecta.')
   // Go encodes nil slices as null.
-  return { ...data, items: data.items ?? [], pending: data.pending ?? [], clients: data.clients ?? [],
+  return { ...data, assets: data.assets ?? [], items: data.items ?? [], pending: data.pending ?? [], clients: data.clients ?? [],
     suppliers: data.suppliers ?? [], closed: data.closed ?? [], accounts: data.accounts ?? {},
     entries: (data.entries ?? []).map(entry => ({
       ...entry, lines: entry.lines ?? [], taxes: entry.taxes ?? [], allocations: entry.allocations ?? [],

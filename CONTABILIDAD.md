@@ -21,3 +21,17 @@ En un perfil de prueba, una venta de 1.000 € más 210 € de IVA cobrada en do
 ### Límites del piloto
 
 Trabaja inicialmente en euros y con IVA ordinario. La contabilización automática excluye documentos incompletos, monedas distintas y casos sin clasificar. Contrasta apertura, anticipos, suplidos, exenciones, rectificaciones y criterios especiales con tu asesoría. El bloqueo interno no presenta declaraciones. La aplicación tampoco realiza el depósito registral. La validación fiscal externa y la distribución firmada son pasos independientes de estas publicaciones de código fuente.
+
+## 2.2.0 · Activos, informes y cierre del ejercicio
+
+La contabilidad incorpora inmovilizado, amortización, existencias, periodificaciones, informes comparativos y una operación conjunta de regularización, cierre y apertura.
+
+### Preparar el ejercicio
+
+1. Registra la compra del activo una sola vez. En **Inmovilizado**, crea su ficha con cuenta 21, fecha de puesta en uso, coste, valor residual y vida útil. La ficha no vuelve a contabilizar la compra. La amortización lineal se calcula por meses completos, incluido el inicial, con redondeo acumulado. Anota por separado la cuantía fiscal del periodo. La baja prevista es sin contraprestación.
+2. En **Existencias** indica el valor final comprobado de cada cuenta admitida. El asiento ajusta la diferencia con el saldo. En **Periodificaciones**, registra el importe diferido y aplica la reversión en su fecha. Comprueba los vencimientos y realiza los ajustes de impuestos y deterioros que procedan antes de cerrar los trimestres.
+3. En **Informes anuales** compara el balance y la cuenta de resultados con el ejercicio anterior. Revisa la apertura de cada año, el mapa de cuentas y cualquier importe sin clasificar. Las vistas de IVA (303 y 390), retenciones (111 y 115) y resultados (130 o 200 según perfil) son ayudas para contrastar cifras. La distribución manual de retenciones se conserva en la pestaña y en su exportación. No se determina la obligación de declarar ni se calcula la cuota final.
+4. Guarda una copia privada antes de usar **Cierre anual**. El asistente revisa el calendario, operaciones pendientes, amortizaciones y periodificaciones. El ejercicio debe haber alcanzado su último día y terminar en marzo, junio, septiembre o diciembre. Resuelve las incidencias y bloquea los trimestres. Si hay que ajustar uno de ellos, reábrelo con motivo antes del cierre anual.
+5. Comprueba que no hay una apertura manual duplicada. Confirma la revisión e introduce una nota. La regularización lleva los saldos de gastos e ingresos al resultado (129), cierra el balance y lo abre al día siguiente. Un solo evento conserva los asientos. Los importes nulos se omiten. El bloqueo anual es definitivo para los trimestres afectados.
+
+Los informes simplificados requieren revisión profesional. Memoria, estados de cambios en patrimonio y flujos de efectivo, ajustes fiscales completos, legalización y depósito quedan fuera del asistente. Consulta el [Plan General de Contabilidad](https://www.boe.es/buscar/act.php?id=BOE-A-2007-19884) y el [PGC de Pymes](https://www.boe.es/buscar/act.php?id=BOE-A-2007-19966) para contrastar tu caso antes del cierre.

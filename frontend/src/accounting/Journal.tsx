@@ -96,7 +96,8 @@ export function EntryDetails({ purchase = false }: { purchase?: boolean }) {
           {part && ' · ' + eur(part.amount)}{e.reversed && ' · Revertido'}</Link>
       })}
     </section>}
-    {!purchase && !entry.reversed && !entry.reverses && <Reverse entry={entry} />}
+    {!purchase && !entry.reversed && !entry.reverses &&
+      !['result', 'yearClose', 'yearOpen'].includes(entry.kind) && <Reverse entry={entry} />}
   </>
 }
 
