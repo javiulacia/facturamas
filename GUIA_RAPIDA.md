@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.0.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.1.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v2.0.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v2.1.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -114,3 +114,9 @@ Los accesos solo abren una vista. Desbloquea Facturamas y comprueba el perfil an
 
 - Al editar una línea con texto, pulsa **Mejorar descripción**. Lee la propuesta y pulsa **Aplicar cambio** o **Descartar**. El asistente rechaza cambios en las cifras detectadas.
 - En la vista de una factura pendiente con importe positivo, pulsa **Redactar recordatorio de cobro**. El modelo prepara una frase de cortesía. Facturamas incorpora los datos de la factura al borrador. Revisa el resultado y pulsa **Copiar borrador**. El envío queda en tus manos.
+
+## Contabilidad por perfil
+
+Haz una copia y entra en **Revisión contable → Configurar contabilidad**. Elige la actividad y la fecha inicial de cada emisor. Revisa primero una venta, vincula una recibida a su gasto y concilia los cobros y pagos. Consulta los [pasos y límites de cada versión](CONTABILIDAD.md).
+
+**2.1.0** · Diario, Mayor, sumas y saldos, facturas recibidas, proveedores y conciliación por perfil. Las copias v5 conservan el historial y los vínculos con facturas, gastos y banco.

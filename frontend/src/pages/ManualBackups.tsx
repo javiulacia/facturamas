@@ -24,8 +24,8 @@ export default function ManualBackups({ profile, onBack }: Props) {
     setError('')
     try {
       const result = await settingsAPI.exportBackup(profile.id)
-      if (result.headers['x-facturamas-profile-id'] !== profile.id) {
-        throw Error('No se pudo verificar que la copia sea exclusiva de este perfil.')
+      if (result.headers['x-facturamas-profile-id'] !== profile.id || result.headers['x-facturamas-backup-version'] !== '5') {
+        throw Error('No se pudo verificar la versión de la copia o el perfil de origen.')
       }
       if (!input.current || !result.data.size || !result.data.type.startsWith('application/json')) {
         throw Error('El servicio no devolvió un archivo JSON válido.')
@@ -51,6 +51,12 @@ export default function ManualBackups({ profile, onBack }: Props) {
     try {
       const backup = JSON.parse(await file.text())
       if (!Array.isArray(backup?.profiles) || !backup.profiles.length) throw Error('No se han encontrado perfiles en esta copia.')
+      if (![1, 2, 3, 4, 5].includes(backup.version) || (backup.scope === 'profile' && backup.version < 4)) {
+        throw Error('Versión de copia incompatible. Se admiten las versiones 1 a 5.')
+      }
+      if (backup.version === 5 ? !Array.isArray(backup.accountingEvents) : backup.accountingEvents?.length) {
+        throw Error('El historial contable no corresponde a la versión de esta copia.')
+      }
       let target: string | undefined
       let action: string
       if (backup.scope === 'profile') {
@@ -70,15 +76,16 @@ export default function ManualBackups({ profile, onBack }: Props) {
         if (!profile && (await profilesAPI.listProfiles()).data.length !== 0) {
           throw Error('Ya existen perfiles. Vuelve a abrir la aplicación para restaurar la copia desde Configuración.')
         }
-        action = 'Esta es una copia general antigua. Se reemplazarán TODOS los perfiles y sus datos, incluidos los que no figuren en el archivo.'
+        action = 'Esta es una copia general. Se reemplazarán TODOS los perfiles y sus datos, incluidos los que no figuren en el archivo.'
       }
       const counts = [
         ['profiles', 'perfiles'], ['clients', 'clientes'], ['contacts', 'contactos'], ['invoices', 'facturas'],
         ['budgets', 'presupuestos'], ['schedules', 'programaciones'], ['expenses', 'gastos'],
-        ['bankMovements', 'movimientos'], ['assets', 'adjuntos'], ['counters', 'contadores'],
+        ['bankMovements', 'movimientos'], ['assets', 'adjuntos'], ['counters', 'contadores'], ['accountingEvents', 'hechos contables'],
       ].map(([key, label]) => (backup[key]?.length ?? 0) + ' ' + label).join(' · ')
       const warning = pause ? 'Las facturas programadas se importarán en pausa.' : 'Las programaciones activas pueden emitir facturas pendientes.'
-      if (!input.current || !window.confirm([file.name, action, counts, warning, 'Se recargará la aplicación y se perderán los cambios sin guardar. ¿Restaurar?'].join('\n\n'))) return
+      const version = backup.version === 5 ? 'Copia v5' : 'Copia antigua v' + backup.version + ' sin historial contable'
+      if (!input.current || !window.confirm([file.name, version, action, counts, warning, 'Se recargará la aplicación y se perderán los cambios sin guardar. ¿Restaurar?'].join('\n\n'))) return
       if (pause && Array.isArray(backup.schedules)) {
         backup.schedules.forEach((schedule: { active: boolean }) => { schedule.active = false })
       }
@@ -91,7 +98,7 @@ export default function ManualBackups({ profile, onBack }: Props) {
   return <section className="prefs-panel">
     {profile && <>
       <h2><FileDown />Copia manual</h2>
-      <p>Descarga un JSON con los datos guardados de <strong>{profile.name}</strong>, sus facturas, clientes, gastos y adjuntos disponibles.</p>
+      <p>Descarga una copia JSON v5 de <strong>{profile.name}</strong> con su historial contable, facturas, clientes, gastos y adjuntos disponibles.</p>
       <button className="prefs-btn" disabled={!!busy} onClick={download}>
         <Download />{busy === 'export' ? 'Preparando…' : 'Descargar copia del perfil'}
       </button>
@@ -107,7 +114,7 @@ export default function ManualBackups({ profile, onBack }: Props) {
     <button className="prefs-btn" disabled={!!busy} onClick={() => input.current?.click()}>
       <FileUp />{busy === 'import' ? 'Restaurando…' : 'Seleccionar archivo JSON'}
     </button>
-    <p className="prefs-footnote">Las copias antiguas de toda la aplicación sustituyen todos los perfiles. Las copias individuales solo restauran el perfil de origen.</p>
+    <p className="prefs-footnote">Las copias generales sustituyen todos los perfiles. Las individuales solo restauran el de origen. Se rechazará cualquier copia que elimine o altere el historial contable existente o haga retroceder la numeración de facturas.</p>
     {error && <p className="prefs-warning" role="alert">{error}</p>}
     {onBack && <button className="prefs-link" disabled={!!busy} onClick={onBack}>Volver a crear un perfil</button>}
   </section>

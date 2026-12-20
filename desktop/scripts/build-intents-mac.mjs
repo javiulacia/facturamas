@@ -6,8 +6,19 @@ import { join, resolve } from 'node:path'
 const name = 'FacturamasIntents'
 const target = 'arm64-apple-macosx14.0'
 
+// ITMS-90898 checks LC_MAIN, not just the presence of the Foundation import.
+export function verifyIntentsEntryPoint(commands, symbols) {
+  const text = commands.match(/segname __TEXT\s+vmaddr (0x[\da-f]+)\s+vmsize \S+\s+fileoff (\d+)/i)
+  const offset = commands.match(/cmd LC_MAIN\s+cmdsize \d+\s+entryoff (\d+)/)
+  const stubs = symbols.split('Indirect symbols for (__TEXT,__stubs)')[1]?.split('Indirect symbols for')[0]
+  const stub = stubs?.match(/^\s*(0x[\da-f]+)\s+\d+\s+_NSExtensionMain\s*$/im)
+  if (!text || !offset || !stub || BigInt(text[1]) + BigInt(offset[1]) - BigInt(text[2]) !== BigInt(stub[1])) {
+    throw new Error('ITMS-90898: FacturamasIntents debe arrancar en _NSExtensionMain.')
+  }
+}
+
 // Command Line Tools alone don't ship the App Intents metadata processor.
-export function buildMacIntents(appPath, { version, config }) {
+export function buildMacIntents(appPath, { version, config }, buildNumber = version) {
   const xcode = '/Applications/Xcode.app/Contents/Developer'
   const developer = process.env.DEVELOPER_DIR || (existsSync(xcode) ? xcode : execFileSync('xcode-select', ['-p'], { encoding: 'utf8' }).trim())
   const toolchain = join(developer, 'Toolchains/XcodeDefault.xctoolchain')
@@ -32,9 +43,12 @@ export function buildMacIntents(appPath, { version, config }) {
     writeFileSync(protocols, JSON.stringify(['AppIntent', 'AppShortcutsProvider']))
     writeFileSync(join(temp, 'source.list'), source + '\n')
     writeFileSync(join(temp, 'const.list'), constants + '\n')
+    const executable = join(root, 'MacOS', name)
     run('swiftc', '-parse-as-library', '-target', target, '-sdk', sdk, '-module-name', name, '-application-extension', '-O',
+      '-Xlinker', '-e', '-Xlinker', '_NSExtensionMain',
       '-Xfrontend', '-emit-const-values-path', '-Xfrontend', constants,
-      '-Xfrontend', '-const-gather-protocols-file', '-Xfrontend', protocols, source, '-o', join(root, 'MacOS', name))
+      '-Xfrontend', '-const-gather-protocols-file', '-Xfrontend', protocols, source, '-o', executable)
+    verifyIntentsEntryPoint(run('otool', '-l', executable), run('otool', '-Iv', executable))
     run('appintentsmetadataprocessor', '--output', resources, '--toolchain-dir', toolchain, '--module-name', name,
       '--sdk-root', sdk, '--xcode-version', build, '--platform-family', 'macOS', '--deployment-target', '14.0',
       '--target-triple', target, '--source-file-list', join(temp, 'source.list'), '--swift-const-vals-list', join(temp, 'const.list'),
@@ -46,7 +60,7 @@ export function buildMacIntents(appPath, { version, config }) {
     const info = {
       CFBundleDevelopmentRegion: 'es', CFBundleDisplayName: 'Facturamas', CFBundleExecutable: name,
       CFBundleIdentifier: config.appBundleId + '.Intents', CFBundleName: name,
-      CFBundlePackageType: 'XPC!', CFBundleShortVersionString: version, CFBundleVersion: version,
+      CFBundlePackageType: 'XPC!', CFBundleShortVersionString: version, CFBundleVersion: buildNumber,
       CFBundleInfoDictionaryVersion: '6.0', CFBundleSupportedPlatforms: ['MacOSX'], LSMinimumSystemVersion: '14.0',
       EXAppExtensionAttributes: { EXExtensionPointIdentifier: 'com.apple.appintents-extension' },
     }

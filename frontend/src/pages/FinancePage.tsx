@@ -1,4 +1,5 @@
 import { useTabStatus } from '../workspace/refresh'
+import { Link } from 'react-router-dom'
 import { useEnabled } from '../assistant/model'
 import BankReview from '../assistant/BankReview'
 import { ExpenseScanner } from '../assistant/ExpenseScanner'
@@ -162,6 +163,9 @@ function FinancePanel({ kind, profileId }: FinanceProps) {
   return <section className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold text-gray-900">{expenses ? 'Gastos' : 'Movimientos bancarios'}</h1>
+      <Link to="/accounting" className="ml-auto text-sm text-blue-700 hover:underline">
+        {expenses ? 'Revisar gastos pendientes' : 'Conciliar movimientos pendientes'}
+      </Link>
       <button className={primary} disabled={busy || !!draft} onClick={() => openDraft({ currency: 'EUR' })}>{expenses ? 'Nuevo gasto' : 'Nuevo movimiento'}</button>
     </div>
     {status === 'failed' && <LoadError name="la lista de registros" retry={reload} />}

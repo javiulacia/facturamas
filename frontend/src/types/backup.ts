@@ -19,7 +19,7 @@ type Result = { state: BackupState; available: boolean } | { error: string }
 
 export interface CloudBackups {
   status: (id: string, refresh?: boolean) => Promise<Result>
-  choose: (id: string) => Promise<{ folder: string | null } | { error: string }>
-  save: (id: string, config: BackupConfig) => Promise<Result>
+  choose: (id: string) => Promise<{ folder: string | null; selection?: string } | { error: string }>
+  save: (id: string, config: BackupConfig, selection?: string) => Promise<Result>
   run: (id: string) => Promise<Result>
 }

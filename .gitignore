@@ -69,3 +69,7 @@ coverage/
 *.pem
 *.cer
 *.certSigningRequest
+*.provisionprofile
+*.mobileprovision
+*.xcarchive/
+*.xcresult/

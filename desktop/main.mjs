@@ -57,6 +57,7 @@ function getFrontendDistDir() {
 }
 
 function getBackendExecutable() {
+  if (process.mas) return path.join(process.resourcesPath, '..', 'Helpers', 'facturamas-backend')
   const root = app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked') : getAppRootDir()
   return path.join(root, 'bin', 'facturamas-backend')
 }
@@ -239,8 +240,8 @@ async function startMongo(userDataDir) {
   fs.mkdirSync(mongoDataDir, { recursive: true, mode: 0o700 })
 
   const binary = { version: macConfig.macMongoVersion }
-  if (app.isPackaged) {
-    const systemBinary = path.join(path.dirname(getBackendExecutable()), 'mongodb', 'mongod')
+  if (app.isPackaged || process.mas) {
+    const systemBinary = path.join(path.dirname(getBackendExecutable()), process.mas ? '' : 'mongodb', 'mongod')
     fs.accessSync(systemBinary, fs.constants.X_OK)
     // The library prioritizes environment settings over binary.systemBinary.
     process.env.MONGOMS_SYSTEM_BINARY = systemBinary
@@ -256,6 +257,8 @@ async function startMongo(userDataDir) {
       dbName: 'facturamas',
       dbPath: mongoDataDir,
       ip: '127.0.0.1',
+      // MAS needs neither a shared socket under /tmp nor server-side JS.
+      ...(process.mas && { args: ['--nounixsocket', '--noscripting'] }),
     },
   })
 
@@ -579,7 +582,7 @@ async function createWindow() {
 
   try {
     macBackups ??= createMacBackups({
-      origin: FRONTEND_URL, api: API_HEALTH_URL,
+      app, dialog, origin: FRONTEND_URL, api: API_HEALTH_URL,
       instance: () => macInstance, token: () => macToken, current: () => macWindow?.contents,
     })
     macWindow = createMacWindow({ options, url: FRONTEND_URL, start: startMacServices,

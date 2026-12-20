@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"mime"
 	"net/http"
 
@@ -85,8 +86,8 @@ func (h *InvoiceHandler) CreateInvoice(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.CreateInvoice(c.Request.Context(), getProfileID(c), &invoice); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := h.service.CreateInvoiceWithKey(c.Request.Context(), getProfileID(c), &invoice, c.GetHeader("Idempotency-Key")); err != nil {
+		invoiceMutationError(c, err, http.StatusBadRequest)
 		return
 	}
 
@@ -106,15 +107,30 @@ func (h *InvoiceHandler) GetInvoice(c *gin.Context) {
 	c.JSON(http.StatusOK, invoiceToResponse(invoice))
 }
 
+func invoiceMutationError(c *gin.Context, err error, code int) {
+	if errors.Is(err, services.ErrInvoiceLocked) || errors.Is(err, services.ErrIdempotencyConflict) {
+		code = http.StatusConflict
+	}
+	c.JSON(code, gin.H{"error": err.Error()})
+}
+
+// GenerateDueInvoicesForProfile is a write and must run under the API's
+// exclusive request lock. Reading invoices and schedules never issues one.
+func (h *InvoiceHandler) GenerateDueInvoicesForProfile(c *gin.Context) {
+	count, err := h.scheduleService.GenerateDueCountForProfile(c.Request.Context(), getProfileID(c))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if count > 0 {
+		c.JSON(http.StatusOK, gin.H{"generatedCount": count})
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 // ListInvoices handles GET /api/invoices
 func (h *InvoiceHandler) ListInvoices(c *gin.Context) {
-	if h.scheduleService != nil {
-		if err := h.scheduleService.GenerateDueInvoicesForProfile(c.Request.Context(), getProfileID(c)); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-	}
-
 	invoices, err := h.service.ListInvoices(c.Request.Context(), getProfileID(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -139,7 +155,7 @@ func (h *InvoiceHandler) UpdateInvoice(c *gin.Context) {
 	}
 
 	if err := h.service.UpdateInvoice(c.Request.Context(), getProfileID(c), id, &updates); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		invoiceMutationError(c, err, http.StatusBadRequest)
 		return
 	}
 
@@ -151,7 +167,7 @@ func (h *InvoiceHandler) DeleteInvoice(c *gin.Context) {
 	id := c.Param("id")
 
 	if err := h.service.DeleteInvoice(c.Request.Context(), getProfileID(c), id); err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		invoiceMutationError(c, err, http.StatusNotFound)
 		return
 	}
 

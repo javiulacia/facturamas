@@ -4,6 +4,7 @@ interface ImportMetaEnv {
   readonly VITE_API_URL?: string
   readonly VITE_APP_VERSION?: string
   readonly VITE_VERSION_URL?: string
+  readonly VITE_MAC_APP_STORE?: string
 }
 
 interface ImportMeta {

@@ -29,6 +29,19 @@ describe('Documentos de facturación', () => {
     expect(line.quantity).toBe(3)
   })
 
+  test('redondea medios céntimos en decimal y conserva los totales históricos', () => {
+    const line = { ...base, unitPrice: 1.005, vat: 50, withholding: 50 }
+    const positive = previewDocument([line], false, false)
+    expect(positive.totals).toEqual({ subtotal: 1.01, vatAmount: 0.51, withholdingAmount: 0.51 })
+    expect(previewDocument([{ ...line, quantity: -1 }], false, false).grandTotal).toBe(-1.01)
+    expect(previewDocument([{ ...line, quantity: 1e-7, unitPrice: 10_050_000 }], false, false).grandTotal).toBe(1.01)
+    const saved: Invoice = {
+      status: 'paid', billingUnit: 'hours', issueDate: '2026-03-01', currency: 'EUR',
+      lines: [line], client: clientSnapshot(), subtotal: 1, vatAmount: 0.5, withholdingAmount: 0.5, grandTotal: 1,
+    }
+    expect(previewDocument([line], false, true, saved).grandTotal).toBe(1)
+  })
+
   test('no mezcla divisas al calcular los totales del listado', () => {
     const invoice: Invoice = {
       issueDate: '2026-03-02', currency: 'EUR', status: 'paid', billingUnit: 'hours',

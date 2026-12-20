@@ -27,8 +27,11 @@ export const apiClient = axios.create({
   },
 })
 
+const dueSchedules = '/invoice-schedules/generate-due'
+
 apiClient.interceptors.response.use(response => {
-  if (response.config.responseType !== 'blob' && ['post', 'put', 'patch', 'delete'].includes(response.config.method ?? '')) {
+  const unchanged = response.config.url === dueSchedules && response.status === 204
+  if (!unchanged && response.config.responseType !== 'blob' && ['post', 'put', 'patch', 'delete'].includes(response.config.method ?? '')) {
     dataChanged()
   }
   return response
@@ -97,14 +100,23 @@ const withProfileQuery = (path: string, profileId?: string) => {
   return `${apiOrigin}${path}?profileId=${encodeURIComponent(profileId)}`
 }
 
+// Keep catch-up on opening a list, without letting GET issue a sale. Pin the
+// profile for both requests even if the user switches tabs while waiting.
+async function afterScheduledInvoices<T>(path: string, signal?: AbortSignal) {
+  const config = { signal, headers: { 'X-Profile-Id': getStoredActiveProfileId() || '' } }
+  await apiClient.post(dueSchedules, undefined, { ...config, timeout: FILE_TIMEOUT })
+  return apiClient.get<T[]>(path, config)
+}
+
 export const invoicesAPI = {
-  listInvoices: (signal?: AbortSignal) => apiClient.get<Invoice[]>('/invoices', { signal }),
+  listInvoices: (signal?: AbortSignal) => afterScheduledInvoices<Invoice>('/invoices', signal),
   getInvoice: (id: string, signal?: AbortSignal) => apiClient.get<Invoice>(`/invoices/${id}`, { signal }),
   getInvoicePdfUrl: (id: string, profileId?: string) => withProfileQuery(`/api/invoices/${id}/pdf`, profileId),
   downloadInvoicePdf: (id: string) => apiClient.get(`/invoices/${id}/pdf/download`, { responseType: 'blob' }),
   downloadZip: (ids: string[], clientName: string, taxId: string) =>
     apiClient.post<Blob>('/invoices/download-zip', { ids, clientName, taxId }, { timeout: FILE_TIMEOUT, responseType: 'blob' }),
-  createInvoice: (invoice: Invoice) => apiClient.post<Invoice>('/invoices', invoice),
+  createInvoice: (invoice: Invoice, key: string) =>
+    apiClient.post<Invoice>('/invoices', invoice, { headers: { 'Idempotency-Key': key } }),
   setStatus: (id: string, status: Invoice['status']) => apiClient.put<Invoice>(`/invoices/${id}`, { status }),
   updateInvoice: (id: string, invoice: Invoice) => apiClient.put<Invoice>(`/invoices/${id}`, invoice),
   deleteInvoice: (id: string) => apiClient.delete(`/invoices/${id}`),
@@ -122,7 +134,7 @@ export const budgetsAPI = {
 }
 
 export const invoiceSchedulesAPI = {
-  listSchedules: (signal?: AbortSignal) => apiClient.get<InvoiceSchedule[]>('/invoice-schedules', { signal }),
+  listSchedules: (signal?: AbortSignal) => afterScheduledInvoices<InvoiceSchedule>('/invoice-schedules', signal),
   getSchedule: (id: string, signal?: AbortSignal) => apiClient.get<InvoiceSchedule>(`/invoice-schedules/${id}`, { signal }),
   createSchedule: (schedule: InvoiceSchedule) => apiClient.post<InvoiceSchedule>('/invoice-schedules', schedule),
   updateSchedule: (id: string, schedule: InvoiceSchedule) => apiClient.put<InvoiceSchedule>(`/invoice-schedules/${id}`, schedule),

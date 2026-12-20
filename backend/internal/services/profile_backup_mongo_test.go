@@ -69,12 +69,15 @@ func TestProfileBackupMongo(t *testing.T) {
 		t.Helper()
 		data, err := service.ExportProfileBackup(ctx, id)
 		check(err)
-		if data.Scope != "profile" || data.ProfileID != id || len(data.Profiles) != 1 || data.Settings.ID.Hex() != id {
+		if data.Version != 5 || data.AccountingEvents == nil || data.Scope != "profile" || data.ProfileID != id || len(data.Profiles) != 1 || data.Settings.ID.Hex() != id {
 			t.Fatal("wrong profile in export")
 		}
 		groups, err := prepareBackup(data)
 		check(err)
 		for name, docs := range groups {
+			if name == accountingCollection && len(docs) == 0 {
+				continue
+			}
 			if len(docs) != 1 {
 				t.Fatalf("expected exactly one %s row, got %d", name, len(docs))
 			}

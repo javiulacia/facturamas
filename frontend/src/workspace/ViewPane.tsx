@@ -9,6 +9,7 @@ import type { Profile } from '../types'
 import { TabContext } from './refresh'
 import { blank, type Action, type Tab } from './tabs'
 import { Launcher } from './Launcher'
+import { accountingRoutes } from '../accounting/routes'
 
 const InvoicesList = lazy(() => import('../pages/InvoicesList'))
 const InvoiceForm = lazy(() => import('../pages/InvoiceForm'))
@@ -21,6 +22,7 @@ const FinancePage = lazy(() => import('../pages/FinancePage'))
 const ClientsPage = lazy(() => import('../pages/ClientsPage'))
 const ContactsPage = lazy(() => import('../pages/ContactsPage'))
 const FiscalCalendarPage = lazy(() => import('../pages/FiscalCalendarPage'))
+const AccountingPage = lazy(() => import('../accounting/AccountingPage'))
 
 // An error in one document must not unmount the other tabs or their drafts.
 class PaneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -121,6 +123,9 @@ export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles,
                   <Route path="/bank-movements" element={<FinancePage kind="bank-movements" profileId={profile.id!} />} />
                   <Route path="/settings" element={<Settings activeProfile={profile} onProfileUpdated={reloadProfiles} openBackups={openBackups} />} />
                   <Route path="/fiscal-calendar" element={<FiscalCalendarPage activeProfile={profile} />} />
+                  {accountingRoutes.map(route =>
+                    <Route key={route} path={route} element={<AccountingPage profile={profile} />} />
+                  )}
                   {(['create', 'view', 'edit'] as const).map(mode => {
                     const suffix = mode === 'create' ? 'new' : mode === 'edit' ? ':id/edit' : ':id'
                     const props = { activeProfile: profile, settings: profile, mode,

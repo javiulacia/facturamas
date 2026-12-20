@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useRead } from '../hooks/useRead'
 import { useForm } from 'react-hook-form'
 import { formResolver } from '../utils/formResolver'
@@ -123,7 +124,9 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, ope
     <header>
       <div>
         <h1>Configuración</h1>
-        <p>{company ? <Building2 /> : <UserRound />}{company ? 'Sociedad' : 'Autónomo'} · {profile.name}</p>
+        <p>{company ? <Building2 /> : <UserRound />}{company ? 'Sociedad' : 'Autónomo'} · {profile.name}
+          <Link className="text-blue-700 hover:underline" to="/accounting-setup">Configuración contable</Link>
+        </p>
       </div>
     </header>
     <nav aria-label="Secciones de configuración">

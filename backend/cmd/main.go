@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 
+	"facturamas-api/internal/accounting"
 	"facturamas-api/internal/config"
 	"facturamas-api/internal/handlers"
 	"facturamas-api/internal/middleware"
@@ -51,6 +53,13 @@ func main() {
 		}
 	}()
 
+	if err := services.RecoverRestore(shutdown, db); err != nil {
+		log.Fatal("No se pudo recuperar una restauración interrumpida. Conserva la carpeta de datos.")
+	}
+	if err := accounting.EnsureIndexes(shutdown, db.Collection(accounting.Collection)); err != nil {
+		log.Fatal("No se pudo preparar el Diario contable.")
+	}
+
 	// Initialize repositories
 	invoiceRepo := repositories.NewMongoInvoiceRepository(db)
 	budgetRepo := repositories.NewMongoBudgetRepository(db)
@@ -63,7 +72,7 @@ func main() {
 	profileService := services.NewProfileService(profileRepo)
 	logoAssetService := services.NewLogoAssetService(cfg.LogoDir)
 	pdfService := services.NewPDFService(cfg.PDFDir, cfg.LogoDir)
-	invoiceService := services.NewInvoiceService(invoiceRepo, profileRepo, profileService, pdfService)
+	invoiceService := services.NewInvoiceService(invoiceRepo, profileRepo, profileService, pdfService, invoiceRepo.AccountingEnabled)
 	budgetService := services.NewBudgetService(budgetRepo, profileService, invoiceService)
 	invoiceScheduleService := services.NewInvoiceScheduleService(scheduleRepo, profileService, invoiceService)
 	settingsService := services.NewSettingsService(profileService, profileRepo, invoiceRepo, budgetRepo, clientRepo, contactRepo, logoAssetService, db, cfg.PDFDir)
@@ -72,6 +81,8 @@ func main() {
 	if err := invoiceScheduleService.GenerateDueInvoices(context.Background()); err != nil {
 		log.Print("No se pudieron procesar todas las facturas programadas. Se reintentará al listar las facturas del perfil.")
 	}
+
+	handlers.ResumeAccounting(shutdown, db)
 
 	// Initialize handlers
 	invoiceHandler := handlers.NewInvoiceHandler(invoiceService, invoiceScheduleService)
@@ -110,19 +121,37 @@ func main() {
 		if macDesktop && c.FullPath() == "/api/settings/backup" {
 			c.Header("X-Facturamas-Instance", os.Getenv("FACTURAMAS_MAC_INSTANCE"))
 		}
-		switch c.FullPath() {
-		case "/api/settings/import-backup", "/api/settings/backup", "/api/settings/sync-profiles",
-			"/api/settings/reset-invoices", "/api/settings/reset-clients", "/api/settings/reset-contacts":
+		path := c.FullPath()
+		write := c.Request.Method != http.MethodGet || path == "/api/settings/backup"
+		if write {
 			requests.Lock()
 			defer requests.Unlock()
-		default:
+		} else {
 			requests.RLock()
 			defer requests.RUnlock()
 		}
+		if services.RestoreNeedsRecovery() {
+			c.AbortWithStatusJSON(503, gin.H{"error": "Reinicia Facturamas para recuperar la restauración interrumpida."})
+			return
+		}
 		c.Next()
+		if write && c.Writer.Status() < 300 {
+			if path == "/api/settings/import-backup" {
+				handlers.ResumeAccounting(shutdown, db)
+			} else if strings.HasPrefix(path, "/api/invoices") || strings.HasPrefix(path, "/api/invoice-schedules") || strings.HasSuffix(path, "/convert-to-invoice") {
+				pid := c.GetHeader("X-Profile-Id")
+				if pid == "" {
+					pid = c.Query("profileId")
+				}
+				if pid != "" && handlers.SyncAccounting(shutdown, db, pid) != nil {
+					log.Print("Revisa las facturas pendientes en Contabilidad.")
+				}
+			}
+		}
 	})
 	api := router.Group("/api")
 	handlers.RegisterFinance(api, db)
+	handlers.RegisterAccounting(api, db)
 	{
 		api.GET("/profiles", profileHandler.ListProfiles)
 		api.POST("/profiles", profileHandler.CreateProfile)
@@ -188,6 +217,7 @@ func main() {
 
 	{
 		schedules := api.Group("/invoice-schedules")
+		schedules.POST("/generate-due", invoiceHandler.GenerateDueInvoicesForProfile)
 		schedules.POST("", invoiceScheduleHandler.CreateSchedule)
 		schedules.GET("", invoiceScheduleHandler.ListSchedules)
 		schedules.POST("/:id/generate-due", invoiceScheduleHandler.GenerateDueInvoices)

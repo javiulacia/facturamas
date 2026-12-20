@@ -48,6 +48,29 @@ function openForm(Form: typeof InvoiceForm, aiDraft?: AssistantDraft, clients: C
 
 const field = (name: string) => document.querySelector<HTMLInputElement>(`[name="${name}"]`)!
 
+test('conserva la clave de emisión cuando se pierde la respuesta del servidor', async () => {
+  openForm(InvoiceForm, draft)
+  await screen.findByText(client.taxId)
+  const keys: string[] = []
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+  try {
+    apiClient.defaults.adapter = async config => {
+      keys.push(String(config.headers.get('Idempotency-Key')))
+      if (keys.length === 1) throw Error('Se perdió la respuesta')
+      return { data: { id: '1' }, status: 201, statusText: 'Created', headers: {}, config }
+    }
+    const submit = screen.getByRole('button', { name: 'Crear factura' })
+    fireEvent.click(submit)
+    await waitFor(() => expect(alert).toHaveBeenCalledOnce())
+    fireEvent.click(submit)
+    await waitFor(() => expect(keys).toHaveLength(2))
+    expect(keys[0]).toMatch(/^[a-f0-9-]{36}$/)
+    expect(keys[1]).toBe(keys[0])
+  } finally {
+    alert.mockRestore()
+  }
+})
+
 test.each(forms)('$action muestra la propuesta, respeta el perfil y solo escribe al confirmar', async ({ Form, action, date }) => {
   const { write, report } = openForm(Form, draft)
   await screen.findByText(client.taxId)

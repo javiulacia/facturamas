@@ -3,12 +3,14 @@ package services
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"math"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -21,20 +23,45 @@ import (
 type InvoiceService struct {
 	// Keep document edits, deletion and cache publication for the same ID
 	// together, without retaining an ever-growing map of per-invoice locks.
-	documents      [256]sync.Mutex
-	invoiceRepo    domain.InvoiceRepository
-	profileRepo    domain.ProfileRepository
-	profileService *ProfileService
-	pdfService     *PDFService
+	documents         [256]sync.Mutex
+	invoiceRepo       domain.InvoiceRepository
+	profileRepo       domain.ProfileRepository
+	profileService    *ProfileService
+	pdfService        *PDFService
+	accountingEnabled func(context.Context, string) (bool, error)
 }
 
-func NewInvoiceService(invoiceRepo domain.InvoiceRepository, profileRepo domain.ProfileRepository, profileService *ProfileService, pdfService *PDFService) *InvoiceService {
-	return &InvoiceService{
+func NewInvoiceService(invoiceRepo domain.InvoiceRepository, profileRepo domain.ProfileRepository, profileService *ProfileService, pdfService *PDFService, enabled ...func(context.Context, string) (bool, error)) *InvoiceService {
+	s := &InvoiceService{
 		invoiceRepo:    invoiceRepo,
 		profileRepo:    profileRepo,
 		profileService: profileService,
 		pdfService:     pdfService,
 	}
+	if len(enabled) > 0 {
+		s.accountingEnabled = enabled[0]
+	}
+	return s
+}
+
+var (
+	ErrInvoiceLocked       = errors.New("La contabilidad de este perfil está activa. Las facturas emitidas se conservan sin cambios. Registra los cobros en Contabilidad.")
+	ErrIdempotencyConflict = errors.New("Esta solicitud ya emitió una factura con otros datos. Revisa el listado antes de volver a emitir.")
+	manualKey              = regexp.MustCompile("^[A-Za-z0-9._:-]{1,128}$")
+)
+
+func (s *InvoiceService) requireEditable(ctx context.Context, profileID string) error {
+	if s.accountingEnabled == nil {
+		return nil
+	}
+	enabled, err := s.accountingEnabled(ctx, profileID)
+	if err != nil {
+		return err
+	}
+	if enabled {
+		return ErrInvoiceLocked
+	}
+	return nil
 }
 
 func (s *InvoiceService) lockDocument(id string) func() {
@@ -46,13 +73,24 @@ func (s *InvoiceService) lockDocument(id string) func() {
 
 // CreateInvoice validates, calculates, and creates an invoice
 func (s *InvoiceService) CreateInvoice(ctx context.Context, profileID string, invoice *domain.Invoice) error {
-	invoice.ScheduledFor = ""
-	return s.createInvoice(ctx, profileID, invoice, "")
+	return s.CreateInvoiceWithKey(ctx, profileID, invoice, "")
 }
 
-// Automated operations use the existing unique MongoDB _id to identify the
-// originating budget or occurrence. A retry after saving an invoice but before
-// advancing the source can recover the same invoice without reissuing it.
+func (s *InvoiceService) CreateInvoiceWithKey(ctx context.Context, profileID string, invoice *domain.Invoice, key string) error {
+	invoice.ScheduledFor = ""
+	source := ""
+	if key != "" {
+		if !manualKey.MatchString(key) {
+			return errors.New("Clave de solicitud de factura no válida.")
+		}
+		source = fmt.Sprintf("manual:%x", sha256.Sum256([]byte(key)))
+	}
+	return s.createInvoice(ctx, profileID, invoice, source)
+}
+
+// The unique _id identifies one request, budget or schedule occurrence per
+// profile. Keep a separate fingerprint so that changing an invoice or paying
+// it later cannot make a retry of the original request issue a second sale.
 func (s *InvoiceService) createInvoice(ctx context.Context, profileID string, invoice *domain.Invoice, source string) error {
 	if err := validateInvoiceInput(invoice); err != nil {
 		return err
@@ -63,23 +101,38 @@ func (s *InvoiceService) createInvoice(ctx context.Context, profileID string, in
 		return err
 	}
 
-	// Only internal callers can choose an automatic invoice identity.
+	if err := s.calculateInvoiceTotals(invoice); err != nil {
+		return err
+	}
 	invoice.ID = primitive.NewObjectID()
 	invoice.CreationKey = source
 	if source != "" {
 		digest := sha256.Sum256([]byte(profile.ID.Hex() + ":" + source))
 		copy(invoice.ID[:], digest[:])
+		if strings.HasPrefix(source, "manual:") {
+			body, err := json.Marshal(domain.Invoice{
+				Client: invoice.Client, Lines: invoice.Lines, Currency: invoice.Currency, Notes: invoice.Notes,
+				IssueDate: invoice.IssueDate, DueDate: invoice.DueDate, BillingUnit: invoice.BillingUnit,
+				Status: normalizeInvoiceStatus(invoice.Status),
+			})
+			if err != nil {
+				return err
+			}
+			invoice.CreationKey += fmt.Sprintf(":%x", sha256.Sum256(body))
+		}
 	}
 	defer s.lockDocument(invoice.ID.Hex())()
 	if source != "" {
 		existing, err := s.invoiceRepo.GetByID(ctx, profile.ID.Hex(), invoice.ID.Hex())
 		switch {
 		case err == nil:
-			if existing.CreationKey != source || existing.ProfileID != profile.ID.Hex() {
+			if existing.CreationKey != invoice.CreationKey || existing.ProfileID != profile.ID.Hex() {
+				if strings.HasPrefix(source, "manual:") {
+					return ErrIdempotencyConflict
+				}
 				return errors.New("el identificador de factura ya está ocupado")
 			}
 			if strings.HasPrefix(source, "budget:") {
-				s.calculateInvoiceTotals(invoice)
 				if invoice.Client != existing.Client || invoice.Currency != existing.Currency ||
 					invoice.BillingUnit != existing.BillingUnit || invoice.Notes != existing.Notes ||
 					!slices.Equal(invoice.Lines, existing.Lines) {
@@ -90,6 +143,16 @@ func (s *InvoiceService) createInvoice(ctx context.Context, profileID string, in
 			return nil
 		case !errors.Is(err, domain.ErrInvoiceNotFound):
 			return err
+		}
+	}
+	if invoice.Status == domain.InvoicePaid {
+		if err := s.requireEditable(ctx, profile.ID.Hex()); err != nil {
+			// A legacy schedule may set "paid". It can still issue its sale,
+			// but must never assert a payment without a recorded settlement.
+			if !errors.Is(err, ErrInvoiceLocked) || !strings.HasPrefix(source, "schedule:") {
+				return err
+			}
+			invoice.Status = domain.InvoiceIssued
 		}
 	}
 	sequence, err := s.invoiceRepo.ReserveSequence(ctx, profile.ID.Hex(), profile.DefaultSeries)
@@ -122,9 +185,6 @@ func (s *InvoiceService) createInvoice(ctx context.Context, profileID string, in
 	if invoice.BillingUnit == "" {
 		invoice.BillingUnit = domain.BillingUnitHours
 	}
-
-	// Calculate totals
-	s.calculateInvoiceTotals(invoice)
 
 	invoice.OriginalPDF = nil
 	invoice.PDFFilename = ""
@@ -192,6 +252,9 @@ func (s *InvoiceService) UpdateInvoice(ctx context.Context, profileID string, id
 		return err
 	}
 
+	if err := s.requireEditable(ctx, profile.ID.Hex()); err != nil {
+		return err
+	}
 	// A payment does not change invoice content, original PDF, or totals.
 	if updates.Status != "" && reflect.DeepEqual(*updates, domain.Invoice{Status: updates.Status}) {
 		if updates.Status != domain.InvoicePaid && updates.Status != domain.InvoiceIssued {
@@ -226,7 +289,9 @@ func (s *InvoiceService) UpdateInvoice(ctx context.Context, profileID string, id
 	existing.PDFFilename = ""
 	existing.NeedsPDF = true
 	// Recalculate totals
-	s.calculateInvoiceTotals(existing)
+	if err := s.calculateInvoiceTotals(existing); err != nil {
+		return err
+	}
 
 	if err := s.invoiceRepo.Update(ctx, id, existing); err != nil {
 		return err
@@ -241,6 +306,9 @@ func (s *InvoiceService) DeleteInvoice(ctx context.Context, profileID string, id
 	defer s.lockDocument(id)()
 	profile, err := s.profileService.ResolveProfile(ctx, profileID)
 	if err != nil {
+		return err
+	}
+	if err := s.requireEditable(ctx, profile.ID.Hex()); err != nil {
 		return err
 	}
 
@@ -418,38 +486,14 @@ func (s *InvoiceService) ensureEmitterData(ctx context.Context, invoice *domain.
 	return nil
 }
 
-func (s *InvoiceService) calculateInvoiceTotals(invoice *domain.Invoice) {
-	calculateTotalsFromLines(
+func (s *InvoiceService) calculateInvoiceTotals(invoice *domain.Invoice) error {
+	return calculateTotalsFromLines(
 		invoice.Lines,
 		&invoice.Subtotal,
 		&invoice.VATAmount,
 		&invoice.WithholdingAmount,
 		&invoice.GrandTotal,
 	)
-}
-
-func calculateTotalsFromLines(lines []domain.InvoiceLine, subtotalOut *float64, vatAmountOut *float64, withholdingAmountOut *float64, grandTotalOut *float64) {
-	subtotal := 0.0
-	vatAmount := 0.0
-	withholdingAmount := 0.0
-
-	for i := range lines {
-		line := &lines[i]
-
-		line.Subtotal = round(line.Quantity * line.UnitPrice)
-		line.VATAmount = round(line.Subtotal * line.VAT / 100)
-		line.WithholdingAmount = round(line.Subtotal * line.Withholding / 100)
-		line.LineTotal = round(line.Subtotal + line.VATAmount - line.WithholdingAmount)
-
-		subtotal += line.Subtotal
-		vatAmount += line.VATAmount
-		withholdingAmount += line.WithholdingAmount
-	}
-
-	*subtotalOut = round(subtotal)
-	*vatAmountOut = round(vatAmount)
-	*withholdingAmountOut = round(withholdingAmount)
-	*grandTotalOut = round(*subtotalOut + *vatAmountOut - *withholdingAmountOut)
 }
 
 func validateInvoiceInput(invoice *domain.Invoice) error {
@@ -512,10 +556,6 @@ func validateInvoiceInput(invoice *domain.Invoice) error {
 	}
 
 	return nil
-}
-
-func round(val float64) float64 {
-	return math.Round(val*100) / 100
 }
 
 func normalizeInvoiceStatus(status domain.InvoiceStatus) domain.InvoiceStatus {

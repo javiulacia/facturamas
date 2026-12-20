@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"facturamas-api/internal/accounting"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -302,19 +303,20 @@ type Counter struct {
 	Value int64  `json:"value" bson:"value"`
 }
 type BackupData struct {
-	Scope         string            `json:"scope,omitempty"`
-	ProfileID     string            `json:"profileId,omitempty"`
-	Schedules     []InvoiceSchedule `json:"schedules"`
-	Expenses      []json.RawMessage `json:"expenses"`
-	BankMovements []json.RawMessage `json:"bankMovements"`
-	Counters      []Counter         `json:"counters"`
-	Assets        []BackupAsset     `json:"assets"`
-	Version       int               `json:"version"`
-	ExportedAt    time.Time         `json:"exportedAt"`
-	Settings      Settings          `json:"settings"`
-	Profiles      []Profile         `json:"profiles"`
-	Clients       []Client          `json:"clients"`
-	Contacts      []Contact         `json:"contacts"`
-	Invoices      []Invoice         `json:"invoices"`
-	Budgets       []Budget          `json:"budgets"`
+	AccountingEvents []accounting.EventRecord `json:"accountingEvents"`
+	Scope            string                   `json:"scope,omitempty"`
+	ProfileID        string                   `json:"profileId,omitempty"`
+	Schedules        []InvoiceSchedule        `json:"schedules"`
+	Expenses         []json.RawMessage        `json:"expenses"`
+	BankMovements    []json.RawMessage        `json:"bankMovements"`
+	Counters         []Counter                `json:"counters"`
+	Assets           []BackupAsset            `json:"assets"`
+	Version          int                      `json:"version"`
+	ExportedAt       time.Time                `json:"exportedAt"`
+	Settings         Settings                 `json:"settings"`
+	Profiles         []Profile                `json:"profiles"`
+	Clients          []Client                 `json:"clients"`
+	Contacts         []Contact                `json:"contacts"`
+	Invoices         []Invoice                `json:"invoices"`
+	Budgets          []Budget                 `json:"budgets"`
 }

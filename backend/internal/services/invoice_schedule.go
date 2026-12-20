@@ -11,7 +11,7 @@ import (
 )
 
 type InvoiceScheduleService struct {
-	// Listing, manual runs and edits all touch the same nextRunDate.
+	// Startup, manual runs and edits all touch the same nextRunDate.
 	generation     sync.Mutex
 	repo           domain.InvoiceScheduleRepository
 	profileService *ProfileService
@@ -57,9 +57,6 @@ func (s *InvoiceScheduleService) CreateSchedule(ctx context.Context, profileID s
 func (s *InvoiceScheduleService) ListSchedules(ctx context.Context, profileID string) ([]domain.InvoiceSchedule, error) {
 	profile, err := s.profileService.ResolveProfile(ctx, profileID)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.generateDueInvoices(ctx, profile.ID.Hex()); err != nil {
 		return nil, err
 	}
 	return s.repo.GetAll(ctx, profile.ID.Hex())
@@ -151,37 +148,46 @@ func (s *InvoiceScheduleService) GenerateDueInvoicesForSchedule(ctx context.Cont
 
 // GenerateDueInvoices checks all profiles on application startup only.
 func (s *InvoiceScheduleService) GenerateDueInvoices(ctx context.Context) error {
-	return s.generateDueInvoices(ctx, "")
+	_, err := s.generateDueInvoices(ctx, "")
+	return err
 }
 
 func (s *InvoiceScheduleService) GenerateDueInvoicesForProfile(ctx context.Context, profileID string) error {
+	_, err := s.GenerateDueCountForProfile(ctx, profileID)
+	return err
+}
+
+func (s *InvoiceScheduleService) GenerateDueCountForProfile(ctx context.Context, profileID string) (int, error) {
 	profile, err := s.profileService.ResolveProfile(ctx, profileID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	return s.generateDueInvoices(ctx, profile.ID.Hex())
 }
 
-func (s *InvoiceScheduleService) generateDueInvoices(ctx context.Context, profileID string) error {
+func (s *InvoiceScheduleService) generateDueInvoices(ctx context.Context, profileID string) (int, error) {
 	s.generation.Lock()
 	defer s.generation.Unlock()
 	now := time.Now()
 	schedules, err := s.repo.GetDueSchedules(ctx, profileID, now)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var failures []error
+	total := 0
 	for i := range schedules {
 		schedule := schedules[i]
 
-		if _, err := s.generateDueInvoicesForSchedule(ctx, &schedule, now); err != nil {
+		count, err := s.generateDueInvoicesForSchedule(ctx, &schedule, now)
+		total += count
+		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return total, ctx.Err()
 			}
 			failures = append(failures, err)
 		}
 	}
-	return errors.Join(failures...)
+	return total, errors.Join(failures...)
 }
 
 func (s *InvoiceScheduleService) generateDueInvoicesForSchedule(ctx context.Context, schedule *domain.InvoiceSchedule, now time.Time) (int, error) {

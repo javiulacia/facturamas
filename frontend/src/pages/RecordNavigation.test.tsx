@@ -48,6 +48,7 @@ function openList({ path, record }: typeof sections[number], failRead = false) {
     const { method, url } = config
     let data
     if (method === 'get' && url === '/profiles') data = [profile]
+    else if (method === 'post' && url === '/invoice-schedules/generate-due') data = {}
     else if (method === 'get' && url === path) data = [record]
     else if (method === 'post' && url === path) {
       const payload = JSON.parse(config.data)

@@ -271,7 +271,8 @@ export default function InvoicesList({ activeProfile }: InvoicesListProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Mis Facturas</h1>
-          {activeProfile && <p className="mt-2 text-sm text-gray-500">Mostrando las facturas de {activeProfile.name}.</p>}
+          {activeProfile && <p className="mt-2 text-sm text-gray-500">{activeProfile.name} · <Link to="/settlements"
+            className="text-blue-700 hover:underline">Revisar cobros</Link></p>}
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <input

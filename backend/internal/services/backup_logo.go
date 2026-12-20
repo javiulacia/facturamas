@@ -78,7 +78,18 @@ func (s *SettingsService) restoreProfileLogo(b *domain.BackupData) (string, erro
 			return "", errors.New("almacenamiento de logotipos no disponible")
 		}
 		path := filepath.Join(s.logoAssets.logoDir, a.Filename)
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		// Publish only complete, flushed files. An interrupted write cannot
+		// leave a partial image blocking the next restore at its final name.
+		f, err := os.CreateTemp(s.logoAssets.logoDir, ".restore-logo-*")
+		if err != nil {
+			return "", err
+		}
+		defer os.Remove(f.Name())
+		_, writeErr := f.Write(a.Data)
+		if err := errors.Join(writeErr, f.Sync(), f.Close()); err != nil {
+			return "", err
+		}
+		err = os.Link(f.Name(), path)
 		if os.IsExist(err) {
 			data, err := readBackupLogo(path)
 			if err != nil || !bytes.Equal(data, a.Data) {
@@ -89,8 +100,11 @@ func (s *SettingsService) restoreProfileLogo(b *domain.BackupData) (string, erro
 		if err != nil {
 			return "", err
 		}
-		_, writeErr := f.Write(a.Data)
-		return path, errors.Join(writeErr, f.Close())
+		dir, err := os.Open(s.logoAssets.logoDir)
+		if err != nil {
+			return path, err
+		}
+		return path, errors.Join(dir.Sync(), dir.Close())
 	}
 	return "", nil
 }

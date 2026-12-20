@@ -76,7 +76,7 @@ function readSchedules(file, invalid) {
   }
 }
 
-// This small, local settings file contains only schedule metadata. A crash
+// This local file holds the schedule and its optional macOS directory grant. A crash
 // must leave either the previous complete schedule or the new one on disk.
 function persist(file, data) {
   const tmp = file + '.' + randomUUID() + '.tmp'
@@ -105,7 +105,8 @@ export function createBackupScheduler({ file, writeBackup, now = Date.now }) {
     validateId(id)
     schedules ??= readSchedules(file, invalid)
     if (invalid.has(id)) return { ...initial, running: false, error: invalidSchedule }
-    const entry = schedules[id] ?? initial
+    // Never return the persistent sandbox authorization to the renderer.
+    const { bookmark: _bookmark, ...entry } = schedules[id] ?? initial
     const error = entry.error || (unsaved.has(id) ? saveError : null)
     return { ...entry, error, running: pending.has(id) }
   }
@@ -138,7 +139,12 @@ export function createBackupScheduler({ file, writeBackup, now = Date.now }) {
     timer.unref?.()
   }
 
-  function save(id, config) {
+  function bookmarkFor(id) {
+    validateId(id)
+    if (!invalid.has(id)) return schedules?.[id]?.bookmark
+  }
+
+  function save(id, config, bookmark) {
     const previous = get(id)
     if (previous.running) throw Error('Espera a que termine la copia en curso.')
     validateConfig(config)
@@ -149,6 +155,7 @@ export function createBackupScheduler({ file, writeBackup, now = Date.now }) {
     // Fixing the destination of a failed backup must not skip the overdue job.
     const nextRun = !config.enabled ? null : unchanged ? previous.nextRun : nextOccurrence(config, now())
     const entry = { ...config, nextRun, lastSuccess: previous.lastSuccess, lastFile: previous.lastFile, error: null }
+    if (bookmark) entry.bookmark = bookmark
     persist(file, { ...schedules, [id]: entry })
     schedules[id] = entry
     invalid.delete(id)
@@ -163,7 +170,7 @@ export function createBackupScheduler({ file, writeBackup, now = Date.now }) {
     const entry = { ...(schedules[id] ?? initial) }
     const started = now()
     try {
-      const filename = await writeBackup(id, entry.folder)
+      const filename = await writeBackup(id, entry.folder, entry.bookmark)
       if (!filename || typeof filename !== 'string') throw Error('No se pudo crear el archivo de copia.')
       entry.lastFile = filename
       entry.lastSuccess = now()
@@ -230,5 +237,5 @@ export function createBackupScheduler({ file, writeBackup, now = Date.now }) {
     return Promise.allSettled(pending.values()).finally(flush)
   }
 
-  return { start, stop, get, save, runNow }
+  return { start, stop, get, save, runNow, bookmarkFor }
 }

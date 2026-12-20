@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"facturamas-api/internal/accounting"
 	"facturamas-api/internal/domain"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -72,6 +73,11 @@ func backupFilter(b *domain.BackupData, name string) bson.M {
 }
 
 func (s *SettingsService) exportExtras(ctx context.Context, b *domain.BackupData) error {
+	events, err := readBackupHistory(ctx, s.db, b)
+	if err != nil {
+		return err
+	}
+	b.AccountingEvents = events
 	for name, target := range map[string]any{"invoice_schedules": &b.Schedules, "counters": &b.Counters} {
 		cur, err := s.db.Collection(name).Find(ctx, backupFilter(b, name))
 		if err != nil {
@@ -133,16 +139,22 @@ func validateAsset(a *domain.BackupAsset) error {
 }
 
 func prepareBackup(b *domain.BackupData) (map[string][]any, error) {
-	if b == nil || b.Version < 1 || b.Version > 4 || len(b.Profiles) == 0 {
+	if b == nil || b.Version < 1 || b.Version > 5 || len(b.Profiles) == 0 {
 		return nil, errors.New("versión o perfiles de la copia no válidos")
 	}
+	if b.Version == 5 && b.AccountingEvents == nil || b.Version < 5 && len(b.AccountingEvents) > 0 {
+		return nil, errors.New("la versión de la copia no corresponde a su historial contable")
+	}
 	if b.Scope != "" || b.ProfileID != "" {
-		if b.Scope != "profile" || b.Version != 4 || len(b.Profiles) != 1 || b.Profiles[0].ID.IsZero() ||
+		if b.Scope != "profile" || b.Version < 4 || len(b.Profiles) != 1 || b.Profiles[0].ID.IsZero() ||
 			b.ProfileID != b.Profiles[0].ID.Hex() || b.Settings.ID != b.Profiles[0].ID {
 			return nil, errors.New("los datos de la copia no coinciden con el perfil indicado")
 		}
 	}
-	groups := map[string][]any{"profiles": {}, "invoices": {}, "clients": {}, "contacts": {}, "budgets": {}, "invoice_schedules": {}, "expenses": {}, "bank_movements": {}, "counters": {}}
+	groups := make(map[string][]any, len(backupCollections))
+	for _, name := range backupCollections {
+		groups[name] = nil
+	}
 	profiles := map[string]bool{}
 	defaultID := ""
 	for i := range b.Profiles {
@@ -150,14 +162,29 @@ func prepareBackup(b *domain.BackupData) (map[string][]any, error) {
 		if err := validateSettings((*domain.Settings)(p)); err != nil {
 			return nil, fmt.Errorf("perfil %d: %w", i+1, err)
 		}
+		if p.ID.IsZero() && b.Version == 5 {
+			return nil, errors.New("falta el identificador de un perfil")
+		}
 		if p.ID.IsZero() {
 			p.ID = primitive.NewObjectID()
+		}
+		if profiles[p.ID.Hex()] {
+			return nil, errors.New("perfil duplicado en la copia")
 		}
 		profiles[p.ID.Hex()] = true
 		if p.IsDefault {
 			defaultID = p.ID.Hex()
 		}
 		groups["profiles"] = append(groups["profiles"], p)
+	}
+	for _, event := range b.AccountingEvents {
+		if !profiles[event.ProfileID] {
+			return nil, errors.New("el historial contable pertenece a otro perfil")
+		}
+		groups[accountingCollection] = append(groups[accountingCollection], event)
+	}
+	if err := accounting.ValidateHistory(b.AccountingEvents); err != nil {
+		return nil, err
 	}
 	if defaultID == "" && b.Scope == "" {
 		defaultID = b.Profiles[0].ID.Hex()
@@ -270,6 +297,9 @@ func prepareBackup(b *domain.BackupData) (map[string][]any, error) {
 	if len(assets) > 0 {
 		return nil, errors.New("adjuntos sin registro asociado o de tipo desconocido")
 	}
+	if err := checkHistorySources(b, groups); err != nil {
+		return nil, err
+	}
 	return groups, nil
 }
 
@@ -296,9 +326,9 @@ func restoreProfileIdentity(incoming *domain.Profile, current []domain.Profile) 
 	return nil
 }
 
-// Standalone MongoDB does not support transactions across collections.
-// Populate temporary collections first and keep each previous collection
-// until all renames succeed. The HTTP layer serializes backup/restore.
+// The HTTP layer serializes backup/restore with API requests. Check continuity
+// against the live database before staging and keep the original collections
+// until every replacement and its indexes have been installed.
 func (s *SettingsService) ImportBackup(ctx context.Context, b *domain.BackupData) (err error) {
 	groups, err := prepareBackup(b)
 	if err != nil {
@@ -313,50 +343,40 @@ func (s *SettingsService) ImportBackup(ctx context.Context, b *domain.BackupData
 			return err
 		}
 	}
-	prefix := "restore_" + primitive.NewObjectID().Hex() + "_"
 	db := s.db
-	var staged, old, installed []string
-	var createdLogo string
-	rename := func(ctx context.Context, from, to string) error {
-		return db.Client().Database("admin").RunCommand(ctx, bson.D{{Key: "renameCollection", Value: db.Name() + "." + from}, {Key: "to", Value: db.Name() + "." + to}}).Err()
+	if err := checkBackupContinuity(ctx, db, b); err != nil {
+		return err
 	}
-	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		if err != nil {
-			if createdLogo != "" {
-				err = errors.Join(err, os.Remove(createdLogo))
-			}
-			for _, name := range installed {
-				err = errors.Join(err, db.Collection(name).Drop(cleanup))
-			}
-			for _, name := range old {
-				err = errors.Join(err, rename(cleanup, prefix+"old_"+name, name))
-			}
-		} else {
-			for _, name := range old {
-				_ = db.Collection(prefix + "old_" + name).Drop(cleanup)
-			}
-		}
-		for _, name := range staged {
-			_ = db.Collection(prefix + name).Drop(cleanup)
-		}
-	}()
-	existing, err := db.ListCollectionNames(ctx, bson.M{})
+	journal, err := beginRestore(ctx, db)
 	if err != nil {
 		return err
 	}
-	for name, rows := range groups {
-		if err = db.CreateCollection(ctx, prefix+name); err != nil {
+	var createdLogo string
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		committed, recoveryErr := finishRestore(cleanup, db)
+		if recoveryErr != nil {
+			restoreBlocked.Store(true)
+			err = errors.Join(err, fmt.Errorf("reinicia Facturamas para completar la recuperación: %w", recoveryErr))
+		} else if committed {
+			// A lost acknowledgement after a durable commit is still a success.
+			err = nil
+		} else if createdLogo != "" {
+			err = errors.Join(err, os.Remove(createdLogo))
+		}
+	}()
+	for _, name := range backupCollections {
+		target := journal.staged(name)
+		if err = db.CreateCollection(ctx, target); err != nil {
 			return err
 		}
-		staged = append(staged, name)
-		if b.Scope == "profile" {
-			// Keep other profiles as raw BSON, including unknown fields and
+		if b.Scope == "profile" && journal.Original[name] {
+			// Keep all other profiles as raw BSON, including unknown fields and
 			// embedded PDFs. A conflicting _id fails in staging before commit.
 			cursor, copyErr := db.Collection(name).Aggregate(ctx, bson.A{
 				bson.M{"$match": bson.M{"$nor": bson.A{backupFilter(b, name)}}},
-				bson.M{"$out": prefix + name},
+				bson.M{"$out": target},
 			})
 			if copyErr != nil {
 				return fmt.Errorf("no se pudo conservar %s: %w", name, copyErr)
@@ -365,9 +385,14 @@ func (s *SettingsService) ImportBackup(ctx context.Context, b *domain.BackupData
 				return err
 			}
 		}
-		if len(rows) > 0 {
-			if _, err = db.Collection(prefix+name).InsertMany(ctx, rows); err != nil {
+		if rows := groups[name]; len(rows) > 0 {
+			if _, err = db.Collection(target).InsertMany(ctx, rows); err != nil {
 				return fmt.Errorf("%s: %w", name, err)
+			}
+		}
+		if name == accountingCollection {
+			if err := accounting.EnsureIndexes(ctx, db.Collection(target)); err != nil {
+				return err
 			}
 		}
 	}
@@ -379,20 +404,5 @@ func (s *SettingsService) ImportBackup(ctx context.Context, b *domain.BackupData
 	}
 	commit, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	for _, name := range staged {
-		for _, current := range existing {
-			if current == name {
-				if err = rename(commit, name, prefix+"old_"+name); err != nil {
-					return err
-				}
-				old = append(old, name)
-				break
-			}
-		}
-		if err = rename(commit, prefix+name, name); err != nil {
-			return err
-		}
-		installed = append(installed, name)
-	}
-	return nil
+	return journal.install(commit, db)
 }

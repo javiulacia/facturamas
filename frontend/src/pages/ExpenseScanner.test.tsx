@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AvailabilityContext, setEnabled, type Bridge } from '../assistant/model'
 import { apiClient } from '../services/api'
@@ -38,7 +39,7 @@ async function setup(bridge: Bridge, enabled = true, initial: object[] = []) {
   const screenFor = (profileId: string) =>
     <AvailabilityContext.Provider value={{ status: { available: true }, refresh: vi.fn() }}>
       <TabContext.Provider value={{ active: true, report }}>
-        <FinancePage profileId={profileId} kind="expenses" />
+        <MemoryRouter><FinancePage profileId={profileId} kind="expenses" /></MemoryRouter>
       </TabContext.Provider>
     </AvailabilityContext.Provider>
   const { rerender } = render(screenFor(id))

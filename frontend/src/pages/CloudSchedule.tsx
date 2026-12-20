@@ -3,7 +3,6 @@ import { CalendarClock, Cloud, CloudUpload, Folder, RefreshCw } from 'lucide-rea
 import type { BackupConfig, BackupState } from '../types/backup'
 import { TabContext } from '../workspace/refresh'
 
-const api = window.invoicesDesktop?.backups
 const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 const format = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -18,17 +17,21 @@ interface Props {
 }
 
 export default function CloudSchedule({ profileId, visible, onDirty }: Props) {
+  const api = window.invoicesDesktop?.backups
+  const mas = import.meta.env.VITE_MAC_APP_STORE === '1'
   const { active } = useContext(TabContext)
   const [state, setState] = useState<BackupState>()
   const [draft, setDraft] = useState<BackupConfig>()
   const [available, setAvailable] = useState(false)
+  const [selection, setSelection] = useState<string>()
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [statusError, setStatusError] = useState('')
   const [message, setMessage] = useState('')
   const revision = useRef(0)
   const config = draft ?? state
-  const dirty = !!state && !!draft && JSON.stringify(configOf(state)) !== JSON.stringify(draft)
+  const dirty = !!state && !!draft && (!!selection || JSON.stringify(configOf(state)) !== JSON.stringify(draft))
+  const ready = available || !!selection
   const running = !!busy || !!state?.running
   const pending = state?.nextRun && state.nextRun <= Date.now()
   useEffect(() => onDirty(dirty), [dirty, onDirty])
@@ -44,11 +47,15 @@ export default function CloudSchedule({ profileId, visible, onDirty }: Props) {
     try {
       if (action === 'choose') {
         const result = await api.choose(profileId)
+        if (seq !== revision.current) return
         if ('error' in result) throw Error(result.error)
-        if (result.folder !== null) change({ folder: result.folder })
+        if (result.folder !== null) {
+          setSelection(result.selection)
+          change({ folder: result.folder })
+        }
         return
       }
-      const result = action === 'save' ? await api.save(profileId, configOf(config!))
+      const result = action === 'save' ? await api.save(profileId, configOf(config!), selection)
         : action === 'run' ? await api.run(profileId) : await api.status(profileId, action === 'refresh')
       if (seq !== revision.current) return
       if ('error' in result) throw Error(result.error)
@@ -57,6 +64,7 @@ export default function CloudSchedule({ profileId, visible, onDirty }: Props) {
       setStatusError('')
       if (action === 'save') {
         setDraft(undefined)
+        setSelection(undefined)
         setMessage(result.state.enabled ? 'Programación guardada.' : 'Preferencias guardadas. Programación desactivada.')
       }
       if (action === 'run' && !result.state.error) setMessage('Copia guardada en la carpeta de iCloud Drive.')
@@ -88,7 +96,7 @@ export default function CloudSchedule({ profileId, visible, onDirty }: Props) {
       <h2><Cloud />iCloud Drive</h2>
       {api && <button type="button" className="prefs-link" title="Comprobar disponibilidad"
         aria-label="Comprobar disponibilidad de iCloud Drive" disabled={running} onClick={() => request('refresh')}>
-        <RefreshCw size={15} />{!state ? 'Comprobar' : available ? 'Disponible' : 'No disponible'}
+        <RefreshCw size={15} />{!state ? 'Comprobar' : selection ? 'Pendiente de guardar' : available ? 'Disponible' : mas ? 'Sin acceso' : 'No disponible'}
       </button>}
     </div>
     {!api && <p>La programación en iCloud Drive está disponible en la aplicación para Mac.</p>}
@@ -96,12 +104,14 @@ export default function CloudSchedule({ profileId, visible, onDirty }: Props) {
     {state && config && <form onSubmit={event => { event.preventDefault(); if (dirty && !running) void request('save') }}>
       <div className="prefs-row prefs-toggle">
         <label><input type="checkbox" role="switch" checked={config.enabled}
-          disabled={running || (!available && !config.enabled)} onChange={event => change({ enabled: event.target.checked })} />
+          disabled={running || (!ready && !config.enabled)} onChange={event => change({ enabled: event.target.checked })} />
           <span />Programar copias</label>
         {state.running && <span role="status">Creando copia…</span>}
       </div>
-      {!available && <p className="prefs-warning">Comprueba que iCloud Drive está activo en este Mac y que Facturamas tiene acceso a la carpeta.</p>}
-      <fieldset disabled={running || !available} className="prefs-schedule">
+      {!ready && (mas
+        ? <p>Elige una carpeta en iCloud Drive y guarda la programación para autorizar las copias de este perfil.</p>
+        : <p className="prefs-warning">Comprueba que iCloud Drive está activo en este Mac y que Facturamas tiene acceso a la carpeta.</p>)}
+      <fieldset disabled={running || (!mas && !available)} className="prefs-schedule">
         {config.enabled && <>
           <div className="prefs-grid">
             <label>Frecuencia
@@ -130,7 +140,7 @@ export default function CloudSchedule({ profileId, visible, onDirty }: Props) {
         <div className="prefs-folder">
           <span>Carpeta de destino</span>
           <div className="prefs-row">
-            <span><Folder size={16} />iCloud Drive{config.folder && ' / ' + config.folder}</span>
+            <span><Folder size={16} />{mas && !ready ? 'Elige una carpeta' : 'iCloud Drive' + (config.folder && ' / ' + config.folder)}</span>
             <button type="button" className="prefs-btn" onClick={() => request('choose')}>Elegir carpeta</button>
           </div>
           <p>Subcarpeta exclusiva de este perfil · Perfil-{profileId}</p>
@@ -144,10 +154,10 @@ export default function CloudSchedule({ profileId, visible, onDirty }: Props) {
       {state.lastFile && <p className="prefs-file">{state.lastFile}</p>}
       {state.error && <p className="prefs-warning" role="alert">{state.error} {pending ? 'Se volverá a intentar automáticamente.' : ''}</p>}
       <div className="prefs-actions">
-        <button type="submit" className="prefs-btn primary" disabled={!dirty || running || (!available && config.enabled)}>
+        <button type="submit" className="prefs-btn primary" disabled={!dirty || running || (!ready && config.enabled)}>
           <CalendarClock />{busy === 'save' ? 'Guardando…' : 'Guardar programación'}
         </button>
-        {dirty ? <button className="prefs-btn" type="button" disabled={running} onClick={() => { setDraft(undefined); setError('') }}>Descartar</button>
+        {dirty ? <button className="prefs-btn" type="button" disabled={running} onClick={() => { setDraft(undefined); setSelection(undefined); setError('') }}>Descartar</button>
           : <button className="prefs-btn" type="button" disabled={running || !available} onClick={() => request('run')}>
             <CloudUpload />{busy === 'run' ? 'Creando…' : 'Hacer copia ahora'}
           </button>}

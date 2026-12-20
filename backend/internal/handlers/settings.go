@@ -101,11 +101,12 @@ func (h *SettingsHandler) ExportBackup(c *gin.Context) {
 
 	filename := fmt.Sprintf("facturamas-backup-%s.json", backup.ExportedAt.Format("2006-01-02"))
 	if backup.Scope == "profile" {
-		c.Header("Access-Control-Expose-Headers", "X-Facturamas-Profile-Id, X-Facturamas-Profile-Name")
+		c.Header("Access-Control-Expose-Headers", "X-Facturamas-Profile-Id, X-Facturamas-Profile-Name, X-Facturamas-Backup-Version")
 		c.Header("X-Facturamas-Profile-Id", backup.ProfileID)
 		c.Header("X-Facturamas-Profile-Name", url.PathEscape(backup.Profiles[0].Name))
 		filename = fmt.Sprintf("facturamas-%s-%s.json", backup.ProfileID, backup.ExportedAt.Format("2006-01-02-150405"))
 	}
+	c.Header("X-Facturamas-Backup-Version", fmt.Sprint(backup.Version))
 	c.Header("Cache-Control", "no-store")
 	c.Header("Content-Type", "application/json")
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))

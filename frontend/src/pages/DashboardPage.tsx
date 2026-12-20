@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight, ChartColumn, ChevronLeft, ChevronRight, FilePlus2, FileText,
-  Import, Plus, Table2, UserPlus,
+  Import, Plus, Table2, UserPlus, BookOpen,
 } from 'lucide-react'
 import { useRefreshOnChange } from '../workspace/refresh'
 import { budgetsAPI, invoicesAPI, invoiceSchedulesAPI } from '../services/api'
@@ -164,6 +164,7 @@ function Welcome({ showSummary }: { showSummary: () => void }) {
         <Link to="/invoices/new"><FilePlus2 />Crear una factura</Link>
         <Link to="/budgets/new"><FileText />Preparar un presupuesto</Link>
         <Link to="/clients/new"><UserPlus />Añadir un cliente</Link>
+        <Link to="/accounting"><BookOpen />Abrir contabilidad</Link>
         <Link to="/settings#backups"><Import />Importar una copia de seguridad</Link>
       </div>
       <button className="overview-link" onClick={showSummary}>Ver resumen anual <ArrowRight /></button>
@@ -272,6 +273,7 @@ export default function DashboardPage({ activeProfile }: DashboardPageProps) {
       <div className="overview-heading">
         <h1>Resumen anual</h1>
         <div className="overview-controls">
+          <Link className="overview-link" to="/accounting">Revisión contable <ArrowRight /></Link>
           {currencies.length > 1 && <select aria-label="Moneda" value={currency} onChange={event => setSelectedCurrency(event.target.value)}>
             {currencies.map(code => <option key={code}>{code}</option>)}
           </select>}

@@ -20,7 +20,7 @@ interface FiscalSection {
 
 const selfEmployedSections: FiscalSection[] = [
   {
-    title: 'Obligaciones trimestrales del autonomo societario',
+    title: 'Fechas trimestrales de referencia para autónomos',
     note: 'Aplican cuando facturas como persona fisica. Algunas solo corresponden si tienes empleados, alquiler con retencion u operaciones intracomunitarias.',
     deadlines: [
       {
@@ -84,7 +84,7 @@ const selfEmployedSections: FiscalSection[] = [
         period: 'Madrid - IAE',
         dueDate: 'Normalmente exento para personas fisicas',
         models: ['IAE'],
-        details: 'Como autonomo societario, por regla general no tienes recibo municipal de IAE personal en Madrid porque las personas fisicas estan exentas.',
+        details: 'Consulta la información municipal de Madrid para tu actividad.',
         optional: true,
       },
     ],
@@ -241,10 +241,10 @@ function DeadlineCard({ deadline }: { deadline: FiscalDeadline }) {
 
 export default function FiscalCalendarPage({ activeProfile }: FiscalCalendarPageProps) {
   const isCompanyProfile = activeProfile?.type === 'company'
-  const title = isCompanyProfile ? 'Calendario fiscal de la sociedad' : 'Calendario fiscal del autonomo societario'
+  const title = isCompanyProfile ? 'Calendario fiscal de la sociedad' : 'Calendario fiscal del autónomo'
   const intro = isCompanyProfile
-    ? 'Resumen de fechas y modelos habituales para una sociedad en regimen general y con cierre a 31 de diciembre.'
-    : 'Resumen de fechas y modelos habituales cuando el perfil personal factura como autonomo societario.'
+    ? 'Fechas de referencia para sociedades con cierre a 31 de diciembre.'
+    : 'Fechas orientativas. Comprueba qué modelos corresponden a tu actividad y régimen.'
   const sections = isCompanyProfile ? companySections : selfEmployedSections
 
   return (
@@ -261,8 +261,9 @@ export default function FiscalCalendarPage({ activeProfile }: FiscalCalendarPage
       </section>
 
       <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900">
-        Este bloque es una guia operativa para trabajar dentro de la app. Si tienes casuisticas especiales, cierres de ejercicio no estandar,
-        REDEME, grupo de IVA o dudas de encaje fiscal, conviene validarlo con tu asesoria antes de presentar modelos.
+        Esta guía recoge fechas de 2026 y no se adapta a la configuración contable del perfil.
+        {new Date().getFullYear() !== 2026 && ' El calendario corresponde a otro ejercicio.'}
+        {' '}Verifica las fechas de tu ejercicio en las fuentes oficiales antes de presentar modelos.
       </section>
 
       {sections.map((section) => (

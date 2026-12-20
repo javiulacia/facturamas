@@ -68,6 +68,7 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
   const isEditing = mode === 'edit'
   const draft = mode === 'create' ? aiDraft : undefined
   const autoDueDate = useRef(true)
+  const issuanceKey = useRef<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [pdfUrl, setPdfUrl] = useState('')
   const [showClientResults, setShowClientResults] = useState(false)
@@ -104,7 +105,7 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
   const values = watch()
   useTabStatus(mode !== 'view' && (isDirty || !!draft), values.number)
   const isServiceBilling = values.billingUnit === 'service'
-  const { lines, totals, grandTotal } = previewDocument(values.lines, isServiceBilling, isCompanyProfile)
+  const { lines, totals, grandTotal } = previewDocument(values.lines, isServiceBilling, isCompanyProfile, isReadOnly ? values : undefined)
 
   const filteredClients = useMemo(() => {
     const term = clientSearch.trim().toLowerCase()
@@ -172,7 +173,10 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
         return
       }
 
-      const response = await invoicesAPI.createInvoice(invoiceData)
+      // Reuse the key on double submit and after a lost response. A different
+      // payload with the same key is rejected if the sale already exists.
+      issuanceKey.current ??= crypto.randomUUID()
+      const response = await invoicesAPI.createInvoice(invoiceData, issuanceKey.current)
       if (response.data?.id) {
         navigate(`/invoices/${response.data.id}`, { replace: true })
       } else {

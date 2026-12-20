@@ -14,7 +14,13 @@ export function newLine(profile: BillingProfile | null): InvoiceLine {
 
 // Match calculateTotalsFromLines in Go. Taxes are rounded per line, not on the
 // sum of the unrounded amounts. Empty numeric fields only preview as zero.
-export function previewDocument(lines: InvoiceLine[], service: boolean, company: boolean) {
+export function previewDocument(lines: InvoiceLine[], service: boolean, company: boolean, saved?: Invoice | Budget) {
+  // Viewing a historical document must display its original figures, even
+  // when today's rounding or the profile's withholding settings differ.
+  if (saved && saved.grandTotal != null) {
+    const { subtotal = 0, vatAmount = 0, withholdingAmount = 0, grandTotal } = saved
+    return { lines, totals: { subtotal, vatAmount, withholdingAmount }, grandTotal }
+  }
   let subtotal = 0
   let vatAmount = 0
   let withholdingAmount = 0
@@ -24,13 +30,13 @@ export function previewDocument(lines: InvoiceLine[], service: boolean, company:
     const vat = line.vat || 0
     const withholding = company ? 0 : line.withholding || 0
     const amounts = calculateLineAmounts(quantity, unitPrice, vat, withholding)
-    subtotal += amounts.subtotal
-    vatAmount += amounts.vatAmount
-    withholdingAmount += amounts.withholdingAmount
+    subtotal += Math.round(amounts.subtotal * 100)
+    vatAmount += Math.round(amounts.vatAmount * 100)
+    withholdingAmount += Math.round(amounts.withholdingAmount * 100)
     return { ...line, quantity, unitPrice, vat, withholding, ...amounts }
   })
-  const totals = { subtotal: round(subtotal), vatAmount: round(vatAmount), withholdingAmount: round(withholdingAmount) }
-  return { lines: calculated, totals, grandTotal: round(totals.subtotal + totals.vatAmount - totals.withholdingAmount) }
+  const totals = { subtotal: subtotal / 100, vatAmount: vatAmount / 100, withholdingAmount: withholdingAmount / 100 }
+  return { lines: calculated, totals, grandTotal: (subtotal + vatAmount - withholdingAmount) / 100 }
 }
 
 export function totalsByCurrency(documents: (Invoice | Budget)[]) {

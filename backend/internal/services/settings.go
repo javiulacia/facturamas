@@ -184,7 +184,7 @@ func (s *SettingsService) exportBackup(ctx context.Context, profiles []domain.Pr
 		currentSettings = domain.Settings(profiles[0])
 	}
 
-	backup := &domain.BackupData{Version: 4, ExportedAt: primitive.NewObjectID().Timestamp(), Settings: currentSettings, Profiles: profiles, Clients: clients, Contacts: contacts, Invoices: invoices, Budgets: budgets}
+	backup := &domain.BackupData{Version: 5, ExportedAt: primitive.NewObjectID().Timestamp(), Settings: currentSettings, Profiles: profiles, Clients: clients, Contacts: contacts, Invoices: invoices, Budgets: budgets}
 	if profileID != "" {
 		backup.Scope, backup.ProfileID = "profile", profileID
 	}
@@ -195,11 +195,11 @@ func (s *SettingsService) exportBackup(ctx context.Context, profiles []domain.Pr
 		if err := s.exportProfileLogo(backup); err != nil {
 			return nil, err
 		}
-		// In particular, verify ownership in the original finance JSON, the
-		// embedded issuer snapshots and attachment references before export.
-		if _, err := prepareBackup(backup); err != nil {
-			return nil, err
-		}
+	}
+	// Verify ownership in finance JSON, issuer snapshots, accounting history
+	// and attachments before writing a backup that could not be restored.
+	if _, err := prepareBackup(backup); err != nil {
+		return nil, err
 	}
 	return backup, nil
 }

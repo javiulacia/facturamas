@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"facturamas-api/internal/accounting"
 	"facturamas-api/internal/domain"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -23,6 +24,10 @@ func NewMongoInvoiceRepository(db *mongo.Database) *MongoInvoiceRepository {
 	return &MongoInvoiceRepository{
 		collection: db.Collection("invoices"),
 	}
+}
+
+func (r *MongoInvoiceRepository) AccountingEnabled(ctx context.Context, profileID string) (bool, error) {
+	return accounting.Enabled(ctx, r.collection.Database(), profileID)
 }
 
 func (r *MongoInvoiceRepository) Create(ctx context.Context, invoice *domain.Invoice) error {
@@ -213,6 +218,11 @@ func (r *MongoInvoiceRepository) Delete(ctx context.Context, profileID, id strin
 func (r *MongoInvoiceRepository) DeleteAll(ctx context.Context, profileID string) error {
 	if _, err := primitive.ObjectIDFromHex(profileID); err != nil {
 		return err
+	}
+	if enabled, err := r.AccountingEnabled(ctx, profileID); err != nil {
+		return err
+	} else if enabled {
+		return errors.New("No se pueden reiniciar las facturas ni su numeración mientras la contabilidad esté activa.")
 	}
 	if _, err := r.collection.DeleteMany(ctx, bson.M{"profileId": profileID}); err != nil {
 		return err

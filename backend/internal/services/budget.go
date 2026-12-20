@@ -61,13 +61,15 @@ func (s *BudgetService) CreateBudget(ctx context.Context, profileID string, budg
 		budget.BillingUnit = domain.BillingUnitHours
 	}
 
-	calculateTotalsFromLines(
+	if err := calculateTotalsFromLines(
 		budget.Lines,
 		&budget.Subtotal,
 		&budget.VATAmount,
 		&budget.WithholdingAmount,
 		&budget.GrandTotal,
-	)
+	); err != nil {
+		return err
+	}
 
 	return s.budgetRepo.Create(ctx, budget)
 }
@@ -119,13 +121,15 @@ func (s *BudgetService) UpdateBudget(ctx context.Context, profileID string, id s
 	}
 	existing.ProfileID = profile.ID.Hex()
 
-	calculateTotalsFromLines(
+	if err := calculateTotalsFromLines(
 		existing.Lines,
 		&existing.Subtotal,
 		&existing.VATAmount,
 		&existing.WithholdingAmount,
 		&existing.GrandTotal,
-	)
+	); err != nil {
+		return err
+	}
 
 	return s.budgetRepo.Update(ctx, id, existing)
 }

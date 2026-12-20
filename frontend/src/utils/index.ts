@@ -33,12 +33,33 @@ export const round = (val: number): number => {
   return Math.sign(val) * Math.round(Math.abs(val) * 100) / 100
 }
 
-// Local calculations for UX preview (actual values come from backend)
+// Mirror Go's decimal arithmetic, including scientific notation, discounts
+// and ties rounded away from zero. Never multiply a binary float by a rate.
+function decimal(value: number) {
+  const [digits, exponent = '0'] = (Number.isFinite(value) ? value : 0).toString().split('e')
+  const [whole, fraction = ''] = digits.split('.')
+  const places = fraction.length - Number(exponent)
+  return {
+    n: BigInt(whole + fraction) * 10n ** BigInt(Math.max(-places, 0)),
+    d: 10n ** BigInt(Math.max(places, 0)),
+  }
+}
+
+function roundedInteger(n: bigint, d: bigint) {
+  return (n + (n < 0n ? -d : d) / 2n) / d
+}
+
 export function calculateLineAmounts(quantity: number, unitPrice: number, vat: number, withholding: number) {
-  const subtotal = round(quantity * unitPrice)
-  const vatAmount = round(subtotal * vat / 100)
-  const withholdingAmount = round(subtotal * withholding / 100)
-  return { subtotal, vatAmount, withholdingAmount, lineTotal: round(subtotal + vatAmount - withholdingAmount) }
+  const q = decimal(quantity)
+  const p = decimal(unitPrice)
+  const base = roundedInteger(q.n * p.n * 100n, q.d * p.d)
+  const tax = ({ n, d }: ReturnType<typeof decimal>) => roundedInteger(base * n, 100n * d)
+  const added = tax(decimal(vat))
+  const withheld = tax(decimal(withholding))
+  return {
+    subtotal: Number(base) / 100, vatAmount: Number(added) / 100,
+    withholdingAmount: Number(withheld) / 100, lineTotal: Number(base + added - withheld) / 100,
+  }
 }
 
 export function calculateLineTotal(quantity: number, unitPrice: number, vat: number, withholding: number) {

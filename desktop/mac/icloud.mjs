@@ -20,7 +20,43 @@ export async function isiCloudDrive() {
   return stdout.trim() === 'true'
 }
 
-export function cloudDrive(root, probe = isiCloudDrive) {
+// A sandboxed app can receive a container home from macOS. Only compare the
+// selected path against this prefix. Never probe the user's whole iCloud Drive.
+export function scopedCloudDrive(home, startAccess) {
+  const userHome = home.replace(/\/Library\/Containers\/[^/]+\/Data\/?$/, '')
+  const root = path.join(userHome, 'Library', 'Mobile Documents', 'com~apple~CloudDocs')
+  const reselect = 'Vuelve a elegir la carpeta de iCloud Drive para autorizar el acceso.'
+
+  function relativeFolder(selected) {
+    if (!selected || !path.isAbsolute(selected) || path.normalize(selected) !== selected) throw Error(invalidFolder)
+    const folder = path.relative(root, selected)
+    if (folder === '..' || folder.startsWith('../') || path.isAbsolute(folder)) throw Error(invalidFolder)
+    return folder
+  }
+
+  async function withAccess(folder, bookmark, operation) {
+    const selected = path.resolve(root, folder)
+    if (relativeFolder(selected) !== folder || typeof bookmark !== 'string' || !bookmark) throw Error(reselect)
+    let release
+    try { release = startAccess(bookmark) } catch { throw Error(reselect) }
+    if (typeof release !== 'function') throw Error(reselect)
+    try {
+      // The selected folder itself must still exist. Never recreate a stale
+      // grant or follow a replaced path to another destination.
+      const drive = cloudDrive(selected, async () => await realpath(selected) === selected, true)
+      return await operation(drive)
+    } finally { release() }
+  }
+
+  return {
+    relativeFolder,
+    check: (folder, bookmark) => withAccess(folder, bookmark, drive => drive.check()).catch(() => false),
+    writeBackup: (options, bookmark) => withAccess(options.folder, bookmark, drive =>
+      drive.writeBackup({ ...options, folder: '' })),
+  }
+}
+
+export function cloudDrive(root, probe = isiCloudDrive, scoped = false) {
   async function check() {
     try {
       if (!(await lstat(root)).isDirectory() || !await probe()) return false
@@ -41,7 +77,7 @@ export function cloudDrive(root, probe = isiCloudDrive) {
     if (!/^[a-f0-9]{24}$/.test(profileId)) throw Error('Perfil no válido.')
     if (!await check()) throw Error(rootUnavailable)
     // Resolve macOS aliases such as /var -> /private/var once, above the root.
-    let target = path.join(await realpath(path.dirname(root)), path.basename(root))
+    let target = scoped ? root : path.join(await realpath(path.dirname(root)), path.basename(root))
     let directory
     const parts = folder === '' ? [] : folder.split('/')
     for (const part of [...parts, 'Perfil-' + profileId]) {
@@ -74,6 +110,7 @@ export function cloudDrive(root, probe = isiCloudDrive) {
     }).catch(() => { throw Error('No se pudo obtener la copia del servicio local de Facturamas.') })
     if (response.status !== 200 || !response.body || response.headers.get('x-facturamas-instance') !== instance ||
         response.headers.get('x-facturamas-profile-id') !== profileId ||
+        response.headers.get('x-facturamas-backup-version') !== '5' ||
         response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
       await response.body?.cancel()
       throw Error('No se pudo obtener una copia independiente de este perfil.')

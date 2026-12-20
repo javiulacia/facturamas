@@ -96,7 +96,7 @@ export default function BudgetForm({ activeProfile, settings, mode, aiDraft, onA
   const values = watch()
   useTabStatus(mode !== 'view' && (isDirty || !!draft), values.number)
   const isServiceBilling = values.billingUnit === 'service'
-  const { lines, totals, grandTotal } = previewDocument(values.lines, isServiceBilling, isCompanyProfile)
+  const { lines, totals, grandTotal } = previewDocument(values.lines, isServiceBilling, isCompanyProfile, isReadOnly ? values : undefined)
 
   const filteredClients = useMemo(() => {
     const term = clientSearch.trim().toLowerCase()

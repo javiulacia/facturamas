@@ -46,7 +46,7 @@ Se abrirá la configuración del nuevo perfil. Si hay cambios sin guardar, se ma
 
 En **Configuración → Copias de seguridad** puedes descargar un JSON del perfil seleccionado. Incluye sus datos de facturación y numeración, clientes, contactos, facturas, presupuestos, facturas programadas, gastos, movimientos y los adjuntos y logotipo locales disponibles. Para restaurar una copia individual, selecciona el perfil de origen. Si ese perfil ya no existe, se recupera como perfil independiente. Las copias generales antiguas reemplazan todos los perfiles y requieren confirmación.
 
-En macOS, abre esta sección en cada perfil que quieras proteger, activa **Programar copias**, elige una carpeta en iCloud Drive, la frecuencia y la hora local y pulsa **Guardar programación**. La programación empieza desactivada. Se guarda en este Mac y no se importa al restaurar un JSON. La carpeta predeterminada es `iCloud Drive/Facturamas`. Cada perfil tiene una subcarpeta `Perfil-<identificador>`, aunque varios perfiles compartan nombre o destino. Con **Hacer copia ahora** puedes probar el destino guardado.
+En macOS, abre esta sección en cada perfil que quieras proteger, activa **Programar copias**, elige una carpeta en iCloud Drive, la frecuencia y la hora local y pulsa **Guardar programación**. La programación empieza desactivada. Se guarda en este Mac y no se importa al restaurar un JSON. En la distribución directa, la carpeta predeterminada es `iCloud Drive/Facturamas`. En la edición de la Mac App Store, usa el selector de carpetas en cada perfil para autorizar el destino. Si caduca el acceso, vuelve a elegirlo y guarda la programación. Cada perfil tiene una subcarpeta `Perfil-<identificador>`, aunque varios perfiles compartan nombre o destino. Con **Hacer copia ahora** puedes probar el destino guardado.
 
 Puedes elegir una frecuencia diaria, semanal o mensual. Si el día elegido no existe en un mes, se usa el último día de ese mes. Al iniciar o desbloquear la aplicación, se comprueban todos los perfiles, aunque tengas abierto otro. Si se han pasado varios plazos, se genera una sola copia actual por perfil pendiente. Si la escritura falla, se vuelve a intentar tras 15 minutos o al desbloquear de nuevo.
 
@@ -89,7 +89,7 @@ Para volver a compilar e instalar en un solo paso utiliza `npm run install-app -
 
 ## Datos persistentes y actualizaciones
 
-La carpeta `~/Library/Application Support/Facturamas/` pertenece a la cuenta del usuario y se mantiene al sustituir la aplicación.
+La edición de distribución directa guarda los datos en `~/Library/Application Support/Facturamas/`. Esta carpeta pertenece a la cuenta del usuario y se mantiene al sustituir la aplicación. La edición de la Mac App Store usa su propio contenedor de App Sandbox. Antes de cambiar de canal, exporta y comprueba una copia JSON de cada perfil. Conserva los originales hasta verificar los datos restaurados.
 
 | Ruta | Contenido |
 | --- | --- |
@@ -125,7 +125,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-2.0.0-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-2.1.0-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -145,6 +145,61 @@ npm run package:mac:notarized --prefix desktop
 ```
 
 El [script de notarización](scripts/notarize-mac.mjs) admite también una clave de App Store Connect (`APPLE_API_KEY`, `APPLE_API_KEY_ID` y `APPLE_API_ISSUER`) o las credenciales `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` y `APPLE_TEAM_ID`. Mantén claves y secretos fuera del repositorio.
+
+## Mac App Store para Apple Silicon
+
+La [variante MAS de Electron](https://www.electronjs.org/docs/latest/tutorial/mac-app-store-submission-guide) requiere su propia compilación. Activa App Sandbox, incluye los ejecutables auxiliares en `Contents/Helpers` y omite el aviso de actualizaciones del DMG. Para probarla, cierra primero la edición de distribución directa. Las dos usan el mismo puerto local.
+
+### Empaquetar y firmar para desarrollo
+
+Prepara las dependencias de [compilación local](#compilación-local) e instala Xcode completo. Selecciona tu equipo de Apple Developer en Xcode y genera perfiles de desarrollo de macOS para `com.deepcom.facturamas` y `com.deepcom.facturamas.Intents`. Ambos deben incluir el Mac de pruebas y el certificado **Apple Development**. Con `security find-identity -v -p codesigning` puedes consultar la huella o el nombre exacto de la identidad.
+
+Desde la raíz del repositorio, sustituye los valores de ejemplo y usa un número de compilación entero superior al último enviado a Apple. Mantén las variables en la misma Terminal. Cada empaquetado necesita una carpeta nueva.
+
+```bash
+mkdir -p desktop/out
+export MAC_OUT_DIR="$(mktemp -d "$PWD/desktop/out/mas.XXXXXXXX")"
+export MAS_TEAM_ID="TU_EQUIPO"
+export MAS_BUILD_NUMBER=2
+export MAS_APP_IDENTITY="HUELLA_DE_APPLE_DEVELOPMENT"
+export MAS_APP_PROFILE="/ruta/absoluta/Facturamas.provisionprofile"
+export MAS_INTENTS_PROFILE="/ruta/absoluta/FacturamasIntents.provisionprofile"
+npm run package:mas --prefix desktop
+npm run sign:mas --prefix desktop -- --development
+```
+
+Prueba `$MAC_OUT_DIR/Facturamas-mas-arm64/Facturamas.app` en una cuenta de prueba y ciérrala antes de archivar. Si falla la firma, corrige el problema y vuelve a empaquetar en otro `MAC_OUT_DIR`.
+
+### Archivar y exportar
+
+`archive:mas` copia la aplicación firmada, verifica la versión, el equipo y las firmas de los ejecutables, y devuelve una carpeta nueva con `Facturamas.xcarchive`, `export.plist` y `upload.plist`. Este paso es local. Conserva los archivos, perfiles y credenciales fuera de Git.
+
+```bash
+MAS_ARCHIVE_DIR="$(npm run --silent archive:mas --prefix desktop)"
+echo "$MAS_ARCHIVE_DIR"
+```
+
+Comprueba que se ha generado el archivo. Para exportar un paquete local de distribución, ejecuta el siguiente comando. Xcode puede contactar con Apple para gestionar los perfiles y la firma automática. Ambos archivos de opciones conservan el número de compilación indicado.
+
+```bash
+xcodebuild -exportArchive -archivePath "$MAS_ARCHIVE_DIR/Facturamas.xcarchive" \
+  -exportOptionsPlist "$MAS_ARCHIVE_DIR/export.plist" \
+  -exportPath "$MAS_ARCHIVE_DIR/export" -allowProvisioningUpdates
+```
+
+Si prefieres firmar el `.pkg` directamente con certificados locales, parte de un empaquetado nuevo, usa perfiles de distribución de App Store Connect y configura `MAS_APP_IDENTITY` con **Apple Distribution** y `MAS_INSTALLER_IDENTITY` con **Mac Installer Distribution**. Ejecuta `npm run sign:mas --prefix desktop` sin `--development`. Este flujo genera el paquete en `MAC_OUT_DIR` y prescinde del archivo de Xcode.
+
+### Envío manual a App Store Connect
+
+Ejecuta este paso **solo cuando quieras subir la compilación** y hayas comprobado la ficha de macOS, el equipo y la versión en App Store Connect. Usa el archivo de desarrollo del paso anterior.
+
+```bash
+xcodebuild -exportArchive -archivePath "$MAS_ARCHIVE_DIR/Facturamas.xcarchive" \
+  -exportOptionsPlist "$MAS_ARCHIVE_DIR/upload.plist" \
+  -exportPath "$MAS_ARCHIVE_DIR/upload" -allowProvisioningUpdates
+```
+
+Tras el [envío de la compilación](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/), espera a que Apple termine de procesarla. Revisa los avisos en App Store Connect antes de seleccionar una compilación para revisión y publicación.
 
 ## Borradores con Apple Intelligence · 1.8.0
 
@@ -169,3 +224,7 @@ Para comprobar el acceso de extremo a extremo desde `desktop/`, ejecuta `npm run
 ## Siri, Atajos y redacción asistida · 2.0.0
 
 Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadatos de cuatro acciones de [App Intents](https://developer.apple.com/documentation/appintents/app-extension). Se firma la extensión aislada en `Contents/Extensions/FacturamasIntents.appex`. El empaquetador busca Xcode en `DEVELOPER_DIR` o en `/Applications/Xcode.app`. Con solo las herramientas de línea de comandos se mantienen los enlaces locales. Solo se admiten cuatro URL exactas, sin datos ni parámetros. Se entrega el último destino durante dos minutos tras recibir la petición, cuando la sesión y el perfil estén disponibles. La integración con Apple Intelligence sigue sujeta al estado real del modelo en el equipo.
+
+## Libros locales por perfil
+
+La versión 2.1.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.

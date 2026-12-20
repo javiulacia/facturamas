@@ -6,6 +6,7 @@ import (
 	"mime"
 	"time"
 
+	"facturamas-api/internal/accounting"
 	"facturamas-api/internal/domain"
 	"facturamas-api/internal/services"
 	"github.com/gin-gonic/gin"
@@ -18,6 +19,10 @@ import (
 func RegisterFinance(api *gin.RouterGroup, db *mongo.Database) {
 	for route, name := range map[string]string{"/expenses": "expenses", "/bank-movements": "bank_movements"} {
 		col := db.Collection(name)
+		kind := "expense"
+		if name == "bank_movements" {
+			kind = "bank"
+		}
 		group := api.Group(route, func(c *gin.Context) {
 			id, err := primitive.ObjectIDFromHex(getProfileID(c))
 			if err != nil || db.Collection("profiles").FindOne(c.Request.Context(), bson.M{"_id": id}).Err() != nil {
@@ -103,8 +108,20 @@ func RegisterFinance(api *gin.RouterGroup, db *mongo.Database) {
 			c.JSON(200, gin.H{"id": id})
 		}
 		group.POST("", save)
-		group.PUT("/:id", save)
-		group.DELETE("/:id", func(c *gin.Context) {
+		requireUnlinked := func(c *gin.Context) {
+			linked, err := accounting.Linked(c.Request.Context(), db, getProfileID(c), kind, c.Param("id"))
+			if err != nil {
+				c.AbortWithStatusJSON(500, gin.H{"error": "No se pudo verificar el vínculo contable. Vuelve a intentarlo."})
+				return
+			}
+			if linked {
+				c.AbortWithStatusJSON(409, gin.H{"error": "Este registro está vinculado a la contabilidad. Revisa el asiento o la conciliación antes de modificarlo."})
+				return
+			}
+			c.Next()
+		}
+		group.PUT("/:id", requireUnlinked, save)
+		group.DELETE("/:id", requireUnlinked, func(c *gin.Context) {
 			result, err := col.DeleteOne(c.Request.Context(), bson.M{"profileId": getProfileID(c), "_id": c.Param("id")})
 			if err != nil {
 				c.AbortWithStatus(500)

@@ -164,7 +164,7 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
       marked={saved.some(v => v.path === active.path)} mark={() => bookmark(describe(active))}
       right={right} toggleRight={() => setRight(!right)} />
     <main className="fm-main">
-      <div className="fm-page"><UpdateNotice /></div>
+      {import.meta.env.VITE_MAC_APP_STORE !== '1' && <div className="fm-page"><UpdateNotice /></div>}
       {state.tabs.map(tab => <ViewPane key={tab.id} tab={tab} active={active.id === tab.id} open={open}
         profile={profile} dispatch={dispatch} reloadProfiles={reloadProfiles}
         openBackups={tab.id === active.id && anchor === '#backups'} />)}

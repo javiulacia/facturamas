@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('invoicesDesktop', {
   backups: {
     status: (id, refresh) => ipcRenderer.invoke('backups:icloud', refresh ? 'refresh' : 'get', id),
     choose: id => ipcRenderer.invoke('backups:icloud', 'choose', id),
-    save: (id, config) => ipcRenderer.invoke('backups:icloud', 'save', id, config),
+    save: (id, config, selection) => ipcRenderer.invoke('backups:icloud', 'save', id, config, selection),
     run: id => ipcRenderer.invoke('backups:icloud', 'run', id),
   },
 })
