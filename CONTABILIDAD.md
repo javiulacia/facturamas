@@ -35,3 +35,38 @@ La contabilidad incorpora inmovilizado, amortización, existencias, periodificac
 5. Comprueba que no hay una apertura manual duplicada. Confirma la revisión e introduce una nota. La regularización lleva los saldos de gastos e ingresos al resultado (129), cierra el balance y lo abre al día siguiente. Un solo evento conserva los asientos. Los importes nulos se omiten. El bloqueo anual es definitivo para los trimestres afectados.
 
 Los informes simplificados requieren revisión profesional. Memoria, estados de cambios en patrimonio y flujos de efectivo, ajustes fiscales completos, legalización y depósito quedan fuera del asistente. Consulta el [Plan General de Contabilidad](https://www.boe.es/buscar/act.php?id=BOE-A-2007-19884) y el [PGC de Pymes](https://www.boe.es/buscar/act.php?id=BOE-A-2007-19966) para contrastar tu caso antes del cierre.
+
+## 2.3.0 · Compras especiales, anticipos y revisión fiscal
+
+Compras con tratamientos específicos, anticipos de clientes y conciliación posterior con el banco. Nuevas hojas de trabajo para el criterio de caja y la estimación objetiva.
+
+### Compras especiales
+
+Abre **Facturas recibidas → Compra especial**. Indica el proveedor, la cuenta, el documento y la referencia que justifica el tratamiento. Se admite un solo desglose sin retención por documento especial. Conserva el justificante. Los porcentajes y el cambio los introduce el usuario. No vuelvas a registrar el mismo importe como gasto independiente.
+
+| Opción | Qué se registra | Qué debes comprobar |
+|---|---|---|
+| Inversión del sujeto pasivo y adquisición intracomunitaria | La deuda con el proveedor es la base. Se registra la cuota autorrepercutida y, separadamente, la parte deducible. | Naturaleza de la operación, tipo, documentación y derecho a deducción. |
+| Recargo de equivalencia | Base, IVA no deducible y recargo forman el coste y el importe a pagar. | Tipo y recargo que figuran en la factura. |
+| Prorrata | Aplica el porcentaje entero confirmado sobre la cuota. | Porcentaje provisional y regularización anual con la asesoría. |
+| IVA de importación | Solo la liquidación del DUA, con un acreedor 410. La base aduanera es informativa. | Contabiliza la compra original por separado y evita duplicar su coste. |
+| Divisas | Compra sin IVA en origen, importe original con dos decimales y cambio en euros por unidad, con hasta ocho decimales. | Fecha, justificante del cambio y posibles diferencias de cambio posteriores. |
+
+Contrasta cada supuesto con la [Ley del IVA](https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740), las [instrucciones de la AEAT sobre deducciones](https://sede.agenciatributaria.gob.es/Sede/iva/que-iva-soportado-puedo-deducir/calculo-iva-deducir-cuando-realizo-que.html) y su [guía de adquisiciones intracomunitarias e importaciones](https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/manual-iva-2026/capitulo-04-sujetos-pasivos-repercusion-impositivo/quienes-estan-obligados-declarar-sujetos-pasivos/adquisiciones-intracomunitarias-importaciones.html).
+
+### Anticipos y conciliación
+
+Desactiva el registro automático antes de emitir un anticipo. En **Revisión contable** elige anticipo de cliente para registrar su factura en 438. Debe contener una línea sin retención y el NIF del cliente. Registra el cobro completo. En la factura final usa una modalidad con cantidad editable (horas o días), incluye una línea de cantidad −1 por la base y el tipo de IVA ya anticipados y elige el anticipo cobrado del mismo cliente. Si se anticiparon 242 € y el servicio asciende a 1.210 € con IVA, quedan 968 € por cobrar y el IVA acumulado de este ejemplo es 210 €.
+
+Si el movimiento del banco llega después de registrar un cobro o pago, vincúlalo al asiento existente con la misma fecha y neto. Desvincular una conciliación posterior exige motivo y conserva el asiento. Revertir el pago es una operación distinta.
+
+### Regímenes que requieren revisión manual
+
+Selecciona **Revisión manual de IVA y cierres** en configuración contable cuando corresponda. En estimación objetiva se activa automáticamente. Esta protección deshabilita la contabilización automática de ventas, la liquidación de IVA y los cierres. El Diario sigue por devengo. Las hojas se trabajan en la pestaña y se pueden exportar como CSV sin alterar los asientos.
+
+- **Criterio de caja** permite revisar los cobros y pagos registrados, incluidos parciales, y el límite temporal tomando la fecha del documento como fecha de operación. Excluye las compras especiales. Comprueba las fechas y excepciones de tu caso en la [guía de criterio de caja de la AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/regimenes-tributacion-iva/criterio-caja/contenido-regimen.html).
+- **Estimación objetiva** permite ensayar unidades, rendimientos, reducciones y ajustes introducidos por el usuario. Comprueba actividad, ejercicio y módulos aplicables con tu asesoría. La simulación no comprueba la elegibilidad ni presenta el modelo 131.
+
+### Límites pendientes del plan
+
+Quedan pendientes la emisión guiada de facturas rectificativas, las actividades simultáneas con reglas distintas en un mismo emisor, la aplicación parcial de anticipos, la regularización fiscal automática de prorrata y caja, y el tratamiento completo de diferencias de cambio. La contabilidad especial se introduce en el formulario de compras, sin convertir automáticamente extractos o facturas históricas en divisa. Los informes requieren validación profesional. El programa no presenta impuestos, no genera el depósito oficial de cuentas y no acredita cumplimiento de SIF, SII ni regímenes forales.

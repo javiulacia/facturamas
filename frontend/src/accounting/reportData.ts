@@ -1,5 +1,6 @@
 import { formatDate } from '../utils'
-import { decimal, entryNames, sum, type Entry, type Snapshot } from './model'
+import { advanceLabel } from './advances'
+import { decimal, entryNames, sum, type Entry, type Snapshot, type Special } from './model'
 
 export interface Dates { from: string; to: string }
 export function fiscalYear(start: number, asOf: string): Dates {
@@ -26,17 +27,41 @@ export function balances(data: Snapshot, { from, to }: Dates) {
   return [...rows.values()]
 }
 
+export const specialNames: Record<Special['mode'], string> = {
+  reverseCharge: 'Inversión del sujeto pasivo', eu: 'Adquisición intracomunitaria',
+  surcharge: 'Recargo de equivalencia', prorata: 'Prorrata', import: 'IVA de importación · DUA',
+  currency: 'Compra en divisa',
+}
+export const selfAssessed = (s?: Special) => s?.mode === 'reverseCharge' || s?.mode === 'eu'
+export const manualVAT = (data: Snapshot) => !!data.config?.vatReview || data.config?.regime === 'objective'
+export function specialDetail(s: Special) {
+  switch (s.mode) {
+    case 'currency': return decimal(s.foreignCents ?? 0) + ' ' + s.currency + ' × ' + s.exchange?.replace('.', ',') + ' EUR/' + s.currency
+    case 'surcharge': return 'Recargo del ' + s.surchargeRate?.toLocaleString('es-ES') + ' %'
+    case 'prorata': return 'Deducción del ' + (s.percent ?? 0) + ' %'
+    case 'import': return 'Base aduanera informativa. Solo se registra la cuota del DUA.'
+    default: return 'IVA autorrepercutido. Solo se paga la base al proveedor.'
+  }
+}
+
 export function taxes(data: Snapshot, dates: Dates) {
   // A reversal already carries signed values. Its date can fall outside
   // the original period, so classify against the full journal before slicing.
-  const kinds = new Map(data.entries.map(e => [e.id, e.kind]))
+  const byId = new Map(data.entries.map(e => [e.id, e]))
   const rows = data.entries.filter(e => inRange(e.date, dates)).flatMap(e =>
-    e.taxes.map(t => ({ ...t, entry: e, sale: (e.reverses ? kinds.get(e.reverses) : e.kind) === 'sale' })))
+    e.taxes.map((t, i) => ({ ...t, entry: e, sale: (e.reverses ? byId.get(e.reverses)?.kind : e.kind) === 'sale',
+      advance: advanceLabel(byId.get(e.reverses) ?? e),
+      assessed: selfAssessed(e.special) ? t.vat : 0,
+      surcharge: i === 0 ? e.special?.surcharge ?? 0 : 0,
+    })))
   const sales = rows.filter(t => t.sale)
   const purchases = rows.filter(t => !t.sale)
-  const output = sum(sales, t => t.vat)
+  // Self-assessed VAT belongs to purchases. It adds to 477 without
+  // introducing a fictitious sale or inflating the payable amount.
+  const assessed = sum(purchases, t => t.assessed)
+  const output = sum(sales, t => t.vat) + assessed
   const input = sum(purchases, t => t.deductible)
-  return { sales, purchases, output, input }
+  return { sales, purchases, output, input, assessed }
 }
 
 // All numeric cells are cents. Never pass user-entered text as a number.
@@ -67,7 +92,8 @@ export function journalGrid(entries: Entry[], account = '', opening = 0): Grid {
   return {
     headings,
     rows: entries.flatMap(e => e.lines.filter(l => !account || l.account === account).map(l => {
-      const row: Cell[] = [formatDate(e.date), link(e), entryNames[e.kind], accountLink(l.account),
+      const type = e.special ? entryNames[e.kind] + ' · ' + specialNames[e.special.mode] : advanceLabel(e) || entryNames[e.kind]
+      const row: Cell[] = [formatDate(e.date), link(e), type, accountLink(l.account),
         l.label || e.memo, l.debit, l.credit]
       if (account) {
         balance += l.debit - l.credit

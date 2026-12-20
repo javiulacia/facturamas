@@ -5,12 +5,12 @@ import { formatDate } from '../utils'
 import { useBooks } from './books'
 import { Editor, Stat } from './controls'
 import { eur, quarter, rangeFor, sum, today, type Snapshot } from './model'
-import { balances, inRange, taxes } from './reportData'
+import { balances, inRange, manualVAT, taxes } from './reportData'
 import { Export } from './Reports'
 
 export function quarterStatus(data: Snapshot, period: string) {
   const dates = rangeFor(period)
-  const { output, input } = taxes(data, dates)
+  const { output, input, assessed } = taxes(data, dates)
   const rows = balances(data, dates)
   const pending = data.pending.filter(s => !s.date || !Number.isFinite(Date.parse(s.date)) || inRange(s.date, dates))
   const items = data.entries.filter(e => inRange(e.date, dates))
@@ -22,7 +22,7 @@ export function quarterStatus(data: Snapshot, period: string) {
   const recordedOutput = sum(vat.filter(r => r.code.startsWith('477')), r => r.credit - r.debit)
   const recordedInput = sum(vat.filter(r => r.code.startsWith('472')), r => r.debit - r.credit)
   const differs = !settled && (output !== recordedOutput || input !== recordedInput)
-  return { dates, output, input, pending, items, settled, needsVAT, debit, credit, differs, recordedOutput, recordedInput }
+  return { dates, output, input, assessed, pending, items, settled, needsVAT, debit, credit, differs, recordedOutput, recordedInput }
 }
 
 export function Quarters() {
@@ -63,9 +63,11 @@ function Quarter({ period, closed, memo, setMemo }: {
   const { data, submit, busy, profile } = useBooks()
   const state = quarterStatus(data, period)
   const { items, pending, output, input, debit, credit, dates, settled, needsVAT, differs } = state
-  const blocked = !!pending.length || debit !== credit || !Number.isSafeInteger(debit)
+  const review = manualVAT(data)
+  const blocked = review || !!pending.length || debit !== credit || !Number.isSafeInteger(debit)
   const label = period.slice(-1) + 'T ' + period.slice(0, 4) + ' de ' + profile.name
   function confirm(kind: 'close' | 'vat') {
+    if (busy || blocked || closed || (kind === 'close' && needsVAT)) return
     const question = kind === 'close' ? 'Se bloquearán los asientos del ' + label + '. ¿Cerrar el trimestre?' :
       'Se generará el asiento de liquidación del ' + label + '. ¿Continuar?'
     if (window.confirm(question)) void submit({ kind, period })
@@ -76,20 +78,26 @@ function Quarter({ period, closed, memo, setMemo }: {
       <Stat label="Sin revisar" value={String(pending.length)} to="/accounting" />
       <Stat label="Debe" value={debit} /><Stat label="Haber" value={credit} />
     </div>
+    {review && <p className="ac-warning">
+      Este perfil requiere una revisión manual del IVA. La liquidación y el cierre trimestral están bloqueados.
+      {' '}<Link to="/cash-vat">Simular criterio de caja</Link>
+      {data.config?.regime === 'objective' && <> · <Link to="/modules">Consultar módulos</Link></>}
+    </p>}
     {!!pending.length && <p className="ac-warning">
       Revisa todos los documentos y movimientos del trimestre, incluidos los que carecen de fecha válida. <Link to="/accounting">Abrir pendientes</Link>
     </p>}
     <section className="ac-box">
       <div className="ac-row"><h2><CalendarCheck />Cuotas del trimestre</h2><Link to="/registers">Abrir libros</Link></div>
       <div className="ac-stats">
-        <Stat label="IVA repercutido" value={output} /><Stat label="IVA deducible" value={input} />
+        <Stat label="IVA devengado" value={output} /><Stat label="IVA deducible" value={input} />
+        {state.assessed !== 0 && <Stat label="Del devengado, autorrepercutido" value={state.assessed} />}
         <Stat label="Diferencia de cuotas" value={output - input} />
       </div>
       {differs && <p className="ac-warning">Las cuotas de los documentos difieren de los movimientos del Mayor.
         Revisa 477 ({eur(state.recordedOutput)}) y 472 ({eur(state.recordedInput)}) antes de continuar.</p>}
       {settled ? <Link to={'/journal/' + settled.id}>Liquidación registrada · Asiento {settled.seq}</Link> :
         needsVAT ? <button className="ac-button ac-screen" disabled={closed || busy || blocked}
-          onClick={() => confirm('vat')}>Registrar liquidación del IVA</button> : <p>No hay cuotas pendientes de liquidar.</p>}
+          onClick={() => confirm('vat')}>Registrar liquidación del IVA</button> : !review && <p>No hay cuotas pendientes de liquidar.</p>}
     </section>
     <section className="ac-box">
       <h2><LockKeyhole />{closed ? 'Trimestre cerrado' : 'Revisión y cierre'}</h2>

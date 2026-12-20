@@ -1,7 +1,7 @@
 import {
   ArrowLeftRight, BookOpen, BookOpenCheck, Building2, CalendarCheck, ChartNoAxesCombined,
   ClipboardCheck, FileInput, FilePlus2, ListTree, NotebookPen, Settings2, UserPlus,
-  Boxes, CalendarRange, CalendarSync, ChartSpline, Monitor,
+  Boxes, CalendarRange, CalendarSync, ChartSpline, Monitor, Calculator, ReceiptEuro, FileSpreadsheet,
 } from 'lucide-react'
 
 export const accounting = {
@@ -13,6 +13,8 @@ export const accounting = {
   ledger: { path: '/ledger', name: 'Mayor', icon: ListTree },
   balances: { path: '/balances', name: 'Sumas y saldos', icon: ChartNoAxesCombined },
   registers: { path: '/registers', name: 'Libros de IVA e IRPF', icon: BookOpenCheck },
+  cashVAT: { path: '/cash-vat', name: 'Criterio de caja', icon: ReceiptEuro },
+  modules: { path: '/modules', name: 'Estimación objetiva', icon: Calculator },
   quarters: { path: '/quarters', name: 'Cierre trimestral', icon: CalendarCheck },
   'fixed-assets': { path: '/fixed-assets', name: 'Inmovilizado', icon: Monitor },
   inventory: { path: '/inventory', name: 'Existencias', icon: Boxes },
@@ -22,6 +24,7 @@ export const accounting = {
 }
 
 export const accountingActions = [
+  { path: '/special-purchase', name: 'Compra especial', icon: FileSpreadsheet },
   { path: '/fixed-assets/new', name: 'Nuevo activo', icon: Monitor },
   { path: '/inventory/new', name: 'Ajustar existencias', icon: Boxes },
   { path: '/deferrals/new', name: 'Nueva periodificación', icon: CalendarSync },

@@ -21,7 +21,7 @@ func (b *Book) Sync(ctx context.Context, db *mongo.Database, s Sources) error {
 			}
 			eligible := len(src.Taxes) > 0
 			for _, t := range src.Taxes {
-				if t.Rate != 21 && t.Rate != 10 && t.Rate != 4 {
+				if t.Base < 0 || (t.Rate != 21 && t.Rate != 10 && t.Rate != 4) {
 					eligible = false
 				}
 			}

@@ -7,6 +7,7 @@ import { today, type Config } from './model'
 
 const activities = {
   company: 'Sociedad',
+  objective: 'Empresarial en estimación objetiva (módulos)',
   professional: 'Profesional en estimación directa',
   simplified: 'Empresarial en directa simplificada',
   normal: 'Empresarial mercantil en directa normal',
@@ -14,13 +15,14 @@ const activities = {
 }
 
 export function Setup() {
-  const { data: { config, entries, closed }, profile, submit } = useBooks()
+  const { data: { config, entries, assets, closed }, profile, submit } = useBooks()
   const company = profile.type === 'company'
   const [values, set] = useState<Config>(config ?? {
     start: today().slice(0, 4) + '-01-01', activity: '', regime: company ? 'company' : 'professional',
     plan: 'pgc', yearStart: 1, auto: false, bank: '572',
   })
-  const locked = entries.length > 0 || closed.length > 0
+  const locked = !!(entries.length || assets?.length || closed.length)
+  const review = values.regime === 'objective' || !!values.vatReview
   return <Editor action={config ? 'Guardar configuración' : 'Activar contabilidad'} onSubmit={() =>
     void submit({ kind: 'setup', config: { ...values, activity: values.activity.trim() } }, config ? undefined : '/accounting')}>
     <section className="ac-box">
@@ -30,7 +32,8 @@ export function Setup() {
         <label>Actividad principal<input required maxLength={120} value={values.activity} placeholder="Ej. Consultoría"
           onChange={e => set({ ...values, activity: e.target.value })} /></label>
         <label>Tipo de actividad<select disabled={company || locked} value={values.regime}
-          onChange={e => set({ ...values, regime: e.target.value as Config['regime'] })}>
+          onChange={e => set({ ...values, regime: e.target.value as Config['regime'],
+            ...(e.target.value === 'objective' ? { auto: false, vatReview: true } : {}) })}>
           {Object.entries(activities).filter(([id]) => (id === 'company') === company)
             .map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select></label>
@@ -43,7 +46,7 @@ export function Setup() {
           </option>)}
         </select></label>
       </div>
-      {locked && <p>Ya hay asientos en este perfil. Se conservan el ejercicio, el régimen y el plan de origen.</p>}
+      {locked && <p>Este perfil ya tiene actividad contable. Se conservan el ejercicio, el régimen y el plan de origen.</p>}
     </section>
     <section className="ac-box">
       <h2><Landmark />Cuentas y registro</h2>
@@ -55,7 +58,12 @@ export function Setup() {
         <AccountField label="Cuenta bancaria principal" value={values.bank} prefix="572[0-9]{0,9}"
           set={bank => set({ ...values, bank })} />
       </div>
-      <label className="ac-check"><input type="checkbox" checked={values.auto}
+      <label className="ac-check"><input type="checkbox" checked={review} disabled={values.regime === 'objective'}
+        onChange={e => set({ ...values, vatReview: e.target.checked, auto: false })} />
+        Revisión manual de IVA y cierres, incluido el criterio de caja</label>
+      {review && <p className="ac-warning">Se desactivan el registro automático de ventas, la liquidación y los cierres.
+        Las simulaciones de caja y módulos sirven para revisar importes con tu asesoría. El Diario conserva el criterio de devengo.</p>}
+      <label className="ac-check"><input type="checkbox" checked={values.auto} disabled={review}
         onChange={e => set({ ...values, auto: e.target.checked })} />Contabilizar automáticamente las ventas compatibles</label>
       <p>El registro automático utiliza la cuenta 705 de servicios y admite IVA del 21 %, 10 % o 4 %.
         Las facturas históricas marcadas como pagadas requieren revisión y el registro del cobro real.</p>

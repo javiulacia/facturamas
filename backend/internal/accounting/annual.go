@@ -41,6 +41,9 @@ func (b *Book) annual(instant time.Time) (Annual, map[string]int64) {
 	next := time.Date(year, time.Month(b.Config.YearStart), 1, 0, 0, 0, 0, time.UTC)
 	summary := Annual{Start: start, End: next.AddDate(0, 0, -1).Format(time.DateOnly), Next: next.Format(time.DateOnly)}
 	warn := func(msg string) { summary.Issues = append(summary.Issues, msg) }
+	if b.Config.VATReview {
+		warn("El perfil requiere revisión manual del IVA.")
+	}
 	if !validDate(summary.Next) {
 		warn("El siguiente ejercicio se sale del calendario admitido.")
 	}

@@ -59,6 +59,8 @@ func sourceKey(c Command) (string, string) {
 		if c.SourceID != "" {
 			return "expense", c.SourceID
 		}
+	case "match":
+		return "bank", c.BankID
 	case "bank", "settle":
 		if c.BankID != "" || c.Kind == "bank" {
 			return "bank", c.BankID
@@ -106,8 +108,16 @@ func (b *Book) get(id string) *Entry {
 	return nil
 }
 func (b *Book) setup(c *Config, company bool) error {
-	if c == nil || !validDate(c.Start) || !textOK(c.Activity) || !prefix(c.Bank, "572") || c.YearStart < 1 || c.YearStart > 12 || !slices.Contains([]string{"company", "professional", "normal", "nonmercantile", "simplified"}, c.Regime) || (c.Regime == "company") != company || (c.Plan != "pymes" && c.Plan != "pgc") {
+	if c == nil || !validDate(c.Start) || !textOK(c.Activity) || !prefix(c.Bank, "572") || c.YearStart < 1 || c.YearStart > 12 || !slices.Contains([]string{"company", "professional", "normal", "nonmercantile", "simplified", "objective"}, c.Regime) || (c.Regime == "company") != company || (c.Plan != "pymes" && c.Plan != "pgc") {
 		return errors.New("Revisa el régimen, la actividad, el banco y el ejercicio del perfil.")
+	}
+	cfg := *c
+	c = &cfg
+	if c.Regime == "objective" {
+		c.VATReview = true
+	}
+	if c.Auto && c.VATReview {
+		return errors.New("Desactiva el registro automático durante la revisión manual de IVA.")
 	}
 	if old := b.Config; old != nil && (len(b.Entries) > 0 || len(b.Closed) > 0 || len(b.Assets) > 0) && (c.Start != old.Start || c.YearStart != old.YearStart || c.Plan != old.Plan || c.Regime != old.Regime) {
 		return errors.New("El régimen, plan y ejercicio están bloqueados por el historial.")
@@ -120,6 +130,12 @@ func (b *Book) setup(c *Config, company bool) error {
 }
 func (b *Book) post(e event) error {
 	c, s := e.Command, e.Source
+	if c.AdvanceID != "" && c.Kind != "sale" {
+		return errors.New("Aplica el anticipo sobre la factura final.")
+	}
+	if c.Special != nil && (c.Kind != "purchase" || c.SourceID != "") {
+		return errors.New("Usa el formulario de compra especial sin vincular un gasto previo.")
+	}
 	kind, id := sourceKey(c)
 	if (kind == "") != (s == nil) {
 		return errors.New("Referencia de origen incorrecta.")
@@ -141,7 +157,12 @@ func (b *Book) post(e event) error {
 	a := Entry{ID: c.RequestID, Kind: c.Kind, Date: c.Date, Memo: strings.TrimSpace(c.Memo), Account: c.Account}
 	var err error
 	switch c.Kind {
+	case "match", "unmatch":
+		return b.match(c, s)
 	case "yearEnd":
+		if b.Config.VATReview {
+			return errors.New("Cierre bloqueado por revisión fiscal manual.")
+		}
 		return b.yearEnd(e)
 	case "asset":
 		return b.registerAsset(c)
@@ -192,6 +213,9 @@ func (b *Book) post(e event) error {
 	case "reverse":
 		err = b.reverse(&a, c.Reverses)
 	case "vat", "close", "reopen":
+		if c.Kind != "reopen" && b.Config.VATReview {
+			return errors.New("El perfil requiere revisión manual del IVA. No se puede liquidar ni cerrar automáticamente.")
+		}
 		if !validDate(end(c.Period)) || end(c.Period) < b.Config.Start {
 			return errors.New("Selecciona un trimestre del ejercicio.")
 		}

@@ -2,15 +2,17 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 2.2.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 2.3.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 2.2.0
+## Novedades de la versión 2.3.0
 
-La contabilidad incorpora inmovilizado, amortización, existencias, periodificaciones, informes comparativos y una operación conjunta de regularización, cierre y apertura.
+Compras con tratamientos específicos, anticipos de clientes y conciliación posterior con el banco. Nuevas hojas de trabajo para el criterio de caja y la estimación objetiva.
 
-[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v2.2.0)
+[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v2.3.0)
+
+La contabilidad se activa por perfil. Las hojas de caja y módulos son simulaciones. Antes de utilizar los resultados para declarar, revisa los límites de la versión y contrasta los importes con tu asesoría.
 
 ## Compilar e instalar en macOS
 
@@ -47,7 +49,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v2.2.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v2.3.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -174,6 +176,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 2.3.0 | Compras con tratamientos específicos, anticipos de clientes y conciliación posterior con el banco. Nuevas hojas de trabajo para el criterio de caja y la estimación objetiva. | [v2.3.0](https://github.com/javiulacia/facturamas/tree/v2.3.0) |
 | 2.2.0 | La contabilidad incorpora inmovilizado, amortización, existencias, periodificaciones, informes comparativos y una operación conjunta de regularización, cierre y apertura. | [v2.2.0](https://github.com/javiulacia/facturamas/tree/v2.2.0) |
 | 2.1.0 | Diario, Mayor, sumas y saldos, facturas recibidas, proveedores y conciliación por perfil. Las copias v5 conservan el historial y los vínculos con facturas, gastos y banco. | [v2.1.0](https://github.com/javiulacia/facturamas/tree/v2.1.0) |
 | 2.0.0 | Cuatro acciones de Siri y Atajos abren el asistente de Facturamas. Puedes mejorar las descripciones de facturas y presupuestos y redactar recordatorios para facturas pendientes. La aplicación no envía mensajes. | [v2.0.0](https://github.com/javiulacia/facturamas/tree/v2.0.0) |
@@ -200,7 +203,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 | 1.0.1 | Flujo de notarización de macOS y ajustes del servicio de escritorio. | [v1.0.1](https://github.com/javiulacia/facturamas/tree/v1.0.1) |
 | 1.0.0 | Primera versión etiquetada, avisos de actualización y empaquetado para Mac. | [v1.0.0](https://github.com/javiulacia/facturamas/tree/v1.0.0) |
 
-Consulta los [cambios de v1.11.0 a v2.0.0](https://github.com/javiulacia/facturamas/compare/v1.11.0...v2.0.0) o la [transición a macOS de v1.6.2 a v1.7.0](https://github.com/javiulacia/facturamas/compare/v1.6.2...v1.7.0).
+Consulta los [cambios contables de v2.0.0 a v2.3.0](https://github.com/javiulacia/facturamas/compare/v2.0.0...v2.3.0) o la [transición a macOS de v1.6.2 a v1.7.0](https://github.com/javiulacia/facturamas/compare/v1.6.2...v1.7.0).
 
 ## Licencia y contacto
 

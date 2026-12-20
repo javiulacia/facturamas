@@ -25,7 +25,7 @@ export const groups = [
   { title: 'Contabilidad', views: [
     accounting.accounting, accounting.journal, accounting.ledger, accounting.balances,
     accounting.registers, accounting['fixed-assets'], accounting.inventory, accounting.deferrals,
-    accounting.quarters, accounting.yearEnd, accounting.annualReports,
+    accounting.cashVAT, accounting.modules, accounting.quarters, accounting.yearEnd, accounting.annualReports,
   ] },
   { title: 'Agenda', views: [
     { path: '/clients', name: 'Clientes', icon: Users },

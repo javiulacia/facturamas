@@ -8,7 +8,8 @@ import { formatDate } from '../utils'
 import { useBooks } from './books'
 import { Empty, Stat } from './controls'
 import { eur, sum, today } from './model'
-import { accountLink, balances, csv, fiscalYear, inRange, journalGrid, link, taxes, type Dates, type Grid } from './reportData'
+import { accountLink, balances, csv, fiscalYear, inRange, journalGrid, link, manualVAT,
+  specialDetail, specialNames, taxes, type Dates, type Grid } from './reportData'
 
 export function Export({ dates, table, title, workbook = true }: { dates: Dates; table?: Grid; title: string; workbook?: boolean }) {
   const { profile, busy } = useBooks()
@@ -123,9 +124,12 @@ function Ledger({ dates, mode, initial }: { dates: Dates; mode: Mode; initial?: 
 function Registers({ dates }: { dates: Dates }) {
   const { data } = useBooks()
   const [selected, select] = useState('Expedidas')
-  const { sales, purchases, input, output } = taxes(data, dates)
+  const { sales, purchases, input, output, assessed } = taxes(data, dates)
   const sale = selected === 'Expedidas'
   const source = sale ? sales : purchases
+  const hasSpecial = !sale && purchases.some(t => !!t.entry.special)
+  const hasAdvance = sale && sales.some(t => !!t.advance)
+  const extra = hasSpecial ? ['Operación', 'Referencia', 'Autorrepercutido', 'Recargo', 'Detalle'] : hasAdvance ? ['Operación'] : []
   const withheld = data.entries.filter(e => inRange(e.date, dates)).flatMap(e =>
     e.lines.filter(l => /^(473|4751)/.test(l.account)).map(l => ({ entry: e, ...l })))
   const table: Grid = selected === 'Retenciones' ? {
@@ -133,18 +137,25 @@ function Registers({ dates }: { dates: Dates }) {
     rows: withheld.map(l => [formatDate(l.entry.date), link(l.entry), accountLink(l.account), l.entry.memo,
       l.account.startsWith('473') ? l.debit - l.credit : 0, l.account.startsWith('4751') ? l.credit - l.debit : 0]),
   } : {
-    headings: ['Fecha', 'Asiento', 'Documento', 'Tercero', 'NIF', 'Base', 'Tipo', 'IVA', ...sale ? [] : ['Deducible'], 'Retención'],
+    headings: ['Fecha', 'Asiento', 'Documento', 'Tercero', 'NIF', 'Base', 'Tipo', 'IVA', ...sale ? [] : ['Deducible'], 'Retención', ...extra],
     rows: source.map(t => [formatDate(t.entry.date), link(t.entry), t.entry.number || t.entry.memo, t.entry.party,
-      t.entry.taxId, t.base, t.rate.toLocaleString('es-ES') + ' %', t.vat, ...sale ? [] : [t.deductible], t.withholding]),
+      t.entry.taxId, t.base, t.rate.toLocaleString('es-ES') + ' %', t.vat, ...sale ? [] : [t.deductible], t.withholding,
+      ...hasSpecial ? [t.entry.special ? specialNames[t.entry.special.mode] : 'Ordinaria', t.entry.special?.reference ?? '',
+        t.assessed, t.surcharge, t.entry.special ? specialDetail(t.entry.special) : ''] :
+        hasAdvance ? [(t.entry.reverses ? 'Reversión · ' : '') + (t.advance || 'Venta')] : []]),
   }
   return <>
+    {manualVAT(data) && <p className="ac-warning">IVA sujeto a revisión manual. Los libros muestran las cuotas registradas.
+      {' '}<Link to="/cash-vat">Simular criterio de caja</Link></p>}
     <div className="ac-stats">
-      <Stat label="IVA repercutido" value={output} /><Stat label="IVA deducible" value={input} />
+      <Stat label="IVA devengado" value={output} /><Stat label="IVA deducible" value={input} />
+      {assessed !== 0 && <Stat label="Del devengado, autorrepercutido" value={assessed} />}
       <Stat label="Diferencia de cuotas" value={output - input} />
     </div>
     <div className="ac-tabs ac-screen">{['Expedidas', 'Recibidas y gastos', 'Retenciones'].map(name =>
       <button key={name} onClick={() => select(name)} aria-pressed={selected === name}>{name}</button>)}</div>
     <h2 className="ac-print">{selected}</h2>
+    {hasAdvance && <p>Los anticipos incluyen IVA. La base queda en la cuenta 438 hasta su aplicación en la factura final.</p>}
     <p>{selected === 'Retenciones' ? 'Movimientos de las cuentas 473 y 4751. Comprueba los importes aplicados en cobros y pagos.'
       : 'Una fila por desglose de impuesto. La retención del documento puede estar pendiente de cobro o pago.'}</p>
     <Export title={selected} table={table} dates={dates} />

@@ -6,6 +6,8 @@ import { useBooks } from './books'
 import { AccountField, Editor, Empty, MoneyField, Stat } from './controls'
 import { cents, entryNames, eur, isDocument, isPurchase, quarter, sum, today, type Entry } from './model'
 import { ExpenseLink } from './Purchases'
+import { isAdvance } from './advances'
+import { selfAssessed, specialDetail, specialNames } from './reportData'
 
 const blank = { account: '', label: '', debit: '', credit: '' }
 
@@ -60,11 +62,20 @@ export function EntryDetails({ purchase = false }: { purchase?: boolean }) {
     entry.allocations.some(a => a.entryId === e.id) || e.allocations.some(a => a.entryId === entry.id))
   const bank = entry.bankId && data.items.find(s => s.kind === 'bank' && s.id === entry.bankId)
   const number = entry.number || entryNames[entry.kind]
+  const advance = data.entries.find(e => e.id === entry.advanceId)
+  const final = data.entries.find(e => e.id === entry.appliedBy)
+  const { special } = entry
+  const hasPurchaseTax = isPurchase(entry) || !!special
   return <>
     <section className="ac-box">
       <div className="ac-row"><h2>{number} · {formatDate(entry.date)} · Asiento {entry.seq}</h2>
         {entry.reversed && <span className="ac-alert">Revertido</span>}</div>
       <p>{[entry.party, entry.taxId, entry.memo].filter(Boolean).join(' · ')}</p>
+      {isAdvance(entry) && <p>Anticipo de cliente · 438 · {entry.reversed ? 'Revertido' : final ?
+        <Link to={'/journal/' + final.id}>Aplicado a {final.number}</Link> :
+        entry.remaining > 0 ? 'Pendiente de cobro' : 'Cobrado y pendiente de aplicación'}</p>}
+      {advance && <p>{entry.reversed ? 'Aplicación revertida' : 'Anticipo aplicado'} · <Link to={'/journal/' + advance.id}>
+        {advance.number} · {eur(advance.total)}</Link></p>}
       {bank && <p>Banco · {bank.number} · {bank.memo} · {eur(bank.total)}</p>}
       <div className="ac-actions ac-screen">
         {entry.kind === 'sale' && entry.sourceId && <Link to={'/invoices/' + entry.sourceId}>Ver factura</Link>}
@@ -74,11 +85,21 @@ export function EntryDetails({ purchase = false }: { purchase?: boolean }) {
           <Link to={'/settlements/' + entry.id}>{entry.kind === 'sale' ? 'Cobrar' : 'Pagar'} · {eur(entry.remaining)}</Link>}
       </div>
     </section>
+    {special && <section className="ac-box">
+      <h2>{specialNames[special.mode]}</h2>
+      <p>{special.reference} · {specialDetail(special)}</p>
+      <div className="ac-stats">
+        <Stat label={entry.reverses ? 'Reversión del importe' : 'Total del documento'} value={entry.total} />
+        {selfAssessed(special) && <Stat label="IVA autorrepercutido" value={sum(entry.taxes, t => t.vat)} />}
+        {special.mode === 'surcharge' && <Stat label="Recargo incluido en el coste" value={special.surcharge ?? 0} />}
+        <Stat label="IVA deducible" value={sum(entry.taxes, t => t.deductible)} />
+      </div>
+    </section>}
     {!!entry.taxes.length && <div className="ac-table">
-      <table><thead><tr><th>Tipo de IVA</th><th className="ac-num">Base</th><th className="ac-num">Cuota</th>
-        {isPurchase(entry) && <th className="ac-num">Deducible</th>}<th className="ac-num">Retención</th></tr></thead>
+      <table><thead><tr><th>Tipo de IVA</th><th className="ac-num">{special?.mode === 'import' ? 'Base aduanera' : 'Base'}</th><th className="ac-num">Cuota</th>
+        {hasPurchaseTax && <th className="ac-num">Deducible</th>}<th className="ac-num">Retención</th></tr></thead>
         <tbody>{entry.taxes.map((t, i) => <tr key={i}><td>{t.rate} %</td><td className="ac-num">{eur(t.base)}</td>
-          <td className="ac-num">{eur(t.vat)}</td>{isPurchase(entry) && <td className="ac-num">{eur(t.deductible)}</td>}
+          <td className="ac-num">{eur(t.vat)}</td>{hasPurchaseTax && <td className="ac-num">{eur(t.deductible)}</td>}
           <td className="ac-num">{eur(t.withholding)}</td></tr>)}</tbody>
       </table>
     </div>}
@@ -96,7 +117,7 @@ export function EntryDetails({ purchase = false }: { purchase?: boolean }) {
           {part && ' · ' + eur(part.amount)}{e.reversed && ' · Revertido'}</Link>
       })}
     </section>}
-    {!purchase && !entry.reversed && !entry.reverses &&
+    {!purchase && !entry.reversed && !entry.reverses && !entry.appliedBy &&
       !['result', 'yearClose', 'yearOpen'].includes(entry.kind) && <Reverse entry={entry} />}
   </>
 }

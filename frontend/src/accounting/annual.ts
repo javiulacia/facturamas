@@ -1,6 +1,6 @@
 import { formatDate } from '../utils'
 import { sum, type Entry, type Snapshot } from './model'
-import { accountLink, fiscalYear, inRange, link, taxes, type Dates, type Grid } from './reportData'
+import { accountLink, fiscalYear, inRange, link, specialNames, taxes, type Dates, type Grid } from './reportData'
 
 export const exerciseDates = (year: number, month: number) => fiscalYear(month, year + '-12-31')
 export const yearLabel = (year: number, month: number) => month === 1 ? String(year) : year + '/' + (year + 1)
@@ -104,20 +104,22 @@ export function comparison(data: Snapshot, year: number, mode: 'Balance' | 'Pér
 }
 
 export function vatReport(data: Snapshot, dates: Dates) {
-  const { sales, purchases, input, output } = taxes(data, dates)
-  const groups = new Map<string, { side: string; rate: number; base: number; vat: number; deductible: number }>()
+  const { sales, purchases, input, output, assessed } = taxes(data, dates)
+  const groups = new Map<string, { side: string; rate: number; base: number; vat: number; deductible: number; assessed: number; surcharge: number }>()
   for (const row of [...sales, ...purchases]) {
-    const side = row.sale ? 'Expedidas' : 'Recibidas y gastos'
+    const side = row.sale ? row.advance || 'Expedidas' : row.entry.special ? specialNames[row.entry.special.mode] : 'Recibidas y gastos'
     const key = side + '/' + row.rate
-    const group = groups.get(key) ?? { side, rate: row.rate, base: 0, vat: 0, deductible: 0 }
+    const group = groups.get(key) ?? { side, rate: row.rate, base: 0, vat: 0, deductible: 0, assessed: 0, surcharge: 0 }
     group.base += row.base
     group.vat += row.vat
     group.deductible += row.deductible
+    group.assessed += row.assessed
+    group.surcharge += row.surcharge
     groups.set(key, group)
   }
-  const table: Grid = { headings: ['Libro', 'Tipo', 'Base', 'Cuota', 'Deducible'], rows: [...groups.values()].map(g =>
-    [g.side, g.rate.toLocaleString('es-ES') + ' %', g.base, g.vat, g.deductible]) }
-  return { table, input, output }
+  const table: Grid = { headings: ['Operación', 'Tipo', 'Base', 'Cuota', 'Deducible', 'Autorrepercutido', 'Recargo'], rows: [...groups.values()].map(g =>
+    [g.side, g.rate.toLocaleString('es-ES') + ' %', g.base, g.vat, g.deductible, g.assessed, g.surcharge]) }
+  return { table, input, output, assessed }
 }
 
 // Use actual payment lines, never the projected withholding on a document.

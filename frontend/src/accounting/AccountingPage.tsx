@@ -12,12 +12,18 @@ import { Quarters } from './Quarters'
 import { Assets, NewAsset, AssetDetail, Inventory, AdjustInventory, Deferrals, NewDeferral, ApplyDeferral } from './Assets'
 import { YearEnd } from './YearEnd'
 import { AnnualReports } from './AnnualReports'
+import { CashVAT } from './CashVAT'
+import { Modules } from './Modules'
+import { SpecialPurchases } from './SpecialPurchases'
 import './accounting.css'
 
 function Page({ path }: { path: string }) {
   switch (path) {
     case '/accounting-setup': return <Setup />
     case '/accounting': return <Review />
+    case '/special-purchase': return <SpecialPurchases />
+    case '/cash-vat': return <CashVAT />
+    case '/modules': return <Modules />
     case '/purchases': return <Purchases />
     case '/purchases/new': return <Purchase />
     case '/suppliers': return <Suppliers />

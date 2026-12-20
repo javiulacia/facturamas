@@ -29,6 +29,7 @@ func readWorkbook(t *testing.T, data []byte) map[string][][]string {
 		var sheet struct {
 			Rows []struct {
 				Cells []struct {
+					Address string  `xml:"r,attr"`
 					Text    string  `xml:"is>t"`
 					Value   string  `xml:"v"`
 					Formula *string `xml:"f"`
@@ -44,6 +45,9 @@ func readWorkbook(t *testing.T, data []byte) map[string][][]string {
 		for _, row := range sheet.Rows {
 			var fields []string
 			for _, c := range row.Cells {
+				if c.Address == "" {
+					t.Fatalf("missing cell address in %s", file.Name)
+				}
 				if c.Formula != nil {
 					t.Fatalf("formula in %s", file.Name)
 				}
@@ -108,5 +112,45 @@ func TestWorkbookBalancesAndReversals(t *testing.T) {
 		if _, err := Workbook(b.Snapshot, from, "2026-03-31"); err == nil {
 			t.Fatal("bad dates accepted")
 		}
+	}
+}
+
+func TestWorkbookSpecialPurchases(t *testing.T) {
+	percent := 55
+	record := func(s Special, total int64, tax Tax) Entry {
+		return Entry{ID: s.Mode, Special: &s, Kind: "purchase", Date: "2026-03-01", Party: "Proveedor", TaxID: "P", Total: total, Taxes: []Tax{tax}}
+	}
+	vat := Tax{Base: 10000, VAT: 2100, Rate: 21, Deductible: 2100}
+	v := Snapshot{Entries: []Entry{
+		record(Special{Mode: "reverseCharge", Reference: "=SUM(1)"}, 10000, vat),
+		record(Special{Mode: "eu"}, 10000, vat),
+		record(Special{Mode: "import"}, 2100, vat),
+		record(Special{Mode: "prorata", Percent: &percent}, 12100, Tax{Base: 10000, VAT: 2100, Rate: 21, Deductible: 1155}),
+		record(Special{Mode: "surcharge", SurchargeRate: 5.2, Surcharge: 520}, 12620, Tax{Base: 10000, VAT: 2100, Rate: 21}),
+		record(Special{Mode: "currency", Currency: "USD", ForeignCents: 10000, Exchange: "0.90000001"}, 9000, Tax{Base: 9000}),
+	}}
+	for i := 4; i < 6; i++ {
+		e := v.Entries[i]
+		s := *e.Special
+		s.Surcharge, s.ForeignCents = -s.Surcharge, -s.ForeignCents
+		e.Special = &s
+		e.Reverses, e.ID, e.Kind, e.Total, e.Date = e.ID, "undo"+e.ID, "reverse", -e.Total, "2026-04-02"
+		e.Taxes = []Tax{{Base: -e.Taxes[0].Base, Rate: e.Taxes[0].Rate, VAT: -e.Taxes[0].VAT}}
+		v.Entries = append(v.Entries, e)
+	}
+	data, err := Workbook(v, "2026-03-01", "2026-04-30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sheets := readWorkbook(t, data)
+	received := sheets["xl/worksheets/sheet5.xml"]
+	if len(received) != 9 || len(sheets["xl/worksheets/sheet4.xml"]) != 1 {
+		t.Fatal("special purchases duplicated or missing")
+	}
+	if received[1][10] != "100.00" || received[1][14] != "=SUM(1)" || received[1][15] != "Sí" || received[2][15] != "Sí" ||
+		received[3][10] != "21.00" || received[4][8] != "11.55" || received[4][16] != "55" || received[5][10] != "126.20" ||
+		received[5][17] != "5.2" || received[5][18] != "5.20" || received[6][19] != "USD" || received[6][21] != "0.90000001" ||
+		received[7][18] != "-5.20" || received[7][10] != "-126.20" || received[8][20] != "-100.00" || received[8][10] != "-90.00" {
+		t.Fatal(received)
 	}
 }

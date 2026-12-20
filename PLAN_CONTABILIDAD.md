@@ -13,6 +13,16 @@ Punto de partida en Facturamas 2.0.0 para macOS, compilación 2. Se conserva el 
 
 [Libros por perfil](#3-qué-libros-necesita-cada-perfil) · [Asientos y ejemplo](#4-qué-asiento-genera-cada-acción) · [Hitos de desarrollo](#8-secuencia-de-desarrollo) · [Revisión normativa](#9-revisión-normativa-antes-de-distribuir) · [Pruebas](#10-pruebas-que-condicionan-la-entrega)
 
+## Seguimiento de las entregas
+
+| Versión | Trabajo comprobado con datos de prueba | Alcance que sigue abierto |
+|---|---|---|
+| [2.1.0](https://github.com/javiulacia/facturamas/releases/tag/v2.1.0) | Partida doble, documentos, pagos, cierres trimestrales, copias por perfil y recuperación tras interrupción. | Revisión fiscal independiente, emisión de rectificativas, diseño oficial de libros y piloto con asesoría. |
+| [2.2.0](https://github.com/javiulacia/facturamas/releases/tag/v2.2.0) | Activos, existencias, ajustes, cierre con apertura e informes de trabajo. | Estados financieros completos, fiscalidad del resultado, calendarios con cierre no trimestral y depósito. |
+| [2.3.0](https://github.com/javiulacia/facturamas/releases/tag/v2.3.0) | Seis tratamientos de compra, anticipos completos, conciliación posterior y hojas de comprobación de módulos y caja. | Integración fiscal completa de módulos y caja, prorrata definitiva, diferencias de cambio y varias actividades por perfil. |
+
+Estas publicaciones contienen código fuente. No constituyen una validación de los hitos fiscales ni de los canales de distribución descritos en el plan original.
+
 ## 1. Qué debería poder hacer el usuario
 
 Al terminar el trimestre, una persona que trabaja con Facturamas podrá abrir un perfil, comprobar qué ha facturado, qué le deben, qué debe a sus proveedores y qué IVA ha registrado. Desde cualquier saldo podrá llegar a los asientos, las facturas, los justificantes y los movimientos que lo explican. Podrá entregar a su asesoría los libros del periodo con una relación de incidencias pendientes.

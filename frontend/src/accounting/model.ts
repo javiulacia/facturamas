@@ -3,7 +3,8 @@ import { getDefaultInvoiceDates } from '../utils'
 export interface Config {
   start: string
   activity: string
-  regime: 'company' | 'professional' | 'simplified' | 'normal' | 'nonmercantile'
+  regime: 'company' | 'professional' | 'simplified' | 'normal' | 'nonmercantile' | 'objective'
+  vatReview?: boolean
   plan: 'pgc' | 'pymes'
   auto: boolean
   yearStart: number
@@ -44,7 +45,21 @@ export interface Asset {
   lastDate: string
   disposed: string
 }
+export type Special = {
+  mode: 'reverseCharge' | 'eu' | 'surcharge' | 'prorata' | 'import' | 'currency'
+  reference: string
+  percent?: number
+  surchargeRate?: number
+  surcharge?: number
+  currency?: string
+  foreignCents?: number
+  exchange?: string
+}
 export interface Entry {
+  matched?: boolean
+  advanceId?: string
+  appliedBy?: string
+  special?: Special
   assetId?: string
   fiscal?: number
   endDate?: string
@@ -101,10 +116,12 @@ export type Operation =
   | { kind: 'setup'; config: Config }
   | { kind: 'supplier'; supplier: Omit<Party, 'id'> }
   | { kind: 'account'; account: string; memo: string }
-  | { kind: 'sale'; sourceId: string; account: string }
+  | { kind: 'sale'; sourceId: string; account: string; advanceId?: string }
+  | { kind: 'match'; entryId: string; bankId: string }
+  | { kind: 'unmatch'; entryId: string; memo: string }
   | { kind: 'manual'; date: string; memo: string; lines: Line[] }
   | { kind: 'reverse'; date: string; memo: string; reverses: string }
-  | { kind: 'purchase'; date: string; number: string; memo: string; account: string; partyId: string; taxes: Tax[]; sourceId?: string }
+  | { kind: 'purchase'; date: string; number: string; memo: string; account: string; partyId: string; taxes: Tax[]; sourceId?: string; special?: Special }
   | { kind: 'expense'; sourceId: string; account: string; partyId?: string; taxes: Tax[] }
   | { kind: 'settle'; date: string; memo: string; account: string; allocations: Allocation[]; fee: number; bankId?: string }
   | { kind: 'bank'; bankId: string; account: string; memo: string }

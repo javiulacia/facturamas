@@ -9,6 +9,7 @@ type EventRecord struct {
 }
 
 type Config struct {
+	VATReview bool   `json:"vatReview,omitempty"`
 	Start     string `json:"start"`
 	Activity  string `json:"activity"`
 	Regime    string `json:"regime"`
@@ -68,6 +69,10 @@ type Allocation struct {
 }
 
 type Entry struct {
+	Matched      bool         `json:"matched,omitempty"`
+	AdvanceID    string       `json:"advanceId,omitempty"`
+	AppliedBy    string       `json:"appliedBy,omitempty"`
+	Special      *Special     `json:"special,omitempty"`
 	AssetID      string       `json:"assetId,omitempty"`
 	Fiscal       int64        `json:"fiscal"`
 	EndDate      string       `json:"endDate,omitempty"`
@@ -112,6 +117,9 @@ type Snapshot struct {
 }
 
 type Command struct {
+	EntryID     string       `json:"entryId,omitempty"`
+	AdvanceID   string       `json:"advanceId,omitempty"`
+	Special     *Special     `json:"special,omitempty"`
 	AssetID     string       `json:"assetId,omitempty"`
 	Amount      *int64       `json:"amount,omitempty"`
 	Fiscal      *int64       `json:"fiscal,omitempty"`

@@ -55,6 +55,36 @@ func role(doc *Entry) string {
 	return "Proveedor"
 }
 
+// A special purchase contributes one line to the received register. For
+// self-assessed VAT, flag the tax on that line rather than fabricating a
+// second customer invoice or doubling the taxable base. Signed amount fields
+// come from the event, including for a reversal posted in a later period.
+func purchaseColumns(s *Special) []any {
+	fields := []any{"Ordinaria", "", "", "", "", "", "", "", ""}
+	if s == nil {
+		return fields
+	}
+	fields[1] = s.Reference
+	switch s.Mode {
+	case "reverseCharge":
+		fields[0], fields[2] = "Inversión del sujeto pasivo", "Sí"
+	case "eu":
+		fields[0], fields[2] = "Adquisición intracomunitaria", "Sí"
+	case "surcharge":
+		fields[0], fields[4], fields[5] = "Recargo de equivalencia", s.SurchargeRate, money(s.Surcharge)
+	case "prorata":
+		fields[0] = "Prorrata provisional"
+		if s.Percent != nil {
+			fields[3] = int64(*s.Percent)
+		}
+	case "import":
+		fields[0] = "IVA de importación · DUA"
+	case "currency":
+		fields[0], fields[6], fields[7], fields[8] = "Moneda extranjera", s.Currency, money(s.ForeignCents), s.Exchange
+	}
+	return fields
+}
+
 // Workbook exports a working copy of the books, including postings before
 // the requested interval only in opening balances. Neither current Remaining
 // nor Reversed represents the historical balance at the end of the range.
@@ -67,7 +97,8 @@ func Workbook(v Snapshot, from, to string) ([]byte, error) {
 	trial := table{name: "Sumas y saldos", header: []string{"Cuenta", "Nombre de cuenta", "Inicial deudor (€)", "Inicial acreedor (€)", "Debe (€)", "Haber (€)", "Final deudor (€)", "Final acreedor (€)"}}
 	vatHeader := []string{"Fecha", "Asiento", "Documento", "Tercero", "NIF", "Base (€)", "Tipo IVA (%)", "Cuota (€)", "Deducible (€)", "Retención (€)", "Neto línea (€)", "ID asiento", "Revierte"}
 	issued := table{name: "IVA emitidas", header: vatHeader}
-	received := table{name: "IVA recibidas", header: vatHeader}
+	received := table{name: "IVA recibidas", header: append(vatHeader, "Operación", "Referencia justificativa",
+		"Autorrepercusión", "Prorrata (%)", "Tipo recargo (%)", "Recargo (€)", "Divisa", "Importe en divisa", "Cambio (€/unidad)")}
 	details := table{name: "Terceros", header: []string{"Relación", "Tercero", "NIF", "Fecha", "Asiento", "Documento", "Concepto", "Facturado neto (€)", "Cobro o pago (€)", "Pendiente neto (€)", "ID asiento", "Revierte"}}
 	entries := append([]Entry(nil), v.Entries...)
 	sort.SliceStable(entries, func(i, j int) bool {
@@ -138,10 +169,21 @@ func Workbook(v Snapshot, from, to string) ([]byte, error) {
 			if original.Kind == "sale" {
 				dest = &issued
 			}
+			if e.Special != nil && len(e.Taxes) != 1 {
+				return nil, errors.New("El desglose de una compra especial no tiene una única línea.")
+			}
 			// Reversal taxes are already signed by the accounting engine.
 			for _, t := range e.Taxes {
-				dest.add(e.Date, e.Seq, original.Number, original.Party, original.TaxID, money(t.Base), t.Rate,
-					money(t.VAT), money(t.Deductible), money(t.Withholding), money(t.Base+t.VAT-t.Withholding), e.ID, e.Reverses)
+				net := t.Base + t.VAT - t.Withholding
+				if e.Special != nil {
+					net = e.Total // DUA pays VAT only. Surcharges increase the supplier balance.
+				}
+				fields := []any{e.Date, e.Seq, original.Number, original.Party, original.TaxID, money(t.Base), t.Rate,
+					money(t.VAT), money(t.Deductible), money(t.Withholding), money(net), e.ID, e.Reverses}
+				if dest == &received {
+					fields = append(fields, purchaseColumns(e.Special)...)
+				}
+				dest.add(fields...)
 			}
 		case "settle":
 			for _, al := range original.Allocations {
@@ -215,7 +257,7 @@ func writeXLSX(tables []table) ([]byte, error) {
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
 	types := `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`
-	book := `<workbook xmlns="` + spreadsheetNS + `" xmlns:r="` + relNS + `"><sheets>`
+	book := `<workbook xmlns="` + spreadsheetNS + `" xmlns:r="` + relNS + `"><bookViews><workbookView/></bookViews><sheets>`
 	rels := relStart + `<Relationship Id="styles" Type="` + relNS + `/styles" Target="styles.xml"/>`
 	for i, t := range tables {
 		id := strconv.Itoa(i + 1)
@@ -261,7 +303,7 @@ func (t table) write(dst io.Writer) error {
 	for i, title := range t.header {
 		width := max(16, len(title)+4)
 		switch title {
-		case "Concepto", "Detalle", "Nombre de cuenta", "Tercero", "ID asiento", "Revierte":
+		case "Concepto", "Detalle", "Nombre de cuenta", "Tercero", "ID asiento", "Revierte", "Referencia justificativa", "Operación":
 			width = 38
 		case "Documento":
 			width = 24
@@ -269,21 +311,22 @@ func (t table) write(dst io.Writer) error {
 		fmt.Fprintf(w, `<col min="%d" max="%d" width="%d" customWidth="1"/>`, i+1, i+1, width)
 	}
 	w.WriteString(`</cols><sheetData><row r="1" ht="22" customHeight="1">`)
-	for _, h := range t.header {
-		fmt.Fprintf(w, `<c s="1" t="inlineStr"><is><t>%s</t></is></c>`, h)
+	for i, h := range t.header {
+		fmt.Fprintf(w, `<c r="%c1" s="1" t="inlineStr"><is><t>%s</t></is></c>`, 'A'+i, h)
 	}
 	w.WriteString("</row>")
 	for i, row := range t.rows {
 		fmt.Fprintf(w, `<row r="%d">`, i+2)
-		for _, value := range row {
+		for col, value := range row {
+			fmt.Fprintf(w, `<c r="%c%d"`, 'A'+col, i+2)
 			switch val := value.(type) {
 			case string:
 				// Inline strings always stay literal, even if a customer name
 				// or a memo begins with '=', '+', '-' or '@'. Never emit <f>.
-				if len(val) > 32767 || len(utf16.Encode([]rune(val))) > 32767 {
+				if len(val) > 32767 && len(utf16.Encode([]rune(val))) > 32767 {
 					return errors.New("Un texto supera el límite de una celda de Excel.")
 				}
-				w.WriteString(`<c t="inlineStr"><is><t xml:space="preserve">`)
+				w.WriteString(` t="inlineStr"><is><t xml:space="preserve">`)
 				if err := xml.EscapeText(w, []byte(val)); err != nil {
 					return err
 				}
@@ -297,14 +340,14 @@ func (t table) write(dst io.Writer) error {
 					sign = "-"
 					val = -val
 				}
-				fmt.Fprintf(w, `<c s="2"><v>%s%d.%02d</v></c>`, sign, val/100, val%100)
+				fmt.Fprintf(w, ` s="2"><v>%s%d.%02d</v></c>`, sign, val/100, val%100)
 			case int64:
-				fmt.Fprintf(w, "<c><v>%d</v></c>", val)
+				fmt.Fprintf(w, "><v>%d</v></c>", val)
 			case float64:
 				if math.IsInf(val, 0) || math.IsNaN(val) {
 					return errors.New("Porcentaje de IVA no válido.")
 				}
-				fmt.Fprintf(w, "<c><v>%s</v></c>", strconv.FormatFloat(val, 'f', -1, 64))
+				fmt.Fprintf(w, "><v>%s</v></c>", strconv.FormatFloat(val, 'f', -1, 64))
 			default:
 				return errors.New("Tipo de celda de contabilidad no válido.")
 			}

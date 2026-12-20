@@ -28,7 +28,7 @@ func (b *Book) invoice(a *Entry, c Command, s *Source) error {
 		}
 	}
 	if sale {
-		if !prefix(c.Account, "700", "705") || !textOK(s.Party) || !textOK(s.Number) {
+		if (!prefix(c.Account, "700", "705") && c.Account != "438") || !textOK(s.Party) || !textOK(s.Number) {
 			return errors.New("Revisa el cliente, la factura y la cuenta de ventas.")
 		}
 		a.Taxes = s.Taxes
@@ -91,10 +91,16 @@ func (b *Book) invoice(a *Entry, c Command, s *Source) error {
 		}
 		b.documents[k] = true
 	}
+	if c.Special != nil {
+		return a.specialPurchase(c, contra)
+	}
 	if sale {
 		a.add(contra, base+vat)
 		a.add(c.Account, -base)
 		a.add("477", -vat)
+		if err := b.advance(a, c); err != nil {
+			return err
+		}
 	} else {
 		a.add(c.Account, base+vat-deduct)
 		a.add("472", deduct)
@@ -180,6 +186,12 @@ func (b *Book) reverse(a *Entry, id string) error {
 	if err := b.undoAdjustment(orig, a); err != nil {
 		return err
 	}
+	if orig.AppliedBy != "" {
+		return errors.New("Revierte primero la factura final que utiliza el anticipo.")
+	}
+	if orig.AdvanceID != "" {
+		b.get(orig.AdvanceID).AppliedBy = ""
+	}
 	if orig.Kind == "vat" {
 		if quarter(a.Date) != orig.Period {
 			return errors.New("Revierte la liquidación en su trimestre original.")
@@ -188,6 +200,9 @@ func (b *Book) reverse(a *Entry, id string) error {
 	}
 	for _, al := range orig.Allocations {
 		d := b.get(al.EntryID)
+		if d.AppliedBy != "" {
+			return errors.New("Revierte primero la aplicación del anticipo.")
+		}
 		d.Remaining += al.Amount
 	}
 	delete(b.documents, documentKey(*orig))
@@ -209,6 +224,12 @@ func (b *Book) reverse(a *Entry, id string) error {
 	a.Number = orig.Number
 	a.Account = orig.Account
 	a.Total = -orig.Total
+	if orig.Special != nil {
+		sp := *orig.Special
+		sp.Surcharge = -sp.Surcharge
+		sp.ForeignCents = -sp.ForeignCents
+		a.Special = &sp
+	}
 	for _, l := range orig.Lines {
 		a.add(l.Account, l.Credit-l.Debit)
 	}
@@ -290,6 +311,9 @@ func (b *Book) checkVAT(q string) error {
 				output += t.VAT
 			} else {
 				input += t.Deductible
+				if selfAssessed(a.Special) {
+					output += t.VAT
+				}
 			}
 		}
 	}

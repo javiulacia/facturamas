@@ -4,7 +4,7 @@ import { formatDate } from '../utils'
 import { useBooks } from './books'
 import { Empty, Stat } from './controls'
 import { eur, quarter, rangeFor, today } from './model'
-import { fiscalYear, inRange, type Dates, type Grid } from './reportData'
+import { fiscalYear, inRange, manualVAT, type Dates, type Grid } from './reportData'
 import { Export, ReportTable } from './Reports'
 import { comparison, exerciseDates, paymentTaxes, statements, vatReport, type Choices, type Classification } from './annual'
 
@@ -20,7 +20,11 @@ export function AnnualReports() {
   const { data, profile } = useBooks()
   const month = data.config!.yearStart
   const now = today()
-  const [mode, show] = useState<Mode>('Balance')
+  const [selected, show] = useState<Mode>('Balance')
+  const objective = data.config!.regime === 'objective'
+  const available = modes.filter(item => item !== (profile.type === 'company' ? '130' : '200') &&
+    !(objective && item === '130'))
+  const mode = available.includes(selected) ? selected : 'Balance'
   const [year, choose] = useState(Number(fiscalYear(month, now).from.slice(0, 4)))
   const [calendar, select] = useState(Number(now.slice(0, 4)))
   const [part, pick] = useState(quarter(now).slice(-1))
@@ -35,8 +39,9 @@ export function AnnualReports() {
     Number((financial ? fiscalYear(month, date).from : date).slice(0, 4)))])].sort((a, b) => b - a)
   return <>
     <div className="ac-tabs ac-screen">
-      {modes.filter(item => item !== (profile.type === 'company' ? '130' : '200')).map(item =>
+      {available.map(item =>
         <button key={item} aria-pressed={mode === item} onClick={() => show(item)}>{item}</button>)}
+      {objective && <Link to="/modules" className="px-3">Módulos</Link>}
     </div>
     <div className="ac-row">
       <div>
@@ -97,14 +102,17 @@ function Compared({ year, mode }: { year: number; mode: 'Balance' | 'Pérdidas y
 
 function Vat({ dates, mode }: { dates: Dates; mode: '303' | '390' }) {
   const { data } = useBooks()
-  const { table, output, input } = vatReport(data, dates)
+  const { table, output, input, assessed } = vatReport(data, dates)
   return <>
+    {manualVAT(data) && <p className="ac-warning">Este perfil requiere revisión manual del IVA. Se muestran las cuotas de los documentos.
+      {' '}<Link to="/cash-vat">Simular criterio de caja</Link></p>}
     <div className="ac-stats">
-      <Stat label="IVA repercutido" value={output} /><Stat label="IVA deducible" value={input} />
+      <Stat label="IVA devengado" value={output} /><Stat label="IVA deducible" value={input} />
+      {assessed !== 0 && <Stat label="Del devengado, autorrepercutido" value={assessed} />}
       <Stat label="Diferencia de cuotas" value={output - input} />
     </div>
-    <p>Desglose de los documentos contabilizados y sus reversiones por tipo de IVA. Revisa las operaciones sin cuota,
-      regímenes especiales, saldos anteriores y ajustes por separado.</p>
+    <p>Cuotas por tipo de IVA, incluidas las reversiones. El IVA devengado incluye la autorrepercusión de compras.
+      La base del DUA es informativa. Revisa los regímenes especiales, saldos anteriores y ajustes por separado.</p>
     <Export dates={dates} table={table} title={mode} workbook={false} />
     <ReportTable table={table} />
     <Link className="ac-screen" to="/registers">Consultar los libros de IVA e IRPF</Link>

@@ -7,6 +7,7 @@ import { formatDate } from '../utils'
 import { useBooks } from './books'
 import { AccountField, Editor, Empty, MoneyField, Stat } from './controls'
 import { cents, decimal, eur, isPurchase, sum, today, type Source, type Tax } from './model'
+import { specialNames } from './reportData'
 
 export function ExpenseLink({ id }: { id: string }) {
   const { profile } = useBooks()
@@ -68,11 +69,13 @@ export function NewSupplier() {
 export function Purchases() {
   const { data } = useBooks()
   const [query, search] = useState('')
-  const visible = data.entries.filter(e => isPurchase(e) && [e.number, e.party, e.taxId, e.memo].join(' ').toLowerCase().includes(query.trim().toLowerCase())).reverse()
+  const visible = data.entries.filter(e => isPurchase(e) && [e.number, e.party, e.taxId, e.memo, e.special?.reference,
+    e.special && specialNames[e.special.mode]].join(' ').toLowerCase().includes(query.trim().toLowerCase())).reverse()
   return <>
     <div className="ac-row">
       <input type="search" aria-label="Buscar recibidas" placeholder="Proveedor, NIF o número" value={query} onChange={e => search(e.target.value)} />
       <div className="ac-actions"><Link to="/suppliers">Proveedores</Link>
+        <Link className="ac-button" to="/special-purchase">Compra especial</Link>
         <Link className="ac-button primary" to="/purchases/new"><Plus />Nueva factura recibida</Link></div>
     </div>
     <p>Incluye los gastos contabilizados. Si ya guardaste un gasto, <Link to="/accounting">revísalo desde pendientes</Link> para evitar duplicarlo.</p>
@@ -80,7 +83,8 @@ export function Purchases() {
       <div className="ac-table"><table><thead><tr><th>Fecha</th><th>Documento</th><th>Proveedor</th>
         <th className="ac-num">Total</th><th className="ac-num">Pendiente</th><th /></tr></thead>
         <tbody>{visible.map(e => <tr key={e.id}><td>{formatDate(e.date)}</td>
-          <td><Link to={'/purchases/' + e.id}>{e.number || 'Gasto · ' + e.seq}</Link><small>{e.memo}</small></td>
+          <td><Link to={'/purchases/' + e.id}>{e.number || 'Gasto · ' + e.seq}</Link><small>{e.memo}</small>
+            {e.special && <small>{specialNames[e.special.mode]} · {e.special.reference}</small>}</td>
           <td>{e.party}<small>{e.taxId}</small></td><td className="ac-num">{eur(e.total)}</td>
           <td className="ac-num">{e.reversed ? 'Revertida' : eur(e.remaining)}</td>
           <td>{!e.reversed && e.remaining > 0 && <Link to={'/settlements/' + e.id}>Pagar</Link>}</td></tr>)}</tbody>

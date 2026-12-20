@@ -4,7 +4,8 @@ import { FileInput, NotebookPen } from 'lucide-react'
 import { formatCurrency, formatDate } from '../utils'
 import { useBooks } from './books'
 import { AccountField, Editor, Empty, Stat } from './controls'
-import { isPurchase, outstanding, sum, type Source } from './model'
+import { eur, isPurchase, outstanding, sum, type Source } from './model'
+import { applicableAdvances, canAdvance, isAdvance } from './advances'
 import { Purchase, ExpenseLink } from './Purchases'
 import { Settlement } from './Settlements'
 
@@ -14,13 +15,14 @@ const amount = ({ currency, total }: Source) => /^[A-Z]{3}$/.test(currency) ? fo
 const day = (date: string) => date && Number.isFinite(Date.parse(date)) ? formatDate(date) : '—'
 
 export function Review() {
-  const { data: { pending, entries } } = useBooks()
+  const { data: { pending, entries, config } } = useBooks()
   const [kind, filter] = useState('')
   const [query, search] = useState('')
   const term = query.trim().toLowerCase()
   const rows = pending.filter(s => (!kind || kind === s.kind) &&
     [s.number, s.party, s.taxId, s.memo, s.date].join(' ').toLowerCase().includes(term))
   const unpaid = entries.filter(outstanding)
+  const advances = entries.filter(e => isAdvance(e) && !e.reversed && !e.appliedBy)
   return <>
     <div className="ac-stats">
       <Stat label="Operaciones pendientes" value={String(pending.length)} />
@@ -28,6 +30,16 @@ export function Review() {
       <Stat label="Por pagar" value={sum(unpaid.filter(isPurchase), e => e.remaining)} to="/settlements" />
       <Stat label="Asientos" value={String(entries.length)} to="/journal" />
     </div>
+    {config?.auto && <p className="ac-warning">Antes de emitir un anticipo o su factura final,
+      desactiva el registro automático de ventas en <Link to="/accounting-setup">Configuración contable</Link>.</p>}
+    {!!advances.length && <details className="ac-box">
+      <summary>Anticipos de clientes sin aplicar · {advances.length}</summary>
+      {advances.map(e => <div key={e.id} className="ac-row">
+        <Link to={'/journal/' + e.id}>{e.number} · {e.party} · {eur(e.total)}</Link>
+        {e.remaining ? <Link to={'/settlements/' + e.id}>Cobrar · {eur(e.remaining)}</Link> : <span>Cobrado</span>}
+      </div>)}
+      <p>En la factura final añade una línea negativa con la misma base, tipo y cuota del anticipo. Después vincula ambos documentos desde esta revisión.</p>
+    </details>}
     <div className="ac-row"><h2 className="ac-grow">Pendientes de revisión</h2>
       <Link to="/purchases/new" className="ac-button"><FileInput />Nueva recibida</Link>
       <Link to="/journal/new" className="ac-button primary"><NotebookPen />Nuevo asiento</Link>
@@ -80,17 +92,45 @@ export function SourceReview() {
 }
 
 function Sale({ source }: { source: Source }) {
-  const { submit } = useBooks()
+  const { submit, data } = useBooks()
   const [account, set] = useState('705')
-  return <Editor action="Contabilizar venta" cancel="/accounting" onSubmit={() =>
-    void submit({ kind: 'sale', sourceId: source.id, account }, '/accounting')}>
+  const candidates = applicableAdvances(data.entries, source)
+  const [mode, choose] = useState(candidates.length ? '' : 'ordinary')
+  const [advanceId, select] = useState('')
+  const advance = mode === 'advance'
+  const final = mode === 'final'
+  const selected = final && candidates.find(e => e.id === advanceId)
+  const warning = (advance || final) && data.config?.auto ? 'Desactiva el registro automático de ventas para gestionar anticipos.' :
+    advance && !canAdvance(source) ? 'El anticipo requiere NIF, importe positivo y una única línea sin retención.' :
+    final && !candidates.length ? 'Sin anticipos cobrados y disponibles con el mismo NIF, fecha compatible y desglose coincidente.' : ''
+  return <Editor action={advance ? 'Contabilizar anticipo' : final ? 'Aplicar anticipo y contabilizar' : 'Contabilizar venta'}
+    cancel="/accounting" disabled={!mode || (final && !selected)} warning={warning} onSubmit={() =>
+      void submit({ kind: 'sale', sourceId: source.id, account: advance ? '438' : account, advanceId: selected ? selected.id : undefined }, '/accounting')}>
     <div className="ac-stats">
       <Stat label="Base" value={sum(source.taxes ?? [], t => t.base)} />
       <Stat label="IVA repercutido" value={sum(source.taxes ?? [], t => t.vat)} />
       <Stat label="Retención" value={sum(source.taxes ?? [], t => t.withholding)} />
     </div>
-    <div className="ac-box ac-fields">
-      <AccountField label="Cuenta de ingresos" value={account} prefix="(700|705)[0-9]{0,9}" set={set} />
+    <div className="ac-box">
+      <div className="ac-fields">
+        <label>Tipo de registro<select required value={mode} onChange={e => choose(e.target.value)}>
+          <option value="" disabled>Elige cómo registrar la venta</option>
+          <option value="ordinary">Venta ordinaria</option>
+          <option value="advance">Anticipo de cliente · 438</option>
+          <option value="final">Factura final con anticipo</option>
+        </select></label>
+        {!advance && <AccountField label="Cuenta de ingresos" value={account} prefix="(700|705)[0-9]{0,9}" set={set} />}
+        {final && <label>Anticipo cobrado<select required value={advanceId} onChange={e => select(e.target.value)}>
+          <option value="">Selecciona el anticipo</option>{candidates.map(e =>
+            <option key={e.id} value={e.id}>{e.number} · {day(e.date)} · {eur(e.total)}</option>)}
+        </select></label>}
+      </div>
+      {advance && <p>La base se registra en 438 y el IVA en 477. Registra el cobro real para poder aplicar el anticipo a la factura final.</p>}
+      {final && <p>La factura final debe descontar el anticipo en una línea negativa con la misma base, tipo y cuota de IVA.</p>}
+      {selected && <p><Link to={'/journal/' + selected.id}>Ver anticipo {selected.number}</Link>
+        {' · '}Base aplicada {eur(selected.taxes[0].base)} · Pendiente de cobro {eur(source.total)}</p>}
+      {!mode && <p>Hay un anticipo compatible con una línea negativa de esta factura. Confirma su tratamiento antes de continuar.</p>}
+      <p>Para gestionar anticipos, mantén desactivado el registro automático de ventas en <Link to="/accounting-setup">Configuración contable</Link>.</p>
     </div>
   </Editor>
 }
