@@ -83,15 +83,15 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
         <button disabled={busy} aria-pressed={recurring} onClick={() => choose('invoice-schedules')}>Programación</button>
         <button disabled={busy} aria-pressed={kind === 'query'} onClick={() => choose('query')}>Consultar facturas</button>
       </div>
-      {kind === 'query' ? <Queries profileId={id} /> : <form onSubmit={event => { event.preventDefault(); void prepare() }}>
-        <label>{recurring ? 'Indica el cliente, el servicio, el precio y la frecuencia semanal o mensual' : 'Describe el trabajo, el cliente y el precio por hora'}
+      {kind === 'query' ? <Queries key={id} profileId={id} /> : <form onSubmit={event => { event.preventDefault(); void prepare() }}>
+        <label>{recurring ? 'Indica el cliente, el servicio, el precio y la frecuencia semanal o mensual' : 'Describe el trabajo, el cliente y el precio fijo o por hora, en cualquier orden'}
           <textarea maxLength={4000} value={prompt} disabled={busy} onChange={e => setPrompts({ ...prompts, [kind]: e.target.value })}
             placeholder={recurring ? 'Para Taller Norte, mantenimiento por 500 ' + (profile.defaultCurrency || 'EUR') + ' cada día 1.' :
-              'Para Taller Norte, 8 horas de soporte técnico a 65 por hora, con un plazo de 30 días.'}
+              'A Taller Norte le hice 3 horas y media de soporte a 65 por hora, con un plazo de 30 días.'}
             onKeyDown={e => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); void prepare() } }} />
         </label>
         <footer>
-          <span>{recurring ? 'La emisión automática empieza desactivada. Revisa las fechas en el borrador.' : 'Se abrirá un borrador en otra pestaña.'}</span>
+          <span>{recurring ? 'La emisión automática empieza desactivada. Revisa las fechas en el borrador.' : 'Indica una línea sin IVA. Podrás añadir más y revisar los impuestos en el borrador.'}</span>
           {busy ? <button className="prefs-btn" type="button" onClick={() => { job.current?.abort(); setBusy(false) }}>Cancelar</button> :
             <button type="submit" className="prefs-btn primary" disabled={!prompt.trim() || !availability.status?.available}>
               Preparar borrador <ArrowRight size={16} />

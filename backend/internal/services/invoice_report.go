@@ -8,13 +8,16 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"facturamas-api/internal/domain"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"golang.org/x/text/unicode/norm"
 )
 
 type ReportFilter struct {
 	From, To, Status, Client string
+	Metric                   string
 	MinCents                 *int64
 }
 
@@ -24,15 +27,18 @@ type ReportClient struct {
 }
 
 type ReportItem struct {
-	ID         string               `json:"id"`
-	Number     string               `json:"number"`
-	ProfileID  string               `json:"profileId"`
-	Client     ReportClient         `json:"client"`
-	IssueDate  string               `json:"issueDate"`
-	DueDate    string               `json:"dueDate"`
-	Status     domain.InvoiceStatus `json:"status"`
-	Currency   string               `json:"currency"`
-	GrandTotal float64              `json:"grandTotal"`
+	ID                string               `json:"id"`
+	Number            string               `json:"number"`
+	ProfileID         string               `json:"profileId"`
+	Client            ReportClient         `json:"client"`
+	IssueDate         string               `json:"issueDate"`
+	DueDate           string               `json:"dueDate"`
+	Status            domain.InvoiceStatus `json:"status"`
+	Currency          string               `json:"currency"`
+	GrandTotal        float64              `json:"grandTotal"`
+	Subtotal          float64              `json:"subtotal"`
+	VATAmount         float64              `json:"vatAmount"`
+	WithholdingAmount float64              `json:"withholdingAmount"`
 }
 
 type ReportTotal struct {
@@ -62,6 +68,33 @@ func (sum *ReportTotal) add(cents int64) bool {
 	sum.cents += cents
 	sum.Amount = float64(sum.cents) / 100
 	return sum.cents >= -maxReportCents && sum.cents <= maxReportCents
+}
+
+// ReportSearchText folds spelling variants for search only. Never use a
+// partial or accent-insensitive match to merge customer identities.
+func ReportSearchText(value string) string {
+	folded := strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, norm.NFD.String(value))
+	return strings.Join(strings.Fields(folded), " ")
+}
+
+// Use the saved breakdown, including on historical invoices. Do not infer
+// the base or tax components from a rate or from the final invoice total.
+func reportAmounts(inv *domain.Invoice) (invoiceCents, error) {
+	base := math.Round(inv.Subtotal * 100)
+	vat := math.Round(inv.VATAmount * 100)
+	withheld := math.Round(inv.WithholdingAmount * 100)
+	total := math.Round(inv.GrandTotal * 100)
+	for _, amount := range [...]float64{base, vat, withheld, total} {
+		if math.IsNaN(amount) || math.Abs(amount) > maxReportCents {
+			return invoiceCents{}, errors.New("importe fuera de rango")
+		}
+	}
+	return invoiceCents{base: int64(base), vat: int64(vat), withheld: int64(withheld), total: int64(total)}, nil
 }
 
 func reportClientKey(client domain.ClientData) string {
@@ -95,7 +128,10 @@ func (s *InvoiceService) Report(ctx context.Context, id primitive.ObjectID, filt
 	ranking := make(map[group]*ReportRank)
 	report := &InvoiceReport{Items: []ReportItem{}, Totals: []ReportTotal{}, Ranking: []ReportRank{}}
 	today := now.Format(time.DateOnly)
-	needle := strings.ToLower(filter.Client)
+	needle := ReportSearchText(filter.Client)
+	if filter.Client != "" && needle == "" {
+		return nil, errors.New("filtro de cliente no válido")
+	}
 	for i := range rows {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -120,15 +156,27 @@ func (s *InvoiceService) Report(ctx context.Context, id primitive.ObjectID, filt
 		} else if filter.Status != "" && string(status) != filter.Status {
 			continue
 		}
-		if needle != "" && !strings.Contains(strings.ToLower(inv.Client.Name), needle) &&
-			!strings.Contains(strings.ToLower(inv.Client.TaxID), needle) {
+		if needle != "" && !strings.Contains(ReportSearchText(inv.Client.Name), needle) &&
+			!strings.Contains(ReportSearchText(inv.Client.TaxID), needle) {
 			continue
 		}
-		rounded := math.Round(inv.GrandTotal * 100)
-		if math.IsNaN(rounded) || math.Abs(rounded) > maxReportCents {
-			return nil, errors.New("importe fuera de rango")
+		amounts, err := reportAmounts(inv)
+		if err != nil {
+			return nil, err
 		}
-		cents := int64(rounded)
+		var cents int64
+		switch filter.Metric {
+		case "", "total":
+			cents = amounts.total
+		case "base":
+			cents = amounts.base
+		case "vat":
+			cents = amounts.vat
+		case "withholding":
+			cents = amounts.withheld
+		default:
+			return nil, errors.New("importe de consulta no válido")
+		}
 		if filter.MinCents != nil && cents <= *filter.MinCents {
 			continue
 		}
@@ -151,7 +199,8 @@ func (s *InvoiceService) Report(ctx context.Context, id primitive.ObjectID, filt
 		report.Items = append(report.Items, ReportItem{
 			ID: inv.ID.Hex(), Number: inv.Number, ProfileID: inv.ProfileID, Client: client,
 			IssueDate: issued, DueDate: due, Status: status,
-			Currency: currency, GrandTotal: float64(cents) / 100,
+			Currency: currency, GrandTotal: euros(amounts.total), Subtotal: euros(amounts.base),
+			VATAmount: euros(amounts.vat), WithholdingAmount: euros(amounts.withheld),
 		})
 	}
 	for _, total := range totals {

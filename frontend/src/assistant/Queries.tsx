@@ -5,14 +5,16 @@ import { invoicesAPI } from '../services/api'
 import { formatCurrency as money, formatDate } from '../utils'
 import { downloadFile } from '../utils/download'
 import CompareYears from './CompareYears'
-import { consult, singleCustomer } from './reports'
+import { comparisonYears, type ComparisonYears } from './comparison'
+import { consult, followUp, singleCustomer } from './reports'
 
 type Answer = Awaited<ReturnType<typeof consult>> & { id: number }
 
 function Result({ answer }: { answer: Answer }) {
-  const { question, filters, data, query } = answer
+  const { question, filters, data, query, metric } = answer
   const { items, totals, ranking } = data
   const requested = question.toLowerCase().match(/\b(\d{1,2}|cinco|diez) (?:mejores|principales) clientes\b/)?.[1]
+    ?? question.toLowerCase().match(/\btop\s+(\d{1,2})\b/)?.[1]
   const [limit, setLimit] = useState(query.accion === 'ranking' && requested
     ? requested === 'cinco' ? 5 : requested === 'diez' ? 10 : Number(requested) || 20 : 20)
   const [busy, setBusy] = useState(false)
@@ -45,8 +47,10 @@ function Result({ answer }: { answer: Answer }) {
   return <section className="ai-answer">
     <h2>{question}</h2>
     <p>{filters}</p>
+    <span className="ai-metric">{metric.label}</span>
     <div role="status">{items.length ? totals.map(t =>
-      <strong key={t.currency}>{money(t.amount, t.currency)} · {t.count} facturas</strong>) : 'No hay facturas con estos filtros.'}</div>
+      <strong key={t.currency}>{money(t.amount, t.currency)} · {t.count} {t.count === 1 ? 'factura' : 'facturas'}</strong>) : 'No hay facturas con estos filtros.'}</div>
+    {query.estado !== 'all' && <p>Según el estado actual de cada factura y su fecha de emisión. Los importes incluyen la factura completa, incluso si hay pagos parciales.</p>}
     {Array.from(ranked, ([currency, rows]) => <section key={currency}>
       <h3>Clientes por facturación en {currency}</h3>
       <ol>{rows.slice(0, limit).map((r, i) =>
@@ -55,7 +59,7 @@ function Result({ answer }: { answer: Answer }) {
     {query.accion !== 'ranking' && items.slice(0, limit).map(row =>
       <Link to={'/invoices/' + row.id} key={row.id}>
         <span>{row.number} · {row.client.name}</span><span>{formatDate(row.issueDate)} · {row.status === 'paid' ? 'Cobrada' : 'Pendiente'}</span>
-        <b>{money(row.grandTotal, row.currency)}</b>
+        <b>{money(row[metric.field]!, row.currency)}</b>
       </Link>)}
     {(query.accion === 'ranking' ? [...ranked.values()].some(rows => rows.length > limit) : limit < items.length) &&
       <button className="prefs-btn" onClick={() => setLimit(limit + 20)}>Ver más</button>}
@@ -71,15 +75,20 @@ export default function Queries({ profileId }: { profileId: string }) {
   const counter = useRef(0)
   const [comparison, resetComparison] = useState(0)
   const [compare, setCompare] = useState(false)
+  const [years, setYears] = useState<ComparisonYears>()
   const [answers, remember] = useState<Answer[]>([])
+  const [context, setContext] = useState<Answer>()
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const job = useRef<AbortController>()
   useEffect(() => () => job.current?.abort(), [])
   async function ask() {
     if (!question.trim() || busy) return
-    if (/^¿?compara(?:r)? (?:la )?facturación (?:de )?este año con el (?:año )?(?:pasado|anterior)[.?!]?$/iu.test(question.trim())) {
+    const annual = comparisonYears(question)
+    if (annual) {
       resetComparison(value => value + 1)
+      setYears(annual)
+      setContext(undefined)
       setCompare(true)
       setQuestion('')
       fail('')
@@ -90,10 +99,11 @@ export default function Queries({ profileId }: { profileId: string }) {
     setBusy(true)
     fail('')
     try {
-      const answer = await consult(profileId, question.trim(), controller.signal)
+      const answer = await consult(profileId, question.trim(), controller.signal, context?.query)
       if (!controller.signal.aborted) {
         setCompare(false)
         const entry = { ...answer, id: ++counter.current }
+        setContext(entry)
         remember(history => [entry, ...history.slice(0, 4)])
         setQuestion('')
       }
@@ -110,17 +120,30 @@ export default function Queries({ profileId }: { profileId: string }) {
           onKeyDown={event => { if (event.key === 'Enter' && event.metaKey) { event.preventDefault(); void ask() } }} />
       </label>
       <footer>
-        <span>Comprueba los filtros de cada respuesta. Las consultas son independientes.</span>
+        <span>{context ? 'Puedes continuar con «¿Y en noviembre?» o hacer otra pregunta completa.'
+          : 'Prueba a preguntar por un cliente, un periodo o el importe sin IVA.'}</span>
         {busy ? <button type="button" className="prefs-btn" onClick={() => { job.current?.abort(); setBusy(false) }}>Cancelar</button> :
           <button type="submit" className="prefs-btn primary" disabled={!question.trim()}>Consultar</button>}
       </footer>
+      {context && followUp(question) && <p className="ai-context">Partiré de la última consulta · {context.metric.label} · {context.filters}</p>}
       {busy && <p role="status">Consultando…</p>}
       {error && <p role="alert">{error}</p>}
     </form>
-    <button className="prefs-btn justify-self-start" aria-expanded={compare} disabled={busy}
-      onClick={() => setCompare(!compare)}>{compare ? 'Cerrar comparación' : 'Comparar años'}</button>
-    {compare && <CompareYears key={comparison} profileId={profileId} />}
-    {answers.length > 0 && <button className="justify-self-start text-blue-600" onClick={() => remember([])}>Limpiar conversación</button>}
+    <div className="ai-actions">
+      <button className="prefs-btn" aria-expanded={compare} disabled={busy}
+        onClick={() => {
+          setYears(undefined)
+          setContext(undefined)
+          setCompare(!compare)
+        }}>{compare ? 'Cerrar comparación' : 'Comparar años'}</button>
+      {answers.length > 0 && <button disabled={busy} onClick={() => {
+        remember([])
+        setContext(undefined)
+        fail('')
+        setQuestion('')
+      }}>Limpiar conversación</button>}
+    </div>
+    {compare && <CompareYears key={comparison} profileId={profileId} initial={years} />}
     {answers.map(answer => <Result key={answer.id} answer={answer} />)}
   </>
 }

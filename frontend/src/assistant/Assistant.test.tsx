@@ -35,6 +35,8 @@ it('opts in per profile and delivers only a reviewable draft', async () => {
 
 it('blocks invalid numbers and ignores model-supplied identity and taxes', () => {
   expect(draftSchema.safeParse({ ...draft, horas: -2 }).success).toBe(false)
+  expect(draftSchema.safeParse({ ...draft, precioFijo: true }).success).toBe(false)
+  expect(draftSchema.safeParse({ ...draft, precioFijo: true, horas: null, precioHora: null }).success).toBe(false)
   expect(draftSchema.parse({ ...draft, profileId: 'other', vat: 7 })).toEqual(draft)
 })
 
@@ -52,6 +54,7 @@ it('blocks activation even with an existing preference on an incompatible Mac', 
 
 it('prevents silently changing the currency of a price', () => {
   expect(() => checkCurrency('Soporte 65 USD', 'EUR')).toThrow()
+  expect(() => checkCurrency('Soporte 65USD/h', 'EUR')).toThrow()
   expect(() => checkCurrency('Dos horas por 20 libras', 'EUR')).toThrow()
   expect(() => checkCurrency('Dos horas a 120 €', 'EUR')).not.toThrow()
 })

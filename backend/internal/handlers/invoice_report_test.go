@@ -83,6 +83,7 @@ func TestInvoiceReport(t *testing.T) {
 			"profileId=" + id, "from=2026-02-29", "to=2025-01-02&from=2025-01-03", "to=2026-01",
 			"status=cancelled", "status=paid&status=issued", "min=1.001", "min=NaN", "min=1e6",
 			"min=1%2C2", "min=", "client=%20", "client=%zz", "client=" + strings.Repeat("x", 251),
+			"client=%CC%81", "metric=", "metric=profit", "metric=base&metric=vat",
 		} {
 			read(query, id, 400)
 		}
@@ -126,7 +127,53 @@ func TestInvoiceReport(t *testing.T) {
 			t.Errorf("%s unexpected report: %+v", query, r)
 		}
 	}
+	t.Run("selected metric controls threshold, sum and rank, preserving item amounts", func(t *testing.T) {
+		saved := store.rows
+		defer func() { store.rows = saved }()
+		store.rows = nil
+		add(3, "EUR", "Taller Álamo", "B101", 106, domain.InvoicePaid, past)
+		add(2, "EUR", "Taller   Alamo", "B202", 108.90, domain.InvoiceIssued, past)
+		add(1, "USD", "Taller Álamo", "B101", 11.25, domain.InvoiceIssued, past)
+		store.rows[0].Subtotal, store.rows[0].VATAmount, store.rows[0].WithholdingAmount = 100, 21, 15
+		store.rows[1].Subtotal, store.rows[1].VATAmount = 90, 18.90
+		store.rows[2].Subtotal, store.rows[2].VATAmount, store.rows[2].WithholdingAmount = 10, 2, .75
+		for _, tc := range []struct {
+			metric        string
+			eur, usd, top float64
+			taxID         string
+			minimum       string
+		}{
+			{"total", 214.90, 11.25, 108.90, "B202", "106"},
+			{"base", 190, 10, 100, "B101", "90"},
+			{"vat", 39.90, 2, 21, "B101", "18.90"},
+			{"withholding", 15, .75, 15, "B101", "0.75"},
+		} {
+			q := "client=TALLER++alamo&metric=" + tc.metric
+			r := read(q, id, 200)
+			if len(r.Items) != 3 || len(r.Totals) != 2 || len(r.Ranking) != 3 ||
+				r.Totals[0].Amount != tc.eur || r.Totals[1].Amount != tc.usd ||
+				r.Ranking[0].Amount != tc.top || r.Ranking[0].Client.TaxID != tc.taxID {
+				t.Fatalf("unexpected %s report: %+v", tc.metric, r)
+			}
+			item := r.Items[0]
+			if item.Subtotal != 100 || item.VATAmount != 21 || item.WithholdingAmount != 15 || item.GrandTotal != 106 {
+				t.Fatalf("metric %s changed the saved amounts: %+v", tc.metric, item)
+			}
+			filtered := read(q+"&min="+tc.minimum, id, 200)
+			if len(filtered.Items) != 1 || filtered.Items[0].Client.TaxID != tc.taxID ||
+				len(filtered.Totals) != 1 || filtered.Totals[0].Amount != tc.top {
+				t.Fatalf("wrong minimum for %s: %+v", tc.metric, filtered)
+			}
+		}
+		// Decomposed accents in the user's search still find both spellings.
+		if r := read("client=A%CC%81lamo&metric=base&status=paid", id, 200); len(r.Items) != 1 || r.Items[0].Client.Name != "Taller Álamo" {
+			t.Fatalf("search changed customer details: %+v", r)
+		}
+	})
 	t.Run("fail closed on invalid source data", func(t *testing.T) {
+		store.rows[1].VATAmount = math.NaN()
+		read("metric=vat", id, 500)
+		store.rows[1].VATAmount = 0
 		store.rows[1].GrandTotal = math.Inf(1)
 		read("", id, 500)
 		store.rows[1].GrandTotal = 1

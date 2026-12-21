@@ -125,7 +125,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-2.4.0-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-2.5.0-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -207,7 +207,9 @@ El ejecutable Swift `bin/facturamas-assistant` se compila con `npm run build:ass
 
 ## Consultas de facturación · 1.9.0
 
-El modelo interpreta la pregunta sin recibir los registros de facturación. El cliente valida los filtros, calcula las fechas de calendario y consulta `GET /api/reports/invoices`. Go comprueba el identificador de perfil explícito, suma céntimos por moneda y devuelve una proyección sin líneas ni direcciones. La consulta evita la emisión de programaciones pendientes.
+El modelo interpreta cada pregunta sin recibir registros de facturación ni respuestas anteriores. El asistente contrasta los filtros con las palabras de la pregunta. En una continuación explícita, la pestaña combina los filtros validados con los de la última respuesta. El cliente calcula las fechas de calendario y consulta `GET /api/reports/invoices`. Go comprueba el identificador de perfil explícito, suma céntimos por moneda y devuelve una proyección sin líneas ni direcciones. La consulta evita la emisión de programaciones pendientes.
+
+El parámetro opcional `metric` selecciona el importe guardado de cada documento. `total` usa el total final por defecto, `base` la base sin IVA, `vat` el IVA de venta y `withholding` las retenciones. El filtro `min`, los totales y el ranking usan esa misma magnitud. La consulta de cobros usa el estado actual de las facturas y el periodo de emisión. Los saldos contables se consultan en **Cobros y pagos**.
 
 ## Digitalizar gastos · 1.10.0
 
@@ -227,4 +229,4 @@ Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadat
 
 ## Libros locales por perfil
 
-La versión 2.4.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
+La versión 2.5.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.

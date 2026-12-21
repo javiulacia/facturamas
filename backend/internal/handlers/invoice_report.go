@@ -38,8 +38,15 @@ func parseReportFilter(raw string) (services.ReportFilter, bool) {
 			if value != "paid" && value != "issued" && value != "overdue" {
 				return filter, false
 			}
+		case "metric":
+			switch value {
+			case "total", "base", "vat", "withholding":
+				filter.Metric = value
+			default:
+				return filter, false
+			}
 		case "client":
-			if !utf8.ValidString(value) || utf8.RuneCountInString(value) > 250 {
+			if !utf8.ValidString(value) || utf8.RuneCountInString(value) > 250 || services.ReportSearchText(value) == "" {
 				return filter, false
 			}
 		case "min":
@@ -71,7 +78,7 @@ func (h *InvoiceHandler) Report(c *gin.Context) {
 	}
 	filter, ok := parseReportFilter(c.Request.URL.RawQuery)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Revisa las fechas, el cliente, el estado y el importe del informe."})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Revisa las fechas, el cliente, el estado y los importes del informe."})
 		return
 	}
 	report, err := h.service.Report(c.Request.Context(), id, filter, time.Now())

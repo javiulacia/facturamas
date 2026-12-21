@@ -95,6 +95,23 @@ test.each(forms)('$action muestra la propuesta, respeta el perfil y solo escribe
   expect(payload).not.toHaveProperty('prompt')
 })
 
+test.each(forms)('$action conserva el precio fijo como un único servicio', async ({ Form, action }) => {
+  const { write } = openForm(Form, {
+    ...draft, prompt: 'Necesito facturar 1.250,50 € a Taller Norte por soporte técnico',
+    horas: null, precioHora: 1250.5, precioFijo: true, vencimientoDias: null,
+  })
+  await screen.findByText(client.taxId)
+  expect(screen.getByText(/precio fijo del servicio/)).toBeTruthy()
+  expect(field('billingUnit').value).toBe('service')
+  expect(field('lines.0.unitPrice').value).toBe('1250.5')
+  expect(write).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: action }))
+  await waitFor(() => expect(write).toHaveBeenCalledOnce())
+  expect(write.mock.calls[0][0]).toMatchObject({
+    billingUnit: 'service', lines: [{ quantity: 1, unitPrice: 1250.5, vat: 10, withholding: 0 }],
+  })
+})
+
 test.each(forms)('$action abre el asistente desde un alta manual sin enviar el formulario', async ({ Form }) => {
   const { onAssistant, write } = openForm(Form)
   fireEvent.click(screen.getByRole('button', { name: 'Crear con IA' }))
@@ -119,6 +136,7 @@ test('los valores ausentes quedan vacíos hasta que se completen', async () => {
   await screen.findByText(client.taxId)
   expect(field('lines.0.quantity').value).toBe('')
   expect(field('lines.0.unitPrice').value).toBe('')
+  expect(screen.getByText(/Faltan datos.*horas, precio/)).toBeTruthy()
   expect(field('dueDate').value).toBe(field('issueDate').value)
   fireEvent.click(screen.getByRole('button', { name: 'Crear factura' }))
   await screen.findByRole('alert')

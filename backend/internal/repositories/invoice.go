@@ -72,6 +72,7 @@ func (r *MongoInvoiceRepository) ListForReport(ctx context.Context, profileID st
 	return r.findInvoices(ctx, bson.M{"profileId": profileID}, options.Find().SetProjection(bson.M{
 		"profileId": 1, "number": 1, "issueDate": 1, "dueDate": 1, "status": 1,
 		"client.id": 1, "client.name": 1, "client.taxId": 1, "currency": 1, "grandTotal": 1,
+		"subtotal": 1, "vatAmount": 1, "withholdingAmount": 1,
 	}).SetSort(bson.D{{Key: "issueDate", Value: -1}, {Key: "_id", Value: -1}}))
 }
 

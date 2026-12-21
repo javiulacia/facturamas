@@ -15,6 +15,7 @@ const profile = { id: 'a'.repeat(24), name: 'Perfil de prueba', type: 'company',
 const client = { id: 'b'.repeat(24), profileId: profile.id, name: 'Taller Norte', taxId: 'DEMO',
   address: 'Calle de prueba', city: 'Madrid', postalCode: '28001', country: 'España' }
 const writes = []
+const reports = []
 const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS' }
 async function fixture(request) {
@@ -25,6 +26,12 @@ async function fixture(request) {
     const file = /^\/(?:assets\/[\w.-]+\.(?:css|js)|accent\.css)$/.test(url.pathname) ? url.pathname : '/index.html'
     const type = file.endsWith('.html') ? 'text/html' : file.endsWith('.js') ? 'text/javascript' : 'text/css'
     return new Response(await readFile(join(root, 'frontend-dist', file)), { headers: { 'Content-Type': type + ';charset=utf-8' } })
+  }
+  if (url.pathname === '/api/reports/invoices') {
+    reports.push({ profile: request.headers.get('X-Profile-Id'), ...Object.fromEntries(url.searchParams) })
+    const item = { id: 'c'.repeat(24), number: 'PRUEBA-1', profileId: profile.id, client, currency: 'EUR',
+      status: 'paid', issueDate: url.searchParams.get('from'), subtotal: 100, vatAmount: 21, grandTotal: 121 }
+    return Response.json({ items: [item], totals: [{ currency: 'EUR', count: 1, amount: 100 }], ranking: [] }, { headers })
   }
   const data = url.pathname === '/api/profiles' ? [profile] : url.pathname === '/api/clients' ? [client] : []
   return Response.json(data, { headers })
@@ -46,6 +53,10 @@ app.whenReady().then(async () => {
     run: (path, request, signal) => {
       if (!compatible) return { available: false, reason: 'Equipo incompatible' }
       if (process.env.FACTURAMAS_TEST_MODEL === '1') return runAssistant(path, request, signal)
+      if (request.task === 'query') {
+        const fields = reports.length ? { mes: 11, anio: null } : { mes: 10, anio: 2025, metrica: 'base' }
+        return { accion: 'total', cliente: '', estado: 'all', periodo: 'all', minimo: null, ...fields }
+      }
       return request.task === 'status' ? { available: true } :
         { cliente: client.name, concepto: 'Soporte', horas: 8, precioHora: 65, vencimientoDias: null }
     },
@@ -61,6 +72,17 @@ app.whenReady().then(async () => {
       await wait(100)
     }
   }
+  async function submit(prompt) {
+    await until("!!Array.from(document.querySelectorAll('.fm-assistant textarea')).find(el => el.offsetWidth && !el.disabled)")
+    await evaluate(`(() => {
+      const field = Array.from(document.querySelectorAll('.fm-assistant textarea')).find(el => el.offsetWidth)
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field, ${JSON.stringify(prompt)})
+      field.dispatchEvent(new Event('input',{bubbles:true}))
+    })()`)
+    const button = "Array.from(document.querySelectorAll('.fm-assistant button[type=submit]:enabled')).find(el => el.offsetWidth)"
+    await until('!!' + button)
+    await evaluate(button + '.click()')
+  }
   try {
     await win.loadURL(origin + '/assistant')
     await until("document.body.innerText.includes('Equipo incompatible')")
@@ -70,21 +92,21 @@ app.whenReady().then(async () => {
     contents.send('facturamas:unlocked')
     await until("!!document.querySelector('.fm-assistant input:enabled')")
     await evaluate("document.querySelector('.fm-assistant input').click()")
-    await until("!!document.querySelector('.fm-assistant textarea')")
-    await evaluate(`(() => {
-      const field = document.querySelector('.fm-assistant textarea')
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,
-        'Para Taller Norte, 8 horas de soporte a 65 euros la hora.')
-      field.dispatchEvent(new Event('input',{bubbles:true}))
-    })()`)
-    await until("!!document.querySelector('.fm-assistant button[type=submit]:enabled')")
-    await evaluate("document.querySelector('.fm-assistant button[type=submit]').click()")
+    await submit('Para Taller Norte, 8 horas de soporte a 65 euros la hora.')
     await until("location.pathname === '/invoices/new' && document.body.innerText.includes('Borrador con IA')")
     await until("Array.from(document.querySelectorAll('input')).some(el => el.value === '65')")
     app.emit('open-url', { preventDefault() {} }, 'facturamas://assistant/query')
     await until("location.pathname === '/assistant' && document.body.innerText.includes('Comparar años')")
+    await submit('¿Cuánto facturé sin IVA en octubre de 2025?')
+    await until("document.querySelector('.ai-answer b')?.textContent.includes('100,00')")
+    await submit('¿Y en noviembre?')
+    await until("document.querySelectorAll('.ai-answer').length === 2")
+    assert.deepEqual(reports, [
+      { profile: profile.id, from: '2025-10-01', to: '2025-10-31', metric: 'base' },
+      { profile: profile.id, from: '2025-11-01', to: '2025-11-30', metric: 'base' },
+    ])
     assert.deepEqual(writes, [])
-    console.log('PASS disponibilidad, puente aislado y borrador sin escrituras')
+    console.log('PASS disponibilidad, borrador, base sin IVA y seguimiento por mes sin escrituras')
     app.exit(0)
   } catch (error) {
     console.error(error.message, await evaluate('document.body.innerText.slice(0, 900)'))

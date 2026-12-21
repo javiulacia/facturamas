@@ -2,11 +2,12 @@ import { useCallback, useState } from 'react'
 import LoadError from '../components/LoadError'
 import { useRead } from '../hooks/useRead'
 import { apiClient } from '../services/api'
+import type { ComparisonYears } from './comparison'
 import type { Report } from './reports'
 
 type Summary = { invoiced: bigint; paid: bigint }
 type Comparison = { currency: string; base: Summary; compared: Summary }
-type Periods = { profileId: string; baseYear: number; comparedYear: number }
+type Periods = { profileId: string } & ComparisonYears
 
 async function annual(profileId: string, year: number, signal: AbortSignal) {
   const from = year + '-01-01'
@@ -62,7 +63,7 @@ function Results({ profileId, baseYear, comparedYear }: Periods) {
   return <div className="overflow-x-auto">
     <table className="w-full whitespace-nowrap text-right">
       <thead className="bg-gray-50"><tr>
-        <th className="text-left">Moneda</th><th className="text-left">Importe</th>
+        <th className="text-left">Moneda</th><th className="text-left">Total final</th>
         <th>{baseYear}</th><th>{comparedYear}</th><th>Diferencia</th><th>Variación</th>
       </tr></thead>
       {results.map(({ currency, base, compared }) => <tbody key={currency} className="border-t">
@@ -71,7 +72,7 @@ function Results({ profileId, baseYear, comparedYear }: Periods) {
           const tone = delta < 0n ? 'text-red-700' : delta > 0n ? 'text-emerald-700' : ''
           return <tr key={key}>
             {key === 'invoiced' && <th rowSpan={2} scope="rowgroup" className="text-left">{currency}</th>}
-            <th scope="row" className="text-left">{key === 'invoiced' ? 'Facturado' : 'Cobrado'}</th>
+            <th scope="row" className="text-left">{key === 'invoiced' ? 'Facturas emitidas' : 'De ellas, pagadas'}</th>
             <td>{decimal(base[key])}</td><td>{decimal(compared[key])}</td>
             <td className={tone}>{decimal(delta, true)}</td>
             <td className={tone}>{variation(delta, base[key])}</td>
@@ -83,10 +84,10 @@ function Results({ profileId, baseYear, comparedYear }: Periods) {
   </div>
 }
 
-export default function CompareYears({ profileId }: { profileId: string }) {
+export default function CompareYears({ profileId, initial }: { profileId: string; initial?: ComparisonYears }) {
   const current = new Date().getFullYear()
-  const [baseYear, setBaseYear] = useState(current - 1)
-  const [comparedYear, setComparedYear] = useState(current)
+  const [baseYear, setBaseYear] = useState(initial?.baseYear ?? current - 1)
+  const [comparedYear, setComparedYear] = useState(initial?.comparedYear ?? current)
   const years = Array.from({ length: current - 1899 }, (_, i) => current - i)
   return <section className="space-y-3 rounded-lg bg-white p-4 text-sm shadow">
     <div className="flex flex-wrap items-center gap-4">
@@ -102,8 +103,9 @@ export default function CompareYears({ profileId }: { profileId: string }) {
         </select>
       </label>
     </div>
-    <p className="text-gray-600">Del 1 de enero al 31 de diciembre de cada año, por fecha de emisión.
-      «Cobrado» suma las facturas de ese año que hoy figuran como pagadas, con independencia de la fecha de cobro.</p>
+    <p className="text-gray-600">Se suma el total final de las facturas, con IVA y descontando las retenciones,
+      del 1 de enero al 31 de diciembre de cada año de emisión. La segunda fila incluye las que hoy figuran
+      como pagadas, con independencia de la fecha de cobro.</p>
     {baseYear === comparedYear ? <p role="alert">Elige dos años distintos.</p> : <>
       {(baseYear === current || comparedYear === current) &&
         <p className="text-amber-700">{current} está en curso. Sus cifras pueden cambiar hasta el cierre del año.</p>}

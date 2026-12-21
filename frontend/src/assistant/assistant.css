@@ -15,3 +15,8 @@
 .ai-answer a:hover { background: var(--doc-hover); }
 .ai-answer a span:first-child { flex: 1; min-width: 180px; overflow-wrap: anywhere; color: var(--accent-text); }
 .ai-answer .prefs-btn { justify-self: start; }
+.ai-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.ai-actions button + button { font-size: 13px; color: var(--accent-text); }
+.ai-context { margin-top: 12px; line-height: 1.5; }
+.ai-answer .ai-metric { color: var(--accent-text); font-size: 13px; font-weight: 550; }
+.ai-answer h2 { overflow-wrap: anywhere; }

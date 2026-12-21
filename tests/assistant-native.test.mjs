@@ -87,3 +87,46 @@ test('questions cannot modify data or combine ambiguous filters', live, () => {
     assert.ok(request({ task: 'query', prompt }).error, prompt)
   }
 })
+
+test('Spanish paraphrases return grounded filters, regardless of word order', live, () => {
+  for (const [prompt, expected] of [
+    ['¿Cuánto facturé sin IVA en el cuarto trimestre de 2026?', { metrica: 'base', trimestre: 4, anio: 2026, estado: 'all', cliente: '' }],
+    ['Sácame el IVA de las facturas del 4T de 2026', { metrica: 'vat', trimestre: 4, anio: 2026, cliente: '' }],
+    ['¿Cuánto llevo facturado en lo que va de año?', { periodo: 'yearToDate', estado: 'all' }],
+    ['¿Cuánto me debe Taller Norte?', { cliente: 'Taller Norte', estado: 'issued' }],
+    ['¿Cuánto me deben?', { cliente: '', estado: 'issued' }],
+    ['¿Qué tengo pendiente de cobrar?', { cliente: '', estado: 'issued' }],
+    ['¿Qué le facturé a Taller Norte en noviembre del año pasado?', { cliente: 'Taller Norte', mes: 11, periodo: 'lastYear', estado: 'all' }],
+    ['Quiero ver lo facturado entre enero y marzo de 2026', { mes: 1, hastaMes: 3, anio: 2026 }],
+    ['¿Qué facturas de más de 1.200,50 € quedan sin cobrar?', { minimo: 1200.5, estado: 'issued', cliente: '' }],
+    ['Facturas de Marcos', { cliente: 'Marcos', estado: 'all' }],
+    ['¿Y en noviembre?', { mes: 11, anio: null, cliente: '' }],
+    ['¿Y las vencidas?', { estado: 'overdue' }],
+    ['¿Y el IVA?', { metrica: 'vat' }],
+    ['¿Cuánto he facturado a Taller Norte este año sin contar el IVA?', { metrica: 'base', cliente: 'Taller Norte', periodo: 'year' }],
+    ['Enséñame lo que todavía no me han pagado', { estado: 'issued' }],
+    ['¿Cuánto suman las facturas que no se han cobrado aún?', { estado: 'issued' }],
+    ['Dame las facturas de "Marzo" de este año', { cliente: 'Marzo', periodo: 'year', mes: null }],
+    ['¿Qué clientes tienen facturas sin pagar?', { accion: 'ranking', estado: 'issued' }],
+  ]) {
+    const result = request({ task: 'query', prompt })
+    for (const [field, value] of Object.entries(expected)) {
+      assert.equal(result[field], value, prompt + ' · ' + field)
+    }
+  }
+})
+
+test('unsupported scopes and ambiguous queries ask for clarification instead of returning all invoices', live, () => {
+  for (const prompt of [
+    '¿Cuánto he gastado en las facturas de proveedores?',
+    'Facturas de Taller Norte y Taller Sur',
+    '¿Qué tal ha ido el mes?',
+    'IVA a pagar a Hacienda de este trimestre',
+    'Facturas de más de 75 y más de 90 euros',
+    '¿Cuánto facturé en el primer y el segundo trimestre?',
+    'Facturas de 2024 y 2025', 'Facturas de diciembre a enero',
+    'Facturas con y sin IVA', 'Facturas sin IVA y con IVA', 'Ver facturas con un IVA del 21%',
+  ]) {
+    assert.ok(request({ task: 'query', prompt }).error, prompt)
+  }
+})

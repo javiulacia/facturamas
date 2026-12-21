@@ -65,19 +65,28 @@ export function useDocumentClients(
 }
 
 export function DocumentAssistant({ aiDraft, onAssistant }: DocumentAssistantProps) {
-  if (aiDraft) return (
-    <div className="max-w-xl rounded-md bg-blue-50 px-3 py-2 text-sm">
-      <p className="flex items-center gap-2 text-blue-600">
-        <Sparkles size={16} aria-hidden="true" />
-        Borrador con IA
-      </p>
-      <p>Revisa el cliente, las fechas, los importes y los impuestos antes de guardar.</p>
-      <details className="mt-1">
-        <summary className="cursor-pointer text-blue-600">Ver petición original</summary>
-        <p className="mt-1 whitespace-pre-wrap">{aiDraft.prompt}</p>
-      </details>
-    </div>
-  )
+  if (aiDraft) {
+    const missing = [
+      !aiDraft.cliente && 'cliente', !aiDraft.concepto && 'concepto',
+      !aiDraft.precioFijo && aiDraft.horas == null && 'horas',
+      aiDraft.precioHora == null && 'precio',
+    ].filter(Boolean)
+    return (
+      <div className="max-w-xl rounded-md bg-blue-50 px-3 py-2 text-sm">
+        <p className="flex items-center gap-2 text-blue-600">
+          <Sparkles size={16} aria-hidden="true" />
+          Borrador con IA
+        </p>
+        {!aiDraft.schedule && aiDraft.precioFijo && <p>He interpretado el importe como precio fijo del servicio sin IVA.</p>}
+        {!aiDraft.schedule && !!missing.length && <p>Faltan datos en la propuesta de IA ({missing.join(', ')}).</p>}
+        <p>Revisa el cliente, las fechas, los importes y los impuestos antes de guardar.</p>
+        <details className="mt-1">
+          <summary className="cursor-pointer text-blue-600">Ver petición original</summary>
+          <p className="mt-1 whitespace-pre-wrap">{aiDraft.prompt}</p>
+        </details>
+      </div>
+    )
+  }
   if (!onAssistant) return null
   return (
     <button type="button" onClick={onAssistant}

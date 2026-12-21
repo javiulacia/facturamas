@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.4.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.5.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v2.4.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v2.5.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -84,18 +84,20 @@ La base de datos se guarda en `~/Library/Application Support/Facturamas/`. Cada 
 
 1. En **Configuración → Apple Intelligence**, comprueba el estado del modelo y activa el asistente en el perfil deseado. La opción empieza desactivada. Si el Mac es incompatible, se deshabilita y se oculta el acceso lateral.
 2. En **Asistente**, elige **Factura** o **Presupuesto**. También puedes pulsar **Crear con IA** en un formulario nuevo.
-3. Escribe una sola línea, por ejemplo «Para Taller Norte, 8 horas de soporte a 65 por hora, con un plazo de 30 días». Usa cifras y la moneda configurada en el perfil. Pulsa **Preparar borrador**.
+3. Describe una línea en el orden que prefieras. Por ejemplo, «A Taller Norte le hice tres horas y media de soporte a 50 €/h» o «Hazme una factura de 1.250 € a Taller Norte por la web». Usa la moneda del perfil y precios sin IVA. Puedes añadir «pago a 30 días». Pulsa **Preparar borrador**.
 4. Comprueba el cliente, el concepto, las cantidades, las fechas y los impuestos. Si hay varias coincidencias o falta información, completa la ficha. Solo se guarda al confirmar el formulario.
 
-El modelo puede equivocarse. La frase permanece en memoria durante la revisión. El asistente local funciona sin claves de API ni servicios de IA externos.
+Un precio cerrado se propone como **Servicio**. Para facturar por horas indica la cantidad y la tarifa por hora. Si hay varias tarifas, añade las otras líneas en el formulario. Ante un importe con IVA incluido, el asistente pide que indiques la base. El modelo puede equivocarse. La frase permanece en memoria durante la revisión. El asistente local funciona sin claves de API ni servicios de IA externos.
 
 ## Consultas de facturación
 
-En **Asistente → Consultar facturas** escribe una pregunta completa. Prueba «¿Cuánto he facturado este trimestre?», «Facturas pendientes de octubre de 2026» o «Principales clientes del año pasado». Comprueba encima de cada resultado el estado, el cliente, el periodo y el importe mínimo interpretados.
+En **Asistente → Consultar facturas** puedes preguntar «¿Cuánto facturé sin IVA a Taller Norte en octubre de 2025?» y continuar con «¿Y en noviembre?» o «¿Y solo las pendientes?». La pestaña conserva los filtros anteriores que no cambies en la continuación. Una pregunta independiente como «¿Cuánto me deben?» inicia otra consulta. Comprueba los filtros y el tipo de importe encima de cada resultado.
 
-- Las fechas se refieren a la emisión. Un mes sin año usa el año actual. Los importes son los totales finales en cada moneda. Una factura vencida sigue pendiente y su plazo ya ha pasado.
-- El filtro de cliente busca parte del nombre o NIF. Abre una fila para consultar el documento o pulsa **Descargar ZIP** si todas las filas son del mismo cliente.
-- Cada pregunta parte de cero. La pestaña conserva las últimas cinco respuestas hasta que salgas del modo de consulta o pulses **Limpiar conversación**. Repite la pregunta para actualizar los datos.
+- El periodo corresponde a la fecha de emisión. Puedes usar «entre enero y marzo de 2025», «cuarto trimestre de 2025», «4T de 2025» o «lo que va de año». Una consulta nueva con un mes sin año usa el año actual.
+- Por defecto se suma el total final de las facturas por moneda, con IVA y después de retenciones. Para contrastar el **Resumen**, pregunta «¿Cuánto he facturado sin IVA este trimestre?». También puedes pedir la cuota de IVA de ventas o las retenciones por separado. Si indicas una moneda, por ejemplo «facturas de más de 500 €», solo verás facturas de esa moneda.
+- Los cobros se clasifican por el estado actual de las facturas. Se suma el importe completo de cada una. Para consultar el saldo tras cobros parciales, usa **Cobros y pagos**. El IVA de ventas tampoco incluye el IVA deducible de compras.
+- El filtro de cliente busca parte del nombre o NIF. Si el nombre se parece a un mes, escríbelo entre comillas. Abre una fila para consultar el documento o pulsa **Descargar ZIP** si todas las filas son del mismo cliente.
+- La pestaña conserva las últimas cinco respuestas en memoria hasta que salgas del modo de consulta o pulses **Limpiar conversación**. Repite la pregunta para actualizar los datos.
 
 ## Digitalizar gastos
 

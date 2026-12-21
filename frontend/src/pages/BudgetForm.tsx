@@ -36,7 +36,7 @@ function getDefaultBudget(settings: Profile | null, draft?: AssistantDraft): Bud
     issueDate,
     validUntil: draft?.vencimientoDias == null ? '' : deadline(issueDate, draft.vencimientoDias),
     status: 'draft',
-    billingUnit: 'hours',
+    billingUnit: draft?.precioFijo ? 'service' : 'hours',
     lines: [initialLine(settings, draft)],
     currency: settings?.defaultCurrency || 'EUR',
     client: clientSnapshot(),

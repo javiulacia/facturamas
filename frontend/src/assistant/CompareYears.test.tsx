@@ -54,6 +54,23 @@ it('allows changing either year without requesting two identical periods', async
   expect(get.mock.calls[2][1]?.params).toMatchObject({ from: (current - 4) + '-01-01' })
 })
 
+it('opens the two requested years and explains what the amounts represent', async () => {
+  const get = vi.spyOn(apiClient, 'get')
+    .mockResolvedValueOnce(report(invoice(2021, 106, 'issued')))
+    .mockResolvedValueOnce(report(invoice(2024, 121, 'paid')))
+  render(<CompareYears profileId={profileId} initial={{ baseYear: 2021, comparedYear: 2024 }} />)
+  await screen.findByRole('table')
+  expect((screen.getByLabelText('Año de referencia') as HTMLSelectElement).value).toBe('2021')
+  expect((screen.getByLabelText('Año a comparar') as HTMLSelectElement).value).toBe('2024')
+  expect(get.mock.calls.map(([, options]) => options?.params)).toEqual([
+    { from: '2021-01-01', to: '2021-12-31' }, { from: '2024-01-01', to: '2024-12-31' },
+  ])
+  expect(screen.getByText('Total final')).toBeTruthy()
+  expect(screen.getByText(/con IVA y descontando las retenciones/)).toBeTruthy()
+  expect(screen.getByText('De ellas, pagadas')).toBeTruthy()
+  expect(screen.getByText(/con independencia de la fecha de cobro/)).toBeTruthy()
+})
+
 it('rejects another profile and aborts both requests when the view changes or unmounts', async () => {
   const foreign = { ...invoice(current - 1, 800, 'paid'), profileId: 'other' }
   const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce(report(foreign))

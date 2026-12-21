@@ -2,17 +2,17 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 2.4.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 2.5.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 2.4.0
+## Novedades de la versión 2.5.0
 
-El **Resumen** permite elegir trimestre, año y moneda para ver la facturación, el resultado y el IVA del perfil. Desde la tarjeta de IVA puedes abrir el periodo de los libros. Los saldos pendientes incluyen periodos anteriores y distinguen los vencidos de los próximos siete días.
+El asistente interpreta precios cerrados, horas fraccionarias y preguntas de seguimiento por cliente y periodo.
 
-Abre **Configuración → Configuración contable** para revisar el plan y las opciones del emisor. Con un clic derecho en una pestaña puedes cerrar todas o solo las que están a su derecha. Si hay cambios sin guardar, se pide confirmación.
+Prueba «¿Cuánto facturé sin IVA a Taller Norte en octubre de 2025?» y continúa con «¿Y en noviembre?». La respuesta indica el criterio aplicado. El informe local separa base, IVA, retenciones y total final por moneda.
 
-[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v2.4.0)
+[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v2.5.0)
 
 La contabilidad se activa por perfil. Las hojas de caja y módulos son simulaciones. Antes de utilizar los resultados para declarar, revisa los límites de la versión y contrasta los importes con tu asesoría.
 
@@ -51,7 +51,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v2.4.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v2.5.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -178,6 +178,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 2.5.0 | El asistente interpreta precios cerrados, horas fraccionarias y preguntas de seguimiento por cliente y periodo. | [v2.5.0](https://github.com/javiulacia/facturamas/tree/v2.5.0) |
 | 2.4.0 | Resumen trimestral, configuración contable integrada y cierre de varias pestañas. | [v2.4.0](https://github.com/javiulacia/facturamas/tree/v2.4.0) |
 | 2.3.0 | Compras con tratamientos específicos, anticipos de clientes y conciliación posterior con el banco. Nuevas hojas de trabajo para el criterio de caja y la estimación objetiva. | [v2.3.0](https://github.com/javiulacia/facturamas/tree/v2.3.0) |
 | 2.2.0 | La contabilidad incorpora inmovilizado, amortización, existencias, periodificaciones, informes comparativos y una operación conjunta de regularización, cierre y apertura. | [v2.2.0](https://github.com/javiulacia/facturamas/tree/v2.2.0) |
