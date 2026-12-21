@@ -27,6 +27,12 @@ La compilación de escritorio usa la API local en el puerto 3001 y obtiene `VITE
 | `src/hooks/`, `src/utils/` y `src/types/` | Carga de datos, validaciones, cálculos, fechas y tipos. |
 | `src/styles/` y `public/accent.css` | Estilos del espacio de trabajo y color compartido con la pantalla de bloqueo. |
 
+## Seguridad del escritorio
+
+La pestaña [Seguridad](src/pages/SecuritySettings.tsx) se muestra cuando Electron ofrece `window.invoicesDesktop.security`. Sus preferencias se aplican a todos los perfiles de la cuenta en ese Mac. La interfaz las consulta y guarda a través del [puente de escritorio](src/types/security.ts). El proceso principal [comprueba las credenciales y guarda los ajustes](../desktop/README.md#acceso-en-macos).
+
+El formulario borra los campos de PIN y contraseña al ocultarse, al bloquear la aplicación y al enviar un cambio. Para probarlo con autorizaciones simuladas, ejecuta `npm test --prefix frontend -- --run src/pages/SecuritySettings.test.tsx` desde la raíz.
+
 ## Listados y formularios en pestañas
 
 [ViewPane](src/workspace/ViewPane.tsx) asigna a cada pestaña su propia ruta. [RecordList](src/components/RecordList.tsx) comparte el buscador, la ordenación y las acciones de fila. [RecordForm](src/components/RecordForm.tsx) proporciona la cabecera y los controles de guardado y cancelación.

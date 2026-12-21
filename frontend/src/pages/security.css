@@ -1,0 +1,40 @@
+.prefs-security .prefs-toggle label { justify-content: space-between; }
+.prefs-security .prefs-toggle input { right: 0; }
+.prefs-security .prefs-toggle label span { order: 1; flex: none; }
+.prefs-security .prefs-panel p, .security-delay, .security-manual {
+  font-size: 13px;
+  color: var(--doc-muted);
+}
+.prefs-security .prefs-toggle + p { margin: 6px 40px 0 0; }
+.security-delay, .prefs-security .prefs-link { margin-top: 12px; }
+.security-delay select { padding: 5px 8px; border: 1px solid; }
+.security-manual { padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--doc-line); }
+.security-manual strong { font-weight: 500; color: var(--doc-text); }
+.prefs-security .prefs-panel .security-notice {
+  color: #efc58d;
+  padding: 9px 12px;
+  background: #e2a04b10;
+  border-radius: 6px;
+}
+.security-methods { display: grid; gap: 8px; margin-top: 18px; }
+.security-methods label {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-weight: 500;
+  border-radius: 7px;
+  background: var(--doc-raised);
+  border: 1px solid transparent;
+}
+.security-methods label:hover { background: var(--doc-hover); }
+.security-methods label:has(:checked) { background: var(--accent-tint); border-color: var(--accent); }
+.security-methods label:has(:checked) svg { color: var(--accent-text); }
+.security-methods svg { width: 20px; height: 20px; color: var(--doc-muted); }
+.security-methods small { display: block; font-size: 12px; font-weight: 400; color: #bcbcbc; }
+@container prefs-panel (width < 335px) {
+  .security-methods label { gap: 8px; padding: 8px; }
+  .prefs-security .prefs-toggle + p { margin-right: 0; }
+}

@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.9.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.9.1, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.9.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.9.1 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -38,6 +38,25 @@ La firma local está pensada para tu Mac. Consulta las [instrucciones completas 
 Puedes añadir otro perfil desde la esquina inferior izquierda. La barra lateral se pliega con **⌘B**. Usa **⌘T** para abrir una pestaña, **⌘K** para buscar una vista y **⌃⌘L** para bloquear la aplicación.
 
 Haz clic derecho en una pestaña superior y elige **Cerrar a la derecha** para conservar esa pestaña y las que están a su izquierda. **Cerrar todas** deja una pestaña nueva. Si alguna de las pestañas que vas a cerrar tiene cambios sin guardar, Facturamas pide confirmación una sola vez. También encontrarás estas opciones en el menú **…** de la pestaña activa.
+
+## Configurar el bloqueo
+
+Abre **Configuración → Seguridad** en la aplicación para Mac. Los ajustes se aplican a todos los perfiles de Facturamas de tu cuenta de macOS en este equipo. Las copias de los perfiles no incluyen estos ajustes.
+
+1. En **Cómo desbloquear**, elige **Touch ID** si está disponible o usa la contraseña del Mac. También puedes crear un **PIN de Facturamas** de 6 a 12 dígitos o una **Contraseña de Facturamas** de 10 a 128 caracteres. En estos dos últimos casos, repite el valor en el campo de confirmación.
+2. En **Cuándo bloquear**, configura las tres opciones de la tabla. En una instalación nueva están activadas.
+3. Pulsa **Guardar seguridad** y autoriza el cambio en el diálogo de macOS. Si cancelas, se conserva la configuración anterior.
+4. Prueba el método guardado con **Bloquear ahora** o **⌃⌘L**. Puedes bloquear la aplicación manualmente aunque desactives todas las opciones automáticas.
+
+| Opción | Qué ocurre |
+| --- | --- |
+| **Pedir desbloqueo al iniciar Facturamas** | Si la desactivas, solo entrarás directamente tras salir con normalidad de la aplicación desbloqueada. Si quedó bloqueada, forzaste la salida o hubo un cierre inesperado, tendrás que identificarte. |
+| **Bloquear por inactividad** | Elige 1, 5, 10, 15, 30 o 60 minutos sin interactuar con Facturamas. El valor inicial es de 5 minutos. Al actualizar, se conserva el intervalo anterior. |
+| **Bloquear al suspender el Mac o bloquear la pantalla** | Decide si Facturamas también debe bloquearse en ambos casos. Al cambiar de usuario de macOS siempre se bloquea. |
+
+También puedes cambiar el intervalo o desactivar el bloqueo por inactividad en **Facturamas → Bloquear tras inactividad**. macOS te pedirá autorización para guardar el cambio.
+
+**Si olvidas tu PIN o contraseña**, usa la opción de macOS en la pantalla de bloqueo. Recuperarás el acceso sin modificar la credencial de Facturamas. Para sustituirla, vuelve a **Configuración → Seguridad** y pulsa **Cambiar PIN** o **Cambiar contraseña**.
 
 ## Leer el Resumen
 
@@ -78,6 +97,8 @@ La base de datos se guarda en `~/Library/Application Support/Facturamas/`. Cada 
 | Terminal no encuentra `node`, `npm` o `go` | Comprueba los [requisitos del Mac](README.md#1-preparar-el-mac) y abre de nuevo Terminal tras instalar las herramientas. |
 | El instalador pide cerrar la aplicación | Sal con **⌘Q**. Cerrar solo la ventana mantiene Facturamas en el Dock. |
 | El instalador no puede intercambiar las dos versiones | Comprueba los permisos de Aplicaciones y que el proyecto esté en el mismo volumen. |
+| Hay una cuenta atrás en la pantalla de bloqueo | Tras varios intentos incorrectos puedes esperar a que termine el plazo o desbloquear con macOS. |
+| El Llavero muestra un aviso de «Safe Storage» | Es una autorización independiente de macOS. El PIN o la contraseña de Facturamas solo sirven para desbloquear la aplicación. |
 | Los servicios locales no arrancan | Comprueba que otra instancia no esté usando los puertos 5174, 3001 o 27027. Mantén intacta la carpeta de datos. |
 
 ## Borradores con Apple Intelligence
@@ -135,7 +156,7 @@ Prueba «¿Cómo descargo las facturas de un cliente?» y continúa con «¿Y si
 
 El modelo de Apple genera los saludos y la ayuda. Las frases de una respuesta pueden aparecer progresivamente. Si una pregunta se interpreta mal, vuelve a editarla o utiliza el modo de la operación. Revisa cualquier propuesta antes de confirmarla.
 
-Cada conversación tiene su propia sesión local. La pestaña muestra hasta 20 intercambios en memoria. Al cambiar de perfil, cerrar la pestaña o pulsar **Limpiar conversación**, se descarta ese historial. Bloquear el Mac interrumpe la generación. Al volver, el asistente puede recuperar hasta cuatro intercambios recientes, con un resumen de cada operación. La aplicación mantiene las filas de informes y las fichas del perfil fuera del historial del modelo.
+Cada conversación tiene su propia sesión local. La pestaña muestra hasta 20 intercambios en memoria. Al cambiar de perfil, cerrar la pestaña o pulsar **Limpiar conversación**, se descarta ese historial. Bloquear Facturamas interrumpe la generación. Al volver, el asistente puede recuperar hasta cuatro intercambios recientes, con un resumen de cada operación. La aplicación mantiene las filas de informes y las fichas del perfil fuera del historial del modelo.
 
 ## Repetir una factura en varios pasos
 

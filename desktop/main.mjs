@@ -634,7 +634,7 @@ app.on('before-quit', async (event) => {
   event.preventDefault()
   if (quitting) return
   quitting = true
-  macWindow?.lock()
+  macWindow?.shutdown()
   await macServices
   app.exit(0)
 })

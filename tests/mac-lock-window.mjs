@@ -1,15 +1,39 @@
-import { app, BrowserWindow, systemPreferences } from 'electron/main'
+import { app, BrowserWindow, powerMonitor, safeStorage, session, systemPreferences } from 'electron/main'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { createMacWindow } from '../desktop/mac/window.mjs'
 
-// In-process test stubs only. No Touch ID dialog, database or API is used.
+const sandbox = mkdtempSync(join(tmpdir(), 'facturamas-lock-test-'))
+app.setPath('userData', sandbox)
+app.setPath('sessionData', sandbox)
+app.once('quit', () => rmSync(sandbox, { recursive: true, force: true }))
+
+// In-process test stubs only. No Touch ID dialog, Keychain, database or API.
+let prompts = 0
+let cancelNext = false
+Object.defineProperties(systemPreferences, {
+  canPromptTouchID: { value: () => true },
+  promptTouchID: { value: async () => {
+    prompts++
+    if (cancelNext) {
+      cancelNext = false
+      throw Error('Cancelled')
+    }
+  } },
+})
+Object.defineProperties(safeStorage, {
+  isEncryptionAvailable: { value: () => true },
+  encryptString: { value: text => Buffer.from(text) },
+  decryptString: { value: bytes => bytes.toString() },
+})
+
 async function checkWorkspaceRecovery() {
-  let prompts = 0
   let stops = 0
   let ready = Promise.withResolvers()
-  Object.defineProperty(systemPreferences, 'promptTouchID', { value: async () => { prompts++ } })
-  Object.defineProperty(systemPreferences, 'canPromptTouchID', { value: () => true })
   const controller = createMacWindow({
     options: { backgroundColor: '#1e1e1e', webPreferences: { partition: 'workspace-test' } },
     url: 'data:text/html,<title>Test</title>',
@@ -36,6 +60,108 @@ async function checkWorkspaceRecovery() {
   } finally {
     clearTimeout(timeout)
     controller.win.destroy()
+  }
+}
+
+async function until(predicate, message) {
+  const deadline = Date.now() + 10_000
+  while (!await predicate()) {
+    if (Date.now() > deadline) throw Error(message)
+    await wait(25)
+  }
+}
+
+async function checkSecuritySettings() {
+  // Intercept the whole session in memory. Never contact an installed copy.
+  const partition = 'security-test'
+  session.fromPartition(partition).protocol.handle('http', () =>
+    new Response('<title>Security test</title>', { headers: { 'Content-Type': 'text/html' } }))
+  const options = { backgroundColor: '#1e1e1e', webPreferences: {
+    partition, contextIsolation: true, preload: lockFile('../preload.cjs'),
+  } }
+  let controller
+  let starts = 0
+  async function launch() {
+    if (controller && !controller.win.isDestroyed()) controller.win.destroy()
+    controller = createMacWindow({
+      options, url: 'http://127.0.0.1',
+      start: async () => { starts++ }, stop() {}, menu() {}, configure() {}, onUnlock() {},
+    })
+    controller.win.show = () => {}
+    await controller.show()
+  }
+  const screen = expression => controller.win.webContents.executeJavaScript(expression)
+  const security = method => controller.contents.executeJavaScript('window.invoicesDesktop.security.' + method)
+  const open = () => until(() => controller.contents, 'Workspace did not open')
+  const locked = (mode = 'numeric') => until(() => !controller.contents &&
+    screen(`!!document.querySelector('#credential:not([hidden]) #secret[inputmode=${mode}]:enabled')`), 'Credential prompt missing')
+  const submit = secret => screen(`
+    document.querySelector('#secret').value = ${JSON.stringify(secret)}
+    document.querySelector('form').requestSubmit()
+  `)
+  const before = prompts
+  try {
+    await launch()
+    await open()
+    const initial = await security('get()')
+    assert.equal(initial.method, 'macos')
+    const change = { method: 'pin', onStartup: false, autoLock: false, minutes: 10,
+      onSystemLock: false, revision: initial.revision }
+    const pin = '012345'
+    const save = `save(${JSON.stringify({ ...change, secret: pin })})`
+    cancelNext = true
+    assert.match(await security(save + '.then(() => "", error => error.message)'), /macOS no ha autorizado/)
+    assert.deepEqual(await security('get()'), initial)
+    const saved = await security(save)
+    assert.deepEqual(saved, { ...initial, ...change, revision: initial.revision + 1 })
+    assert.equal(prompts, before + 3)
+    powerMonitor.emit('lock-screen')
+    assert.ok(controller.contents)
+    powerMonitor.emit('unlock-screen')
+
+    const detached = controller.contents
+    await security('lock()')
+    await locked()
+    await assert.rejects(detached.executeJavaScript('window.invoicesDesktop.security.get()'))
+    await submit('999999')
+    await locked()
+    assert.equal(starts, 1)
+    assert.equal(await screen("document.querySelector('#secret').value"), '')
+    await submit(pin)
+    await open()
+    assert.equal(prompts, before + 3)
+
+    // A clean exit permits direct startup. Exiting while locked must never do so.
+    await controller.shutdown()
+    await launch()
+    await open()
+    assert.equal(prompts, before + 3)
+    assert.deepEqual(await security('get()'), saved)
+    powerMonitor.emit('user-did-resign-active')
+    powerMonitor.emit('user-did-become-active')
+    await locked()
+    await launch()
+    await locked()
+    assert.equal(starts, 3)
+    await screen("document.querySelector('#recovery').click()")
+    await open()
+    assert.equal(prompts, before + 4)
+
+    // A password with spaces and non-ASCII characters must round-trip exactly.
+    const password = { ...change, method: 'password', revision: saved.revision,
+      onStartup: true, onSystemLock: true, secret: ' prueba de conexión 🔑 ' }
+    await security(`save(${JSON.stringify(password)})`)
+    await launch()
+    await locked('text')
+    assert.equal(starts, 4)
+    await submit(password.secret)
+    await open()
+    assert.equal(prompts, before + 5)
+    powerMonitor.emit('suspend')
+    powerMonitor.emit('resume')
+    await locked('text')
+  } finally {
+    controller?.win.destroy()
   }
 }
 
@@ -66,6 +192,8 @@ app.whenReady().then(async () => {
   console.log('PASS macOS lock screen releases all drag regions on unlock')
   await checkWorkspaceRecovery()
   console.log('PASS macOS renderer exit locks storage and the next unlock creates a fresh workspace')
+  await checkSecuritySettings()
+  console.log('PASS security settings, cancellation, PIN, recovery and restart after manual or system lock')
   app.exit(0)
 }).catch(error => {
   console.error(error)

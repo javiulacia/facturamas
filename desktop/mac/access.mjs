@@ -1,6 +1,6 @@
 // Only the main process can grant access. A screen lock or sleep invalidates
 // even an authentication request that is still in the macOS dialog.
-export function createAccess({ authenticate, open, close, changed, minutes }) {
+export function createAccess({ authenticate, open, close, changed, minutes, autoLock = true }) {
   let state = 'locked'
   let generation = 0
   let pending = false
@@ -34,29 +34,35 @@ export function createAccess({ authenticate, open, close, changed, minutes }) {
 
   function armTimer() {
     clearTimeout(timer)
+    if (!autoLock) return
     const remaining = remainingTime()
     if (remaining <= 0) lock()
     else timer = setTimeout(armTimer, remaining)
   }
 
-  function activity() {
+  function active() {
     if (state !== 'open') return false
-    if (remainingTime() <= 0) {
+    if (autoLock && remainingTime() <= 0) {
       lock()
       return false
     }
+    return true
+  }
+
+  function activity() {
+    if (!active()) return false
     // The existing timer checks the new deadline, even during mouse moves.
     rememberInput()
     return true
   }
 
-  async function unlock() {
+  async function unlock(credentials) {
     if (pending || state === 'open' || state === 'opening') return
     const attempt = ++generation
     pending = true
     setState('authenticating')
     try {
-      await authenticate()
+      await authenticate(credentials, () => attempt === generation)
     } catch {
       if (attempt === generation) setState('cancelled')
       return
@@ -85,6 +91,14 @@ export function createAccess({ authenticate, open, close, changed, minutes }) {
       minutes = value
       if (state === 'open') armTimer()
     },
-    unlock, lock, activity,
+    configure(policy) {
+      autoLock = policy.autoLock
+      minutes = policy.minutes
+      if (state === 'open') {
+        rememberInput()
+        armTimer()
+      }
+    },
+    unlock, lock, activity, active,
   }
 }

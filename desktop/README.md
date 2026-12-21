@@ -28,13 +28,26 @@ Guarda los cambios antes de salir con **⌘Q**. El aviso al cancelar una edició
 
 ## Acceso en macOS
 
-Al abrir Facturamas, macOS solicita autorización antes de iniciar la base de datos y la API locales. Si Touch ID está disponible, utiliza la huella. Las alternativas de autenticación las ofrece macOS en su propio diálogo. Si cancelas, la ventana permanece bloqueada y puedes volver a intentarlo.
+En una instalación nueva, macOS solicita autorización antes de iniciar la base de datos y la API locales. Puedes usar Touch ID si está disponible o la contraseña del Mac en el diálogo del sistema. Si cancelas, la ventana permanece bloqueada.
 
-El bloqueo se activa al suspender el Mac, bloquear la sesión o pasar cinco minutos sin interactuar con Facturamas. En **Facturamas → Bloquear tras inactividad** puedes elegir 1, 5, 15 o 30 minutos. Con **⌃⌘L** puedes bloquear la aplicación de inmediato. Al desbloquearla se recuperan las pestañas y los borradores que estaban en memoria. Cerrar la ventana o salir de la aplicación descarta los cambios que no hayas guardado.
+Desde **Configuración → Seguridad** puedes [personalizar el bloqueo](../GUIA_RAPIDA.md#configurar-el-bloqueo) para todos los perfiles de esta cuenta en el Mac. Cada cambio requiere la autorización de macOS, también si se hace desde el menú **Facturamas → Bloquear tras inactividad**.
+
+| Ajuste | Comportamiento |
+| --- | --- |
+| Inicio | Por defecto, se pide el método elegido. Si desactivas la petición, salir normalmente con la aplicación desbloqueada permite entrar directamente una vez. Tras un cierre forzado o inesperado, o si sales con la aplicación bloqueada, tendrás que identificarte de nuevo. |
+| Inactividad | El valor inicial es de 5 minutos sin usar Facturamas. Al actualizar se conserva el intervalo válido de `lock-minutes`. Puedes seleccionar **Desactivado** o 1, 5, 10, 15, 30 o 60 minutos. |
+| Reposo y bloqueo de pantalla | Ambos bloquean Facturamas por defecto. Puedes desactivar esta opción. El temporizador de inactividad se configura por separado. Un cambio de usuario de macOS siempre bloquea la aplicación. |
+| Método | Elige macOS, un PIN de 6 a 12 dígitos o una contraseña de Facturamas de 10 a 128 caracteres. El mismo método sirve al iniciar y al volver a una sesión bloqueada. |
+
+Con **Bloquear ahora** o **⌃⌘L** puedes bloquear la aplicación en cualquier momento. Al desbloquearla se recuperan las pestañas y los borradores que estaban en memoria. Cerrar la ventana o salir de la aplicación descarta los cambios que no hayas guardado.
 
 Mientras la aplicación está bloqueada, el espacio de trabajo queda oculto y los servicios locales se detienen tras completar las operaciones en curso. Los PDF se abren dentro de la aplicación para que sus ventanas también se cierren al bloquear. En macOS se omite la opción de abrir la aplicación en el navegador.
 
-El bloqueo controla el acceso desde la aplicación. Los archivos de datos y las copias ya descargadas mantienen su protección anterior. macOS puede pedir por separado la contraseña del Llavero para autorizar el acceso de Electron a «Safe Storage», especialmente si cambia la firma de la aplicación. Facturamas no recibe la huella ni la contraseña.
+Después de tres intentos incorrectos de PIN o contraseña se activa una espera de 5 segundos. Con los siguientes errores, el plazo se duplica hasta un máximo de 5 minutos. Puedes recuperar el acceso con macOS incluso durante la espera. Tu PIN o contraseña de Facturamas seguirá vigente hasta que lo cambies en **Seguridad**.
+
+[El proceso principal](mac/security.mjs) guarda los ajustes, el estado del bloqueo y los intentos fallidos en `security.bin`, cifrado mediante `safeStorage` de Electron. En el caso de PIN y contraseña, conserva un valor de comprobación derivado mediante `scrypt` con una sal aleatoria. Las copias JSON de los perfiles excluyen estos datos. Si el archivo es ilegible, la aplicación exige autenticación de macOS. Una vez dentro, revisa y guarda de nuevo los ajustes.
+
+El bloqueo controla el acceso desde la aplicación. Los archivos de datos y las copias ya descargadas mantienen su protección anterior. macOS puede pedir por separado la contraseña del Llavero para autorizar el acceso de Electron a «Safe Storage», especialmente si cambia la firma de la aplicación. Facturamas no recibe la huella ni la contraseña del Mac.
 
 ## Perfiles de facturación
 
@@ -96,6 +109,7 @@ La edición de distribución directa guarda los datos en `~/Library/Application 
 | `mongo-data/` | Base de datos local. |
 | `pdfs/` y `logos/` | Documentos generados y logotipos. |
 | `backup-schedules.json` | Programación local de copias por perfil. |
+| `security.bin` | Preferencias de acceso y estado del bloqueo de esta cuenta de macOS. |
 | `upgrade-backups/` | Hasta cinco copias previas de la base de datos, los PDF y los logotipos al cambiar de versión. |
 
 ## Firma y notarización
@@ -125,7 +139,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.9.0-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.9.1-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -233,7 +247,7 @@ Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadat
 
 ## Libros locales por perfil
 
-La versión 3.9.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
+La versión 3.9.1 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
 
 ## Chat local desde 2.6.0
 

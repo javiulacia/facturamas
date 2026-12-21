@@ -1,5 +1,17 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+async function securityRequest(action, input) {
+  const result = await ipcRenderer.invoke('security:settings', action, input)
+  if (!result.ok) throw new Error(result.error)
+  return result.value
+}
+
+function subscribe(channel, listener) {
+  const receive = (_event, data) => listener(data)
+  ipcRenderer.on(channel, receive)
+  return () => ipcRenderer.removeListener(channel, receive)
+}
+
 contextBridge.exposeInMainWorld('invoicesDesktop', {
   platform: 'desktop',
   os: process.platform,
@@ -15,6 +27,13 @@ contextBridge.exposeInMainWorld('invoicesDesktop', {
     finally { ipcRenderer.removeListener('assistant:partial', receive) }
   },
   assistantClose: (profile, session) => ipcRenderer.send('assistant:close', profile, session),
+  security: {
+    get: () => securityRequest('get'),
+    save: input => securityRequest('save', input),
+    lock: () => securityRequest('lock'),
+    onChange: listener => subscribe('security:changed', listener),
+    onLock: listener => subscribe('security:locked', listener),
+  },
   backups: {
     status: (id, refresh) => ipcRenderer.invoke('backups:icloud', refresh ? 'refresh' : 'get', id),
     choose: id => ipcRenderer.invoke('backups:icloud', 'choose', id),

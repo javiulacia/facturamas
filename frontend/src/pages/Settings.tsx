@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { formResolver } from '../utils/formResolver'
 import {
   Building2, Cloud, ContactRound, Database, Landmark, ReceiptText, RefreshCw, Save,
-  Settings2, SlidersHorizontal, Sparkles, Trash2, UserRound,
+  Monitor, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserRound,
 } from 'lucide-react'
 import { TabContext, useTabStatus } from '../workspace/refresh'
 import { apiError, settingsAPI } from '../services/api'
@@ -13,6 +13,7 @@ import { SettingsSchema, type Settings } from '../utils/validation'
 import { AssistantSettings } from '../assistant/AssistantSettings'
 import CloudSchedule from './CloudSchedule'
 import ManualBackups from './ManualBackups'
+import SecuritySettings from './SecuritySettings'
 import './settings.css'
 
 const AccountingSettings = lazy(() => import('../accounting/AccountingSettings'))
@@ -28,6 +29,7 @@ const pages = [
   { key: 'profile', name: 'Perfil y facturación', Icon: SlidersHorizontal },
   { key: 'accounting', name: 'Configuración contable', Icon: Settings2 },
   { key: 'backups', name: 'Copias de seguridad', Icon: Cloud },
+  { key: 'security', name: 'Seguridad', Icon: ShieldCheck },
   { key: 'ai', name: 'Apple Intelligence', Icon: Sparkles },
   { key: 'data', name: 'Gestión de datos', Icon: Database },
 ] as const
@@ -83,6 +85,8 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
   const { active } = useContext(TabContext)
   const [accountingDirty, setAccountingDirty] = useState(false)
   const [scheduleDirty, setScheduleDirty] = useState(false)
+  const [securityDirty, setSecurityDirty] = useState(false)
+  const security = window.invoicesDesktop?.security
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const company = profile.type === 'company'
@@ -90,7 +94,7 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
     resolver: formResolver<Settings>(SettingsSchema),
   })
 
-  useTabStatus(isDirty || scheduleDirty || accountingDirty)
+  useTabStatus(isDirty || scheduleDirty || accountingDirty || securityDirty)
   useEffect(() => { if (settingsSection) setPage(settingsSection) }, [settingsSection])
 
   const applySettings = useCallback(({ data }: { data: Settings }) => {
@@ -129,14 +133,15 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
     <header>
       <div>
         <h1>Configuración</h1>
-        <p>{company ? <Building2 /> : <UserRound />}{company ? 'Sociedad' : 'Autónomo'} · {profile.name}</p>
+        {page === 'security' ? <p><Monitor />Este Mac · Todos los perfiles de Facturamas</p>
+          : <p>{company ? <Building2 /> : <UserRound />}{company ? 'Sociedad' : 'Autónomo'} · {profile.name}</p>}
       </div>
     </header>
     <nav aria-label="Secciones de configuración">
-      {pages.map(({ key, name, Icon }) => <button key={key} aria-pressed={page === key} onClick={() => setPage(key)}>
+      {pages.map(({ key, name, Icon }) => (key !== 'security' || security) && <button key={key} aria-pressed={page === key} onClick={() => setPage(key)}>
         <Icon />{name}
         {((key === 'profile' && isDirty) || (key === 'backups' && scheduleDirty) ||
-          (key === 'accounting' && accountingDirty)) && <i aria-label="Cambios sin guardar" />}
+          (key === 'accounting' && accountingDirty) || (key === 'security' && securityDirty)) && <i aria-label="Cambios sin guardar" />}
       </button>)}
     </nav>
 
@@ -204,6 +209,9 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
       <CloudSchedule profileId={profile.id!} visible={page === 'backups'} onDirty={setScheduleDirty} />
       <ManualBackups profile={profile} />
     </div>
+    {security && (page === 'security' || securityDirty) && <div hidden={page !== 'security'}>
+      <SecuritySettings api={security} visible={active && page === 'security'} onDirty={setSecurityDirty} />
+    </div>}
     {page === 'ai' && <AssistantSettings profile={profile} />}
     <div hidden={page !== 'data'}><DataActions profile={profile} /></div>
   </div>
