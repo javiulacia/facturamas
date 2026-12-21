@@ -79,6 +79,10 @@ export const InvoiceScheduleSchema = z.object({
   active: z.boolean().default(true),
 })
 
+export function isStoredLogo(value: string) {
+  return /^\/api\/assets\/logos\/[a-f0-9]{24}-[a-f0-9]{16}\.(png|jpg|gif)$/.test(value)
+}
+
 export const SettingsSchema = z.object({
   name: z.string().trim().min(1, 'Indica el nombre o la razón social.'),
   taxId: z.string().trim().min(1, 'Indica el identificador fiscal.'),
@@ -89,10 +93,13 @@ export const SettingsSchema = z.object({
   email: z.string().trim().email('Indica un correo electrónico válido.'),
   phone: z.string().optional(),
   iban: z.string().optional(),
-  logoUrl: z.string().refine((value) => {
-    if (!value || value.trim() === '') return true
-    return value.startsWith('http://') || value.startsWith('https://') || value.startsWith('/api/assets/logos/')
-  }, 'La dirección del logotipo no es válida.').optional(),
+  logoUrl: z.string().trim().refine((value) => {
+    if (!value || isStoredLogo(value)) return true
+    try {
+      const url = new URL(value)
+      return /^https?:\/\//i.test(value) && !url.username && !url.password
+    } catch { return false }
+  }, 'Indica la URL pública de una imagen HTTP o HTTPS.').optional(),
   defaultCurrency: z.string().default('EUR'),
   defaultVat: z.number().min(0, 'El IVA debe estar entre 0 y 100.').max(100, 'El IVA debe estar entre 0 y 100.'),
   defaultWithholding: z.number().min(0, 'La retención debe estar entre 0 y 100.').max(100, 'La retención debe estar entre 0 y 100.'),

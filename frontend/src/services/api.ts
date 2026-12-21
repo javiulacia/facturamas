@@ -68,7 +68,8 @@ export const settingsAPI = {
   importBackup: (backup: unknown, profileId?: string) => apiClient.post('/settings/import-backup', backup, {
     timeout: FILE_TIMEOUT, params: profileId ? { scope: 'profile', profileId } : undefined,
   }),
-  updateSettings: (settings: Settings) => apiClient.put<Settings>('/settings', settings),
+  updateSettings: (profileId: string, settings: Settings & { logoData?: string }) =>
+    apiClient.put<Settings>('/settings', settings, { headers: { 'X-Profile-Id': profileId } }),
   resetInvoices: (profileId: string) => apiClient.post('/settings/reset-invoices', null, { headers: { 'X-Profile-Id': profileId } }),
   resetClients: (profileId: string) => apiClient.post('/settings/reset-clients', null, { headers: { 'X-Profile-Id': profileId } }),
   resetContacts: (profileId: string) => apiClient.post('/settings/reset-contacts', null, { headers: { 'X-Profile-Id': profileId } }),

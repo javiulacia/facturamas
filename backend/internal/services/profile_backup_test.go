@@ -103,12 +103,12 @@ func TestProfileLogoRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := logoFilename(b.ProfileID, pngData.Bytes(), "png")
-	b.Settings.LogoURL = logoAssetURLPrefix + name
-	b.Profiles[0].LogoURL = b.Settings.LogoURL
-	path := filepath.Join(service.logoAssets.logoDir, name)
-	if err := os.WriteFile(path, pngData.Bytes(), 0600); err != nil {
-		t.Fatal(err)
+	url, err := service.logoAssets.saveUpload(b.ProfileID, pngData.Bytes())
+	if err != nil || url != logoAssetURLPrefix+name {
+		t.Fatalf("could not save the profile logo: %v", err)
 	}
+	b.Settings.LogoURL = url
+	b.Profiles[0].LogoURL = url
 	if err := service.exportProfileLogo(b); err != nil || len(b.Assets) != 3 {
 		t.Fatalf("missing logo: %v", err)
 	}

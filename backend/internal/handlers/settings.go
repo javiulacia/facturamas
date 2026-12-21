@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -9,6 +11,7 @@ import (
 	"facturamas-api/internal/domain"
 	"facturamas-api/internal/services"
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 type SettingsHandler struct {
@@ -34,18 +37,45 @@ func (h *SettingsHandler) GetSettings(c *gin.Context) {
 
 // UpdateSettings updates settings
 func (h *SettingsHandler) UpdateSettings(c *gin.Context) {
-	var settings domain.Settings
-	if err := c.ShouldBindJSON(&settings); err != nil {
+	// The upload is request-only. Only the resulting local URL belongs in
+	// the profile, response, issuer snapshots and backup metadata.
+	var input struct {
+		domain.Settings
+		LogoData json.RawMessage `json:"logoData"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Revisa los datos de configuración."})
+		return
+	}
+	if metadata, err := json.Marshal(input.Settings); err != nil || len(metadata) > 4<<20 {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "La configuración supera los 4 MiB."})
+		return
+	}
+	profileID := getProfileID(c)
+	var logo []byte
+	if input.LogoData != nil {
+		id, err := primitive.ObjectIDFromHex(strings.TrimSpace(c.GetHeader(profileHeader)))
+		if err != nil || id.IsZero() || len(c.Request.Header.Values(profileHeader)) != 1 || (!input.ID.IsZero() && input.ID != id) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Selecciona un perfil válido para guardar el logotipo."})
+			return
+		}
+		var encoded string
+		if err := json.Unmarshal(input.LogoData, &encoded); err != nil || encoded == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Selecciona un archivo de logotipo válido."})
+			return
+		}
+		logo, err = base64.StdEncoding.Strict().DecodeString(encoded)
+		if err != nil || len(logo) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "No se pudo leer el archivo de logotipo."})
+			return
+		}
+	}
+	if err := h.service.UpdateSettings(c.Request.Context(), profileID, &input.Settings, logo); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	if err := h.service.UpdateSettings(c.Request.Context(), getProfileID(c), &settings); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, settings)
+	c.JSON(http.StatusOK, input.Settings)
 }
 
 // ResetInvoices clears the invoices collection and resets numbering.

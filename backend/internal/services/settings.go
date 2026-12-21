@@ -41,7 +41,18 @@ func (s *SettingsService) GetSettings(ctx context.Context, profileID string) (*d
 	return (*domain.Settings)(profile), nil
 }
 
-func (s *SettingsService) UpdateSettings(ctx context.Context, profileID string, settings *domain.Settings) error {
+func (s *SettingsService) UpdateSettings(ctx context.Context, profileID string, settings *domain.Settings, logo []byte) error {
+	if err := validateSettings(settings); err != nil {
+		return err
+	}
+	if logo != nil {
+		if settings.LogoURL != "" {
+			return errors.New("elige un archivo o una URL para el logotipo, solo una opción")
+		}
+		if profileID == "" || s.logoAssets == nil {
+			return errors.New("no se pudo guardar el logotipo del perfil")
+		}
+	}
 	profile, err := s.profileService.ResolveProfile(ctx, profileID)
 	if err != nil {
 		return err
@@ -53,15 +64,12 @@ func (s *SettingsService) UpdateSettings(ctx context.Context, profileID string, 
 	settings.SequenceCounter = profile.SequenceCounter
 	settings.CreatedAt = profile.CreatedAt
 
-	if s.logoAssets != nil {
-		logoURL, err := s.logoAssets.NormalizeLogoURL(ctx, profile.ID.Hex(), settings.LogoURL)
-		if err != nil {
-			return err
-		}
-		settings.LogoURL = logoURL
+	if logo != nil {
+		settings.LogoURL, err = s.logoAssets.saveUpload(profile.ID.Hex(), logo)
+	} else if s.logoAssets != nil {
+		settings.LogoURL, err = s.logoAssets.NormalizeLogoURL(ctx, profile.ID.Hex(), settings.LogoURL)
 	}
-
-	if err := validateSettings(settings); err != nil {
+	if err != nil {
 		return err
 	}
 

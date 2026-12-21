@@ -88,7 +88,7 @@ func TestRequestLimits(t *testing.T) {
 	}
 }
 
-func TestOnlyExpenseWritesAcceptLargerBodies(t *testing.T) {
+func TestOnlyAttachmentAndLogoWritesAcceptLargerBodies(t *testing.T) {
 	router := gin.New()
 	router.Use(RequestLimits())
 	end := func(c *gin.Context) { c.Status(204) }
@@ -97,6 +97,9 @@ func TestOnlyExpenseWritesAcceptLargerBodies(t *testing.T) {
 	router.POST("/api/expenses/:id/copied", end)
 	router.POST("/api/bank-movements", end)
 	router.GET("/api/expenses", end)
+	router.GET("/api/settings", end)
+	router.PUT("/api/settings", end)
+	router.POST("/api/settings/reset-invoices", end)
 	for _, test := range []struct {
 		method, path string
 		length       int64
@@ -108,8 +111,13 @@ func TestOnlyExpenseWritesAcceptLargerBodies(t *testing.T) {
 		{"POST", "/api/expenses/id/copied", 4<<20 + 1, 413},
 		{"POST", "/api/bank-movements", 4<<20 + 1, 413},
 		{"GET", "/api/expenses", 4<<20 + 1, 413},
+		{"PUT", "/api/settings", 7 << 20, 204},
+		{"PUT", "/api/settings", 11<<20 + 1, 413},
+		{"GET", "/api/settings", 4<<20 + 1, 413},
+		{"POST", "/api/settings/reset-invoices", 4<<20 + 1, 413},
 	} {
 		req := httptest.NewRequest(test.method, test.path, nil)
+		req.Header.Set("X-Profile-Id", "0123456789abcdef01234567")
 		req.ContentLength = test.length
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, req)

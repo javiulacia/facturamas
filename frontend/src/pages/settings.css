@@ -90,6 +90,32 @@
 .prefs .prefs-check input { flex-shrink: 0; margin: 0; }
 .prefs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .prefs-link { font-size: 12px; color: var(--accent-text); }
+.prefs-logo > h2 + p { margin-top: 6px; }
+.prefs-logo-file { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 16px; }
+.prefs-logo-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: min(100%, 154px);
+  height: 84px;
+  border: 1px dashed #515151;
+  border-radius: 7px;
+  background: #202020;
+  color: var(--doc-muted);
+  font-size: 12px;
+}
+.prefs-logo-preview svg { height: 23px; width: 23px; }
+.prefs-logo-preview:has(img) { background: white; border-style: solid; }
+.prefs-logo-preview img { width: 100%; height: 100%; padding: 8px; object-fit: contain; }
+.prefs-logo-file .prefs-link { margin: 10px auto 0; }
+.prefs-logo .prefs-file { overflow-wrap: anywhere; }
+@container prefs-panel (width < 325px) {
+  .prefs-logo-preview { width: 100%; }
+  .prefs-logo-file > div:last-child { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .prefs-logo-file .prefs-link { margin: 0; }
+}
 .prefs-toggle { margin-top: 18px; padding-top: 17px; border-top: 1px solid var(--doc-line); }
 .prefs-toggle label { position: relative; font-weight: 500; gap: 10px; cursor: pointer; }
 .prefs-toggle input { position: absolute; width: 34px; height: 20px; opacity: 0 !important; }

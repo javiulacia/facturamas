@@ -54,6 +54,21 @@ POST   /api/settings/reset-contacts
 
 Los tres reinicios requieren `X-Profile-Id` y afectan únicamente al perfil indicado. El reinicio de facturas elimina también sus contadores por serie y está bloqueado mientras la contabilidad del perfil esté activa. Eliminar clientes conserva las facturas y eliminar contactos conserva los clientes.
 
+### Logotipo del perfil
+
+Desde la 3.9.4, `PUT /api/settings` admite una imagen en la misma petición que el resto de la configuración. Parte de `GET /api/settings` y envía el formulario completo para el mismo `X-Profile-Id`. La subida exige una sola cabecera con el identificador de un perfil existente.
+
+| Operación | `logoUrl` | `logoData` |
+| --- | --- | --- |
+| Subir un archivo | Cadena vacía | Contenido en Base64 estándar sin el prefijo `data:`. |
+| Descargar una imagen | URL pública directa HTTP o HTTPS | Omitir. |
+| Conservar el logotipo al editar otros campos | Referencia local devuelta por la API para ese perfil | Omitir. |
+| Quitar el logotipo | Cadena vacía | Omitir. |
+
+El [servicio de logotipos](internal/services/logo_asset.go) comprueba el contenido tanto de los archivos como de las descargas. Admite PNG, JPEG y GIF de hasta 5 MiB, 16 megapíxeles y 8192 píxeles por lado. El límite de la petición es de 11 MiB para admitir la codificación en Base64. Los demás campos conservan el límite de 4 MiB.
+
+El servicio guarda el original en `LOGO_STORAGE_DIR`. El perfil y la respuesta solo contienen la referencia `logoUrl` con la ruta `/api/assets/logos/…`. La [copia individual](internal/services/backup_logo.go) incluye el logotipo local disponible en `assets` con su huella SHA-256. Para probarlo con dos emisores ficticios, sigue la [prueba del logotipo](https://github.com/javiulacia/facturamas/wiki/Desarrollo-y-pruebas#probar-el-logotipo-en-la-394).
+
 ### Clientes y contactos
 
 ```text

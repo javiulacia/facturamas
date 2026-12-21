@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.9.3, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.9.4, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.9.3 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.9.4 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -38,6 +38,18 @@ La firma local está pensada para tu Mac. Consulta las [instrucciones completas 
 Puedes añadir otro perfil desde la esquina inferior izquierda. La barra lateral se pliega con **⌘B**. Usa **⌘T** para abrir una pestaña, **⌘K** para buscar una vista y **⌃⌘L** para bloquear la aplicación.
 
 Haz clic derecho en una pestaña superior y elige **Cerrar a la derecha** para conservar esa pestaña y las que están a su izquierda. **Cerrar todas** deja una pestaña nueva. Si alguna de las pestañas que vas a cerrar tiene cambios sin guardar, Facturamas pide confirmación una sola vez. También encontrarás estas opciones en el menú **…** de la pestaña activa.
+
+## Configurar el IBAN y el logotipo
+
+Abre **Configuración → Perfil y facturación** y comprueba el emisor de la cabecera. Los dos datos son opcionales.
+
+1. En **Pago**, escribe el **IBAN** que quieres mostrar en las facturas.
+2. En **Identidad**, pulsa **Elegir archivo** y revisa la miniatura. Si prefieres usar una imagen de internet, pega su enlace público directo en **URL del logotipo**.
+3. Pulsa **Guardar configuración**. Si has usado una URL, Facturamas descarga la imagen en ese momento. En ambos casos guarda una copia local del logotipo para que puedas facturar sin conexión.
+
+Elige una imagen **PNG, JPEG o GIF** de hasta **5 MiB**, **16 megapíxeles** y **8192 píxeles por lado**. Puedes mover el archivo original después de guardar.
+
+Para sustituir la imagen, pulsa **Cambiar archivo**. Para dejar las nuevas facturas sin imagen, pulsa **Quitar logotipo** y guarda. **Descartar cambios** recupera los últimos valores guardados de todo el formulario, incluido el IBAN.
 
 ## Configurar el bloqueo
 
@@ -133,6 +145,7 @@ En **Configuración → Gestión de datos**, bajo **Justificantes de gastos**, e
 | El instalador no puede intercambiar las dos versiones | Comprueba los permisos de Aplicaciones y que el proyecto esté en el mismo volumen. |
 | Hay una cuenta atrás en la pantalla de bloqueo | Tras varios intentos incorrectos puedes esperar a que termine el plazo o desbloquear con macOS. |
 | El Llavero muestra un aviso de «Safe Storage» | Es una autorización independiente de macOS. El PIN o la contraseña de Facturamas solo sirven para desbloquear la aplicación. |
+| No se guarda el logotipo | Comprueba el [formato y los límites de la imagen](#configurar-el-iban-y-el-logotipo). Si la URL abre una página web o exige iniciar sesión, descarga la imagen y selecciona el archivo en **Identidad**. |
 | Un gasto muestra **Copia pendiente** | Comprueba los permisos, el espacio y la disponibilidad de la carpeta. Si hace falta, cambia la ubicación en **Gestión de datos**. Pulsa **Reintentar copia** en **Gastos**. El gasto y el adjunto ya están guardados en Facturamas. |
 | Los servicios locales no arrancan | Comprueba que otra instancia no esté usando los puertos 5174, 3001 o 27027. Mantén intacta la carpeta de datos. |
 

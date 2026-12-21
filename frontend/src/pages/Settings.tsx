@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react'
 import { useRead } from '../hooks/useRead'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
+import { z } from 'zod'
 import { formResolver } from '../utils/formResolver'
 import {
   Building2, Cloud, ContactRound, Database, Landmark, ReceiptText, Save,
@@ -16,9 +17,20 @@ import ManualBackups from './ManualBackups'
 import SecuritySettings from './SecuritySettings'
 import DocumentSettings from './DocumentSettings'
 import DataActions from './DataActions'
+import ProfileLogo from './ProfileLogo'
 import './settings.css'
 
 const AccountingSettings = lazy(() => import('../accounting/AccountingSettings'))
+// The original filename and preview only belong to the unsaved form.
+const profileSchema = SettingsSchema.omit({ logoUrl: true }).extend({
+  logo: z.union([SettingsSchema.shape.logoUrl, z.object({ name: z.string(), src: z.string() })]),
+})
+type ProfileForm = z.infer<typeof profileSchema>
+
+function profileForm({ logoUrl, ...settings }: Settings): ProfileForm {
+  return { phone: '', iban: '', ...settings, logo: logoUrl ?? '' }
+}
+
 export type SettingsSection = 'backups' | 'accounting'
 
 interface SettingsProps {
@@ -48,15 +60,16 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const company = profile.type === 'company'
-  const { register, handleSubmit, reset, formState: { errors, isDirty, isSubmitting } } = useForm<Settings>({
-    resolver: formResolver<Settings>(SettingsSchema),
+  const [readingLogo, setReadingLogo] = useState(false)
+  const { control, register, handleSubmit, reset, formState: { errors, isDirty, isSubmitting } } = useForm<ProfileForm>({
+    resolver: formResolver<ProfileForm>(profileSchema),
   })
 
   useTabStatus(isDirty || scheduleDirty || accountingDirty || securityDirty || documentsDirty)
   useEffect(() => { if (settingsSection) setPage(settingsSection) }, [settingsSection])
 
   const applySettings = useCallback(({ data }: { data: Settings }) => {
-    reset(data)
+    reset(profileForm(data))
     setSaved(false)
     setError('')
   }, [reset])
@@ -65,12 +78,18 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
   const unavailable = status === 'failed'
   const message = unavailable ? 'No se pudo cargar la configuración del perfil.' : error
 
-  async function submit(data: Settings) {
+  async function submit({ logo, ...data }: ProfileForm) {
+    if (readingLogo || !profile.id) return
     setError('')
     setSaved(false)
     try {
-      const response = await settingsAPI.updateSettings({ ...data, defaultWithholding: company ? 0 : data.defaultWithholding })
-      reset(response.data)
+      const response = await settingsAPI.updateSettings(profile.id, {
+        ...data, defaultWithholding: company ? 0 : data.defaultWithholding,
+        ...(typeof logo === 'object'
+          ? { logoData: logo.src.slice(logo.src.indexOf(',') + 1), logoUrl: '' }
+          : { logoUrl: logo }),
+      })
+      reset(profileForm(response.data))
       setSaved(true)
       onProfileUpdated()
     } catch (reason) {
@@ -78,7 +97,7 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
     }
   }
 
-  function field(key: keyof Settings, label: string, type = 'text', className = '') {
+  function field(key: Exclude<keyof ProfileForm, 'logo'>, label: string, type = 'text', className = '') {
     return <label className={className}>
       {label}
       <input type={type} {...register(key, type === 'number' ? { valueAsNumber: true } : {})}
@@ -106,7 +125,7 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
 
     <form hidden={page !== 'profile'} noValidate onSubmit={handleSubmit(submit)}>
       <fieldset disabled={loading || unavailable || isSubmitting} className="prefs-columns">
-        <section className="prefs-panel">
+        <div className="prefs-panel">
           <h2><Building2 />Datos fiscales</h2>
           <div className="prefs-grid">
             {field('name', company ? 'Razón social' : 'Nombre y apellidos', 'text', 'wide')}
@@ -122,8 +141,15 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
             {field('email', 'Correo electrónico', 'email', 'wide')}
             {field('phone', 'Teléfono', 'tel')}
           </div>
-        </section>
-        <section className="prefs-panel">
+          <hr />
+          <section aria-label="Pago">
+            <h2><Landmark />Pago</h2>
+            <div className="prefs-grid">
+              {field('iban', 'IBAN', 'text', 'full')}
+            </div>
+          </section>
+        </div>
+        <div className="prefs-panel">
           <h2><ReceiptText />Facturación</h2>
           <div className="prefs-grid pairs">
             {field('defaultSeries', 'Serie de facturas')}
@@ -138,20 +164,20 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
             {!company && field('defaultWithholding', 'IRPF por defecto (%)', 'number')}
           </div>
           <hr />
-          <h2><Landmark />Pago e identidad</h2>
-          <div className="prefs-grid">
-            {field('iban', 'IBAN', 'text', 'full')}
-            {field('logoUrl', 'URL del logotipo', 'text', 'full')}
-          </div>
-        </section>
+          <Controller control={control} name="logo" render={({ field, fieldState }) =>
+            <ProfileLogo key={loading ? 'loading' : profile.id} profileId={profile.id}
+              value={field.value} onChange={field.onChange} urlRef={field.ref} error={fieldState.error?.message}
+              reading={readingLogo} onReading={setReadingLogo} />
+          } />
+        </div>
       </fieldset>
       <div className="prefs-actions end">
         {message && <p role="alert" className="prefs-warning">{message}</p>}
         {saved && !message && !isDirty && <p role="status" className="prefs-success">Configuración guardada.</p>}
-        <button className="prefs-btn" type="button" disabled={loading || isSubmitting || (!isDirty && !message)} onClick={reload}>
+        <button className="prefs-btn" type="button" disabled={loading || readingLogo || isSubmitting || (!isDirty && !message)} onClick={reload}>
           {message && !isDirty ? 'Volver a cargar' : 'Descartar cambios'}
         </button>
-        <button className="prefs-btn primary" type="submit" disabled={loading || unavailable || isSubmitting || !isDirty}>
+        <button className="prefs-btn primary" type="submit" disabled={loading || unavailable || readingLogo || isSubmitting || !isDirty || !profile.id}>
           <Save />{isSubmitting ? 'Guardando…' : 'Guardar configuración'}
         </button>
       </div>

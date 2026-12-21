@@ -33,6 +33,14 @@ La pestaña [Seguridad](src/pages/SecuritySettings.tsx) se muestra cuando Electr
 
 El formulario borra los campos de PIN y contraseña al ocultarse, al bloquear la aplicación y al enviar un cambio. Para probarlo con autorizaciones simuladas, ejecuta `npm test --prefix frontend -- --run src/pages/SecuritySettings.test.tsx` desde la raíz.
 
+## Pago e identidad del perfil
+
+Desde la 3.9.4, [Perfil y facturación](src/pages/Settings.tsx) separa **Pago** (IBAN) de **Identidad** (logotipo). El [selector de archivo](src/pages/ProfileLogo.tsx) muestra una miniatura mientras se edita el formulario. La selección queda en memoria hasta pulsar **Guardar configuración**. **Descartar cambios** vuelve a cargar los valores del perfil.
+
+El [cliente de la API](src/services/api.ts) envía la configuración en una petición con el identificador del perfil. Para un archivo incluye `logoData` en Base64 y `logoUrl` vacío. Para una URL envía solo `logoUrl` como origen de la imagen. La API devuelve la referencia local en ambos casos. Consulta el [contrato de guardado](../backend/README.md#logotipo-del-perfil).
+
+Ejecuta `npm test --prefix frontend -- --run src/pages/ProfileLogo.test.tsx` desde la raíz. Con un perfil ficticio, comprueba que al seleccionar una imagen y descartarla no se envía ningún `PUT`. Guarda después un archivo y vuelve al formulario. Cambia solo el IBAN y verifica que se conserva la miniatura.
+
 ## Gestión de datos por perfil
 
 Desde la versión 3.9.3, [Configuración](src/pages/Settings.tsx) muestra **Eliminar datos** a todo el ancho bajo **Justificantes de gastos**, con acceso a **Copias de seguridad**. Se ha retirado la sincronización de clientes y contactos entre perfiles de la interfaz y de la API. Las fichas sincronizadas en versiones anteriores se conservan.

@@ -48,6 +48,25 @@ func (s *LogoAssetService) NormalizeLogoURL(ctx context.Context, profileID strin
 	if err != nil {
 		return "", err
 	}
+	return s.saveImage(profileID, data, ext)
+}
+
+func (s *LogoAssetService) saveUpload(profileID string, data []byte) (string, error) {
+	ext, err := logoImageType(data)
+	if err != nil {
+		return "", err
+	}
+	return s.saveImage(profileID, data, ext)
+}
+
+// Both sources have passed the size and pixel limits in logoImageType.
+// Decode before storing so a truncated file with a valid header cannot
+// break subsequent invoice generation. GIF uses the first frame in PDFs.
+func (s *LogoAssetService) saveImage(profileID string, data []byte, ext string) (string, error) {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil || img.Bounds().Empty() || (ext == "gif" && data[len(data)-1] != 0x3b) {
+		return "", errors.New("el archivo de logotipo está dañado o incompleto")
+	}
 	filename := logoFilename(profileID, data, ext)
 	if !storedLogoName.MatchString(filename) {
 		return "", ErrInvalidProfile

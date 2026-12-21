@@ -55,6 +55,12 @@ Para añadir otro perfil, pulsa el nombre del perfil en la esquina inferior izqu
 
 Se abrirá la configuración del nuevo perfil. Si hay cambios sin guardar, se mantienen abiertas las pestañas actuales y puedes cambiar de perfil más tarde desde el mismo menú. Cada perfil tiene su propia numeración, clientes y contactos. Desde la versión 3.9.3, la interfaz y la API local dejan de ofrecer la sincronización de la agenda entre perfiles. La actualización conserva las fichas que ya se habían copiado.
 
+## Logotipo del perfil
+
+Desde la 3.9.4, en **Configuración → Perfil y facturación**, [Pago e Identidad](../GUIA_RAPIDA.md#configurar-el-iban-y-el-logotipo) son bloques independientes. El IBAN se edita en **Pago**. En **Identidad** puedes elegir un archivo del Mac o indicar la URL pública de una imagen.
+
+Al guardar, la API local conserva una copia del logotipo en `~/Library/Application Support/Facturamas/logos/` y la vincula al emisor. Puedes mover el original. Si cambia la imagen publicada en internet, vuelve a indicar la URL y guarda para actualizar la copia. La [copia de seguridad del perfil](#copias-de-seguridad) incluye el logotipo local disponible.
+
 ## Eliminar datos del perfil activo
 
 En **Configuración → Gestión de datos**, el panel **Eliminar datos** ocupa todo el ancho bajo **Justificantes de gastos**. Permite abrir [Copias de seguridad](#copias-de-seguridad) antes de borrar una categoría completa. El diálogo identifica al emisor. Para confirmar hay que escribir `ELIMINAR` y pulsar **Eliminar facturas**, **Eliminar clientes** o **Eliminar contactos**, según la operación elegida. **Cancelar** o **Esc** cierran el diálogo sin enviar la solicitud.
@@ -163,7 +169,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.9.3-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.9.4-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -271,7 +277,7 @@ Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadat
 
 ## Libros locales por perfil
 
-La versión 3.9.3 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
+La versión 3.9.4 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
 
 ## Chat local desde 2.6.0
 

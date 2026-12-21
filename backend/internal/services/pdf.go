@@ -4,6 +4,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -561,6 +566,10 @@ func (s *PDFService) renderLogo(pdf *fpdf.Fpdf, profileID, logoURL string) float
 	if err != nil {
 		return 0
 	}
+	imageData, err = logoForPDF(imageData, imageType)
+	if err != nil {
+		return 0
+	}
 
 	imageName := fmt.Sprintf("remote-logo-%d", time.Now().UnixNano())
 	info := pdf.RegisterImageOptionsReader(imageName, fpdf.ImageOptions{
@@ -593,6 +602,41 @@ func (s *PDFService) renderLogo(pdf *fpdf.Fpdf, profileID, logoURL string) float
 	}, 0, "")
 
 	return y + drawHeight
+}
+
+// Only convert variants unsupported by fpdf. The original, including any
+// transparency, stays in the profile's file and backups. fetchLogoImage
+// already checked the image header and bounded the size and pixel count.
+func logoForPDF(data []byte, ext string) ([]byte, error) {
+	var out bytes.Buffer
+	switch ext {
+	case "png":
+		// In the PNG IHDR chunk, bit depth is byte 24 and interlace byte 28.
+		if data[24] <= 8 && data[28] == 0 {
+			return data, nil
+		}
+		src, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, err
+		}
+		dst := image.NewNRGBA(src.Bounds())
+		draw.Draw(dst, dst.Bounds(), src, src.Bounds().Min, draw.Src)
+		err = png.Encode(&out, dst)
+		return out.Bytes(), err
+	case "jpg":
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+		if err != nil || cfg.ColorModel != color.RGBAModel {
+			return data, err
+		}
+		src, err := jpeg.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, err
+		}
+		err = jpeg.Encode(&out, src, &jpeg.Options{Quality: 95})
+		return out.Bytes(), err
+	default:
+		return data, nil
+	}
 }
 
 func (s *PDFService) fetchLogoImage(profileID, logoURL string) ([]byte, string, error) {

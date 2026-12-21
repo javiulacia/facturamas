@@ -31,6 +31,11 @@ func RequestLimits() gin.HandlerFunc {
 			return
 		}
 		limit := int64(4 << 20)
+		if c.Request.Method == http.MethodPut && c.FullPath() == "/api/settings" {
+			// A 5 MiB logo takes just under 7 MiB in base64. As with receipts,
+			// the handler enforces the original limit on the remaining fields.
+			limit += 7 << 20
+		}
 		if (c.Request.Method == http.MethodPost && c.FullPath() == "/api/expenses") ||
 			(c.Request.Method == http.MethodPut && c.FullPath() == "/api/expenses/:id") {
 			// A 6 MiB attachment expands to 8 MiB in JSON. The handler also
