@@ -16,6 +16,9 @@ const examples = [
   'Busca al cliente Taller Norte', 'Factura número 28', 'Presupuestos abiertos', 'Próximas programaciones',
 ]
 
+const chatExamples = [...examples, 'IVA de este trimestre', 'Resultado contable de este año',
+  'Gastos sin contabilizar', 'Movimientos sin conciliar']
+
 type Entry = { id: number; reply: Reply }
 
 function Result({ answer }: { answer: ReportAnswer }) {
@@ -128,7 +131,7 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
           onKeyDown={event => { if (event.key === 'Enter' && event.metaKey) { event.preventDefault(); void ask() } }} />
       </label>
       {!question && <div className="ai-examples" aria-label="Ejemplos de consulta">
-        {examples.map(example => <button key={example} type="button" disabled={busy}
+        {(chat ? chatExamples : examples).map(example => <button key={example} type="button" disabled={busy}
           onClick={() => setQuestion(example)}>{example}</button>)}
       </div>}
       <footer>

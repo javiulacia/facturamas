@@ -78,3 +78,7 @@ Elige el emisor, el ejercicio y el trimestre. Con contabilidad activa en euros, 
 El resultado corresponde al trimestre elegido. Los saldos pendientes abarcan todos los periodos y tienen en cuenta los cobros y pagos parciales registrados. Las monedas se consultan por separado.
 
 Abre **Configuración → Configuración contable** para consultar el plan del perfil. En **Sumas y saldos**, activa **Incluir cuentas sin movimientos** para ver también las cuentas sin apuntes. El listado inicial es parcial. Esta versión mantiene el motor contable y el formato de copia v5 de la 2.3.0.
+
+## Comprobar los libros desde el asistente
+
+Desde la 2.9.0, **Asistente → Chat** permite pedir el desglose de IVA de un trimestre, el resultado contable y los pendientes de gastos y banco. La consulta reutiliza las funciones de los informes y abre los detalles para revisión. El modelo no recibe asientos ni calcula las cifras. Los periodos parciales y las operaciones pendientes se indican junto al resultado. Los libros y las vistas manuales funcionan sin el asistente.

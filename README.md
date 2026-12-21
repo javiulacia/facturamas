@@ -2,17 +2,17 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 2.8.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 2.9.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 2.8.0
+## Novedades de la versión 2.9.0
 
-El chat permite completar borradores de facturas y presupuestos a partir del historial del cliente, previa petición.
+El chat consulta el IVA trimestral, el resultado contable, los gastos sin contabilizar y los movimientos sin conciliar.
 
-Pide «Factura las ocho horas de soporte para Taller Norte a mi tarifa habitual». Pulsa Consultar historial y revisa el documento de origen, la fecha y la tarifa de cada sugerencia antes de elegirla.
+Activa la contabilidad del perfil y pregunta «Explícame el IVA de este trimestre». La respuesta utiliza los mismos cálculos que los libros, muestra el periodo y permite abrir el detalle.
 
-[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v2.8.0)
+[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v2.9.0)
 
 La contabilidad se activa por perfil. Las hojas de caja y módulos son simulaciones. Antes de utilizar los resultados para declarar, revisa los límites de la versión y contrasta los importes con tu asesoría.
 
@@ -51,7 +51,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v2.8.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v2.9.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -109,7 +109,7 @@ Si habías seleccionado una etiqueta con `--detach`, vuelve a la rama con `git s
 | Área | Qué puedes hacer |
 | --- | --- |
 | Espacio de trabajo | Abrir vistas en pestañas, plegar la barra lateral, guardar favoritos y buscar con **⌘K**. |
-| Asistente | Usar el chat o los modos de tarea para preparar facturas, presupuestos y programaciones de una línea, recuperar tarifas y conceptos del historial, buscar clientes, facturas y presupuestos, consultar futuras emisiones, comparar ejercicios, consultar cobros y revisar propuestas de redacción. [Activación y Atajos](https://github.com/javiulacia/facturamas/wiki/Asistente-local). |
+| Asistente | Usar el chat o los modos de tarea para preparar facturas, presupuestos y programaciones de una línea, recuperar tarifas y conceptos del historial, buscar clientes, facturas y presupuestos, consultar futuras emisiones, consultar el IVA, el resultado y los pendientes contables, comparar ejercicios, consultar cobros y revisar propuestas de redacción. [Activación y Atajos](https://github.com/javiulacia/facturamas/wiki/Asistente-local). |
 | Resumen | Consultar importes facturados, presupuestados y programados, y la previsión anual por moneda. |
 | Perfiles | Configurar datos fiscales, logotipo, serie, moneda, IVA y retención por emisor. |
 | Facturas | Crear, duplicar y obtener el PDF. Con contabilidad activa, registra el cobro en Cobros y pagos. La fecha de vencimiento parte de la fecha de emisión. Al filtrar por un cliente, **Descargar todas** reúne sus PDF en un ZIP. |
@@ -178,6 +178,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 2.9.0 | El chat consulta el IVA trimestral, el resultado contable, los gastos sin contabilizar y los movimientos sin conciliar. | [v2.9.0](https://github.com/javiulacia/facturamas/tree/v2.9.0) |
 | 2.8.0 | El chat permite completar borradores de facturas y presupuestos a partir del historial del cliente, previa petición. | [v2.8.0](https://github.com/javiulacia/facturamas/tree/v2.8.0) |
 | 2.7.0 | El asistente busca clientes y facturas por número, lista presupuestos abiertos y muestra próximas programaciones. | [v2.7.0](https://github.com/javiulacia/facturamas/tree/v2.7.0) |
 | 2.6.0 | El chat distingue consultas, facturas, presupuestos y programaciones. Mantiene los modos manuales y los accesos de Atajos. | [v2.6.0](https://github.com/javiulacia/facturamas/tree/v2.6.0) |

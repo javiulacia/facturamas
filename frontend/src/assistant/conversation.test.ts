@@ -48,3 +48,19 @@ it('handles profile lookups before classifying a chat draft', async () => {
     expect(assistant).not.toHaveBeenCalled()
   } finally { get.mockRestore() }
 })
+
+it.each(['Borradores de presupuesto', 'Presupuestos enviados', '¿Cuánto IVA tengo que pagar este trimestre?'])(
+  'routes valid read-only questions before action checks: %s', async question => {
+    const assistant = bridge()
+    const { apiClient } = await import('../services/api')
+    const accounting = question.includes('IVA')
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: accounting
+      ? { revision: 1, entries: null, pending: [], config: null } : [] })
+    try {
+      const result = await respond(profile.id!, question, signal, undefined, profile)
+      expect(result.type).toBe('lookup')
+      expect(get).toHaveBeenCalledWith(accounting ? '/accounting' : '/budgets',
+        { headers: { 'X-Profile-Id': profile.id }, signal })
+      expect(assistant).not.toHaveBeenCalled()
+    } finally { get.mockRestore() }
+  })

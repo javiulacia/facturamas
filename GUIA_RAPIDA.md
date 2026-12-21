@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.8.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.9.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v2.8.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v2.9.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -115,6 +115,16 @@ En **Chat** y **Consultar facturas**, pulsa un ejemplo para cargarlo en el cuadr
 | Próximas programaciones | Siguiente fecha de cada programación activa, incluidas las atrasadas. La consulta no ejecuta la emisión. |
 
 Estas consultas no envían fichas al modelo. Al cambiar de tarea termina el contexto de la consulta anterior. Para actualizar los resultados, repite la petición.
+
+## Consultas contables en el chat
+
+Activa primero la contabilidad del perfil desde **Configuración**. En **Asistente → Chat** puedes pedir lo siguiente.
+
+- **«Explícame el IVA de este trimestre»** desglosa las cuotas de ventas contabilizadas, el IVA autorrepercutido y el deducible. La diferencia se muestra si los datos lo permiten. Contrástala con el cierre del trimestre. El importe a ingresar puede variar por compensaciones y otros ajustes.
+- **«¿Qué resultado contable tuve en 2025?»** muestra ingresos, gastos y resultado del Diario. Sin periodo explícito, se toma el trimestre actual para el IVA y el resultado.
+- **«Gastos sin contabilizar»** y **«Movimientos sin conciliar»** muestran el recuento y hasta ocho ejemplos. Sin fechas se consultan los pendientes desde el inicio de los libros. Puedes acotar a un mes, trimestre o año.
+
+Estas consultas utilizan los libros del perfil completo. Se avisa si faltan operaciones por revisar o si el periodo empezó antes que los libros. Para ver solo el IVA de las facturas de un cliente, usa **Consultar facturas**. El asistente no contabiliza, liquida, concilia ni presenta declaraciones.
 
 ## Consultas de facturación
 

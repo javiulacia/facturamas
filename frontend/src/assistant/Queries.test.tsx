@@ -138,3 +138,24 @@ it('loads an editable example then links to the record without sending it to the
   fireEvent.click(screen.getByText('Limpiar conversación'))
   expect(screen.queryByText('DEMO')).toBeNull()
 })
+
+it('separates VAT on sales from quarterly VAT in the profile ledger', async () => {
+  const assistant = vi.fn(async () => ({ ...common, metrica: 'vat' }))
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce(empty).mockResolvedValueOnce(empty)
+    .mockResolvedValueOnce({ data: { revision: 1, entries: [], pending: [], config: { start: '2021-01-01' } } })
+  render(<MemoryRouter><Queries profileId={id} chat={{
+    profile: { id } as import('../types').Profile, review: vi.fn(),
+  }} /></MemoryRouter>)
+  const send = async (value: string) => {
+    fireEvent.change(screen.getByRole('textbox'), { target: { value } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await screen.findByRole('button', { name: 'Enviar' })
+  }
+  await send('¿Cuánto facturé?')
+  await send('¿Y el IVA?')
+  await send('Desglosa el IVA del cuarto trimestre de 2025')
+  expect(await screen.findByText('IVA trimestral')).toBeTruthy()
+  expect(get.mock.calls.map(args => args[0])).toEqual(['/reports/invoices', '/reports/invoices', '/accounting'])
+  expect(assistant).toHaveBeenCalledTimes(2)
+})

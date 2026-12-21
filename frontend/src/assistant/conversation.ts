@@ -1,3 +1,4 @@
+import { accountingTool, runAccountingTool } from './accountingTools'
 import type { Lookup } from './LookupAnswer'
 import { profileTool, runProfileTool } from './profileTools'
 import { z } from 'zod'
@@ -58,6 +59,12 @@ export async function respond(id: string, question: string, signal: AbortSignal,
     return { type: 'lookup', question, result: await runProfileTool(id, question, signal) }
   }
   if (profile) {
+    // An invoice follow-up such as «¿Y el IVA?» keeps its client and dates.
+    // A standalone quarterly question uses the ledger for the entire profile.
+    const salesFollowUp = previous && /^[¿\s]*(?:y |ahora )?(?:el |solo el )?iva[?.!]*$/i.test(question) && followUp(question)
+    if (!salesFollowUp && accountingTool(question)) {
+      return { type: 'lookup', question, result: await runAccountingTool(id, question, signal) }
+    }
     const kind = await route(id, question, signal)
     if (kind !== 'query') return { type: 'proposal', kind, draft: await prepareDraft(profile, kind, question, signal) }
   }
