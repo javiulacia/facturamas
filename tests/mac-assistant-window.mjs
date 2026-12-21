@@ -15,6 +15,8 @@ const profile = { id: 'a'.repeat(24), name: 'Perfil de prueba', taxId: 'B0000000
   defaultVat: 21, defaultWithholding: 0, defaultSeries: 'SIM', isDefault: true }
 const client = { id: 'b'.repeat(24), profileId: profile.id, name: 'Taller Norte', taxId: 'DEMO',
   address: 'Calle de prueba', city: 'Madrid', postalCode: '28001', country: 'España' }
+const company = { ...client, id: 'e'.repeat(24), name: 'Grupo Brisa del Norte, S.L.', taxId: 'DEMO-BRISA' }
+const namesake = { ...client, id: 'f'.repeat(24), name: 'Estudio Brisa', taxId: 'DEMO-ESTUDIO' }
 function localDay(date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 }
@@ -67,12 +69,12 @@ async function fixture(request) {
     sourceReads.push(request.headers.get('X-Profile-Id'))
     return Response.json([source], { headers })
   }
-  const data = url.pathname === '/api/profiles' ? [profile] : url.pathname === '/api/clients' ? [client] : []
+  const data = url.pathname === '/api/profiles' ? [profile] : url.pathname === '/api/clients' ? [client, company, namesake] : []
   return Response.json(data, { headers })
 }
 
 app.whenReady().then(async () => {
-  const timer = setTimeout(() => app.exit(1), 180_000)
+  const timer = setTimeout(() => app.exit(1), 240_000)
   app.dock.hide()
   const win = new BrowserWindow({ show: false, webPreferences: {
     sandbox: true, contextIsolation: true, partition: 'assistant-test', preload: join(root, 'preload.cjs'),
@@ -88,7 +90,8 @@ app.whenReady().then(async () => {
       require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
         const {id, prompt} = JSON.parse(line)
         const result = prompt === 'hola' ? { mode: 'chat', text: 'Buenas, ¿qué necesitas?' }
-          : { mode: prompt.startsWith('Busca') ? 'lookup' : prompt.startsWith('Hazle') ? 'repeat' : 'invoices' }
+          : prompt.startsWith('Busca') ? { mode: 'customer', term: 'Taller Norte', assign: false }
+          : { mode: prompt.startsWith('Hazle') ? 'repeat' : 'invoices' }
         console.log(JSON.stringify({id, result}))
       })
     `], { env: { ELECTRON_RUN_AS_NODE: '1' } }),
@@ -147,6 +150,33 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate("document.body.innerText.includes('No he podido determinar')"), false)
     assert.deepEqual(reports, [])
     assert.deepEqual(writes, [])
+    if (process.env.FACTURAMAS_TEST_MODEL === '1') {
+      // The first search is ambiguous, then the user refines by legal name
+      // without saying “cliente” or repeating the requested amount.
+      const quote = "document.querySelector('.ai-proposal')?.innerText"
+      const done = "!!document.querySelector('.fm-assistant button[type=submit]')"
+      await submit('¿Puedes hacer un presupuesto de 2400€ a Brisa?')
+      await until(done + " && " + quote + "?.includes('Revisar presupuesto')")
+      assert.match(await evaluate(quote), /2\.?400,00/)
+      await submit('Busca el cliente Brisa y pon el nombre concreto')
+      await until(done + " && document.querySelectorAll('.ai-customer button').length === 2")
+      assert.match(await evaluate(quote), /2\.?400,00/)
+      await submit('¿Y por Grupo Brisa?')
+      await until(done + " && " + quote + "?.includes('DEMO-BRISA')")
+      assert.ok((await evaluate(quote)).includes(company.name))
+      await submit('Te has olvidado de lo que estábamos haciendo')
+      await until(done + " && !!document.querySelector('.ai-thread .ai-turn:last-child .ai-response .ai-text')")
+      const summary = await evaluate("document.querySelector('.ai-thread .ai-turn:last-child .ai-response .ai-text').innerText")
+      assert.match(summary, /presupuesto/i)
+      assert.match(await evaluate(quote), /2\.?400,00/)
+      assert.ok((await evaluate(quote)).includes(company.name))
+      await submit('El concepto es consultoría')
+      await until(done + " && " + quote + "?.toLowerCase().includes('consultoría')")
+      assert.ok((await evaluate(quote)).includes(company.taxId))
+      assert.match(await evaluate(quote), /2\.?400,00/)
+      assert.deepEqual(reports, [])
+      assert.deepEqual(writes, [])
+    }
     await clickVisible('Limpiar conversación')
     await until("!document.querySelector('.ai-turn')")
     const draft = "document.querySelector('.ai-proposal')?.innerText"

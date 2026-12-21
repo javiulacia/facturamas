@@ -74,12 +74,12 @@ export async function editProposal(profile: Profile, previous: Proposal, text: s
   throw Error('He conservado la propuesta. ¿Qué dato quieres cambiar y cuál es su nuevo valor?')
 }
 
-export function changeClient(previous: Proposal, cliente: string, keep: boolean): Proposal {
+export function changeClient(previous: Proposal, cliente: string, keep: boolean, sourceTaxId?: string): Proposal {
   const { kind, draft } = previous
   // An old prompt can contain names, amounts, dates or document references.
   // Transfer only the fields explicitly approved in the confirmation.
   return { type: 'proposal', kind, draft: {
-    prompt: '', cliente, concepto: keep ? draft.concepto : '',
+    prompt: '', cliente, sourceTaxId, concepto: keep ? draft.concepto : '',
     precioHora: keep ? draft.precioHora : null, horas: keep ? draft.horas : null,
     precioFijo: keep && draft.precioFijo, lines: keep ? draft.lines : undefined, vencimientoDias: null,
   } }

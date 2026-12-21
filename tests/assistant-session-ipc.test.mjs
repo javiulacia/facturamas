@@ -41,13 +41,13 @@ function setup(t) {
   service.attach(contents)
   t.after(() => service.stop())
   const event = { senderFrame: contents.mainFrame }
-  const turn = ({ sender = event, id = profile, tab = session, job = key, prompt = 'Hola', prior = history } = {}) =>
-    handlers.get('assistant:turn')(sender, id, tab, job, prompt, prior)
+  const turn = ({ sender = event, id = profile, tab = session, job = key, prompt = 'Hola', prior = history, context } = {}) =>
+    handlers.get('assistant:turn')(sender, id, tab, job, prompt, prior, undefined, context)
   const cancel = (id = profile) => ipc.emit('assistant:close', event, id, session)
   return { children, contents, partials, turn, cancel, service, lock: () => { current = null } }
 }
 
-test('one session per conversation, first-turn history only and UTF-8 snapshot framing', async t => {
+test('one session per conversation, updated history and UTF-8 snapshot framing', async t => {
   const { turn, children, partials } = setup(t)
   const pending = turn({ prior: [{ ...history[0], records: 'omit' }] })
   const child = children[0]
@@ -61,7 +61,7 @@ test('one session per conversation, first-turn history only and UTF-8 snapshot f
   assert.deepEqual(partials, ['¿Qué', chat.text].map(text => ['assistant:partial', profile, session, key, text]))
   const job = randomUUID()
   const next = turn({ job, prompt: '¿Y el IVA?' })
-  assert.deepEqual(child.next(), { id: job, prompt: '¿Y el IVA?' })
+  assert.deepEqual(child.next(), { id: job, prompt: '¿Y el IVA?', history })
   child.reply({ mode: 'accounting' }, job)
   assert.deepEqual(await next, { mode: 'accounting' })
   assert.equal(children.length, 1)
@@ -165,7 +165,7 @@ test('preload forwards only matching text, cleaning listeners on success and IPC
   const got = []
   const ask = () => bridge.assistantTurn(profile, session, key, 'Hola', history, (...args) => got.push(args))
   ipcRenderer.invoke = async (...args) => {
-    assert.deepEqual(args, ['assistant:turn', profile, session, key, 'Hola', history, undefined])
+    assert.deepEqual(args, ['assistant:turn', profile, session, key, 'Hola', history, undefined, undefined])
     for (const [p, s, k] of [[other, session, key], [profile, randomUUID(), key], [profile, session, randomUUID()],
       [profile, session, key]]) ipcRenderer.emit('assistant:partial', { sender: 'private' }, p, s, k, 'Hola')
     return chat
@@ -178,4 +178,24 @@ test('preload forwards only matching text, cleaning listeners on success and IPC
   assert.equal(ipcRenderer.listenerCount('assistant:partial'), 0)
   ipcRenderer.send = (...args) => assert.deepEqual(args, ['assistant:close', profile, session])
   bridge.assistantClose(profile, session)
+})
+
+test('projects only task flags and validates customer suggestions for an existing tab', async t => {
+  const { turn, children } = setup(t)
+  for (const context of [{ search: 'bad' }, { missing: ['profile'] }, { draft: 'unknown' }]) {
+    assert.ok((await turn({ context })).error)
+  }
+  assert.equal(children.length, 0)
+  const flags = { draft: 'budgets', missing: ['concepto'], customer: 'unverified', search: 'none' }
+  const pending = turn({ context: { ...flags, client: { name: 'private' } } })
+  const worker = children[0]
+  assert.deepEqual(worker.next().context, flags)
+  const result = { mode: 'customer', term: 'Grupo Faro', assign: true }
+  worker.reply({ ...result, secret: 'private' })
+  assert.deepEqual(await pending, result)
+  const prior = [{ user: 'Busca una ficha', assistant: 'Hay más de una coincidencia.' }]
+  const next = turn({ prior })
+  assert.deepEqual(worker.next().history, prior)
+  worker.reply({ mode: 'customer', term: 'Faro', assign: 'true' })
+  assert.ok((await next).error)
 })

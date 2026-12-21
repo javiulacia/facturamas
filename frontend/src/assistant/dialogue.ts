@@ -2,12 +2,20 @@ import { z } from 'zod'
 
 export type Exchange = { user: string; assistant: string }
 export type Focus = 'invoices' | 'budgets' | 'invoice-schedules' | 'query' | 'accounting' | 'lookup'
+export type TaskContext = {
+  draft?: 'invoices' | 'budgets' | 'invoice-schedules'
+  missing?: ('cliente' | 'concepto' | 'horas' | 'precio')[]
+  customer?: 'unverified' | 'selected'
+  search?: 'none' | 'one' | 'many'
+}
 export type TurnBridge = (profile: string, session: string, key: string, prompt: string,
-  history: Exchange[], onPartial: (text: string) => void, focus?: Focus) => Promise<unknown>
-export type Dialogue = { focus?: Focus; session?: string; recent?: Exchange[]; onPartial?: (text: string) => void }
+  history: Exchange[], onPartial: (text: string) => void, focus?: Focus, context?: TaskContext) => Promise<unknown>
+export type Dialogue = { context?: TaskContext; focus?: Focus; session?: string; recent?: Exchange[]; onPartial?: (text: string) => void }
 
 const answer = z.string().trim().min(1).max(1600)
 const decision = z.union([
+  z.object({ mode: z.literal('customer'), term: z.string().trim().max(250), assign: z.boolean() }),
+  z.object({ mode: z.literal('recap'), text: answer.optional() }),
   z.object({ mode: z.literal('chat'), text: answer }),
   z.object({ mode: z.literal('clarify'), text: answer.optional() }),
   z.object({ mode: z.enum(['invoices', 'budgets']), edit: z.literal('undo').optional() }),
@@ -15,8 +23,8 @@ const decision = z.union([
     'accounting', 'repeat', 'calendar', 'compare']) }),
 ])
 
-// Send only conversational pairs, never profile metadata, rows, or draft fields.
-// Electron uses them only when it needs to recreate a worker.
+// Each turn includes the last exchanges and local operation summaries.
+// A restarted worker receives the same context as an existing one.
 function restore(recent: Exchange[] = []) {
   const history: Exchange[] = []
   let space = 4000
@@ -43,7 +51,7 @@ export async function converse(id: string, question: string, signal: AbortSignal
   try {
     const result = await bridge(id, session, crypto.randomUUID(), question, restore(thread.recent), text => {
       if (active && !signal.aborted && answer.safeParse(text).success) thread.onPartial?.(text)
-    }, thread.focus)
+    }, thread.focus, thread.context)
     signal.throwIfAborted()
     const failure = z.object({ error: answer }).safeParse(result)
     if (failure.success) throw Error(failure.data.error)

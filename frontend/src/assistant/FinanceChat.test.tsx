@@ -15,7 +15,8 @@ afterEach(() => {
 
 function chat() {
   const assistantTurn = vi.fn(async (_id, _session, _key, _prompt, _history, _update, focus) =>
-    ({ mode: focus === 'lookup' ? 'repeat' : 'accounting' }))
+    _prompt === 'Busca al cliente Taller Norte' ? { mode: 'customer', term: 'Taller Norte', assign: false }
+      : { mode: focus === 'lookup' ? 'repeat' : 'accounting' })
   window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistantTurn }
   render(<MemoryRouter><Queries profileId={id} chat={{ profile, review: vi.fn() }} /></MemoryRouter>)
   return assistantTurn

@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.4.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.4.1, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.4.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.4.1 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -116,6 +116,17 @@ Pulsa **Deshacer último cambio** o pide que deshaga el último cambio para rest
 - Pulsa **Comprobar cliente** si hay varias fichas con el mismo nombre. Elige por NIF o completa la selección en el formulario. Para cambiar el destinatario, escribe «Cambia el cliente a Taller Sur». Elige si quieres conservar los conceptos y sus precios o empezar sin ellos. Al cambiar de cliente se reinicia el plazo.
 - Para dejar atrás la propuesta y empezar de cero, pulsa **Limpiar conversación**. Los cambios sin guardar pertenecen a la pestaña. Los controles de historial de facturación y de repetición requieren una petición expresa.
 
+### Encontrar la ficha sin perder el presupuesto
+
+Puedes interrumpir una propuesta para comprobar el destinatario. Prueba este ejemplo con nombres de tu propio perfil.
+
+1. Pide un presupuesto para un cliente por un importe, aunque solo recuerdes una parte del nombre.
+2. Pide que busque la ficha y use la razón social. Si solo quieres verla, pide una consulta. La búsqueda admite fragmentos de nombre y varias palabras en distinto orden. Escribe al menos tres letras o cifras. Para el NIF o el correo, usa el dato completo.
+3. Si hay varias empresas, pulsa **Elegir cliente** o añade otra parte del nombre en el mensaje siguiente. Para cambiar el destinatario de una propuesta comprobada, confirma qué datos quieres conservar. Un resultado vacío mantiene el borrador.
+4. Si necesitas situarte, pregunta en qué estabais trabajando. Revisa el nombre, el NIF y la base en la propuesta. Añade el concepto y pulsa **Revisar presupuesto** cuando esté listo.
+
+Cada pestaña conserva una propuesta y hasta cuatro intercambios recientes para el modelo local. Los datos de las fichas se aplican en la interfaz. **Limpiar conversación**, cambiar de perfil o cerrar la pestaña descarta el contexto.
+
 ### Preguntar y continuar
 
 Para ver clientes con facturas pendientes, prueba «Dime quién me debe dinero». El listado suma importes de facturas. Para comprobar saldos tras pagos parciales, abre **Cobros y pagos**. Si preguntas cuánto te han retenido en las facturas del año, comprueba que la respuesta indica **Retenciones** y el periodo adecuado.
@@ -124,7 +135,7 @@ Prueba «¿Cómo descargo las facturas de un cliente?» y continúa con «¿Y si
 
 El modelo de Apple genera los saludos y la ayuda. Las frases de una respuesta pueden aparecer progresivamente. Si una pregunta se interpreta mal, vuelve a editarla o utiliza el modo de la operación. Revisa cualquier propuesta antes de confirmarla.
 
-Cada conversación tiene su propia sesión local. La pestaña muestra hasta 20 intercambios en memoria. Al cambiar de modo o de perfil, cerrar la pestaña o pulsar **Limpiar conversación**, se descarta ese historial. Bloquear el Mac interrumpe la generación. Al volver, el asistente puede recuperar hasta cuatro intercambios recientes de conversación general. La aplicación mantiene las filas de informes y las fichas del perfil fuera del historial del modelo.
+Cada conversación tiene su propia sesión local. La pestaña muestra hasta 20 intercambios en memoria. Al cambiar de modo o de perfil, cerrar la pestaña o pulsar **Limpiar conversación**, se descarta ese historial. Bloquear el Mac interrumpe la generación. Al volver, el asistente puede recuperar hasta cuatro intercambios recientes, con un resumen de cada operación. La aplicación mantiene las filas de informes y las fichas del perfil fuera del historial del modelo.
 
 ## Repetir una factura en varios pasos
 
@@ -160,7 +171,7 @@ En **Chat** y **Consultar facturas**, pulsa un ejemplo para cargarlo en el cuadr
 | ¿Qué presupuestos tengo abiertos? | Borradores, enviados y aceptados sin convertir. Para ver solo los enviados, pide «Presupuestos pendientes de respuesta». |
 | Próximas programaciones | Siguiente fecha de cada programación activa, incluidas las atrasadas. La consulta no ejecuta la emisión. |
 
-Cuando coincidan varios clientes, pulsa **Elegir cliente** en la fila que corresponda. Si no se puede distinguir el NIF, precisa la búsqueda. Estas consultas no envían fichas al modelo. Al cambiar de tarea termina el contexto de la consulta anterior. Para actualizar los resultados, repite la petición.
+Cuando coincidan varios clientes, pulsa **Elegir cliente** en la fila que corresponda. Si no se puede distinguir el NIF, precisa la búsqueda. Estas consultas no envían fichas al modelo. Una nueva consulta sustituye los filtros de la anterior y conserva la propuesta en curso. Para actualizar los resultados, repite la petición.
 
 ## Explorar el trimestre
 

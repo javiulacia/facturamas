@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../services/api'
-import { profileTool, runProfileTool } from './profileTools'
+import { findCustomers, profileTool, runProfileTool } from './profileTools'
 
 const profileId = 'a'.repeat(24)
 const id = '1'.repeat(24)
@@ -94,6 +94,102 @@ it('matches names, NIF and email without conflating ñ with n or outputting priv
     expect(result.rows).toEqual([{ label: client.name, value: 'B00000001 · taller@example.test', to: '/clients/' + id + '/edit' }])
     expect(JSON.stringify(result)).not.toContain('Dirección privada')
   }
+})
+
+const customers = (term: string) => findCustomers(profileId, term, new AbortController().signal)
+
+it('preserves the registered name for fragments, initials, accents, punctuation and reordered words', async () => {
+  const firm = { ...client, name: 'Servicios Técnicos Río-Azul, S.L.', taxId: ' B-12345678 ' }
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [
+    firm, { ...client, name: 'Servicios del Bosque' }, { ...client, name: 'Rojo y Azul' },
+  ] })
+  for (const term of ['Río-Azul', '  AZUL    rio ', 'azul · técn', 'RioAzul', 'RÍO, técnicos S.L.', '  azul rio SL ']) {
+    const result = await customers(term)
+    expect(result.customerTaxId, term).toBe('B-12345678')
+    expect(result.rows).toEqual([{ label: firm.name, value: 'B-12345678 · taller@example.test', to: '/clients/' + id + '/edit' }])
+  }
+  const legacy = await runProfileTool(profileId, 'Busca al cliente Azul Río', new AbortController().signal)
+  expect(legacy.customerTaxId).toBe('B-12345678')
+  expect(legacy.rows[0].label).toBe(firm.name)
+  for (const [path, config] of get.mock.calls) {
+    expect(path).toBe('/clients')
+    expect(config).toEqual({ signal: expect.any(AbortSignal), headers: { 'X-Profile-Id': profileId } })
+  }
+})
+
+it('requires a whole tax ID or email and does not search for name fragments in addresses', async () => {
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [
+    client, { ...client, name: 'Otro taller', taxId: 'B000000010', email: 'otro.taller@example.test' },
+  ] })
+  for (const term of ['b 000.000-01', 'B00000001', 'TALLER@example.test']) {
+    const reply = await customers(term)
+    expect(reply.customerTaxId).toBe(client.taxId)
+    expect(reply.rows).toHaveLength(1)
+  }
+  for (const term of ['b000000', '00000001', 'taller@example', 'example.test', 'otro@example.test']) {
+    expect((await customers(term)).rows, term).toEqual([])
+  }
+})
+
+it('only enables choices whose compact NIF is unique across every customer in this profile', async () => {
+  const other = { ...client, id: '2'.repeat(24), name: 'Taller del Prado', taxId: 'B00000002' }
+  const duplicate = { ...client, id: '3'.repeat(24), name: 'Almacén Central', taxId: 'b-000.000 01' }
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [client, other, duplicate] })
+  const one = await customers('peña')
+  expect(one.rows).toHaveLength(1)
+  expect(one.customerTaxId).toBeUndefined()
+  expect(one.rows[0].customerTaxId).toBeUndefined()
+  expect(one.detail).toContain('NIF único')
+  const several = await customers('taller')
+  expect(several.customerTaxId).toBeUndefined()
+  expect(several.rows.map(row => row.customerTaxId)).toEqual([undefined, other.taxId])
+  const byId = await customers('B00000001')
+  expect(byId.rows).toHaveLength(2)
+  expect(byId.rows.every(row => !row.customerTaxId)).toBe(true)
+})
+
+it('does not silently select the exact name when a second legal name also matches', async () => {
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [
+    client, { ...client, name: 'Taller Peña, S.L.', taxId: 'B00000002' },
+  ] })
+  const result = await customers(client.name)
+  expect(result.customerTaxId).toBeUndefined()
+  expect(result.rows.map(row => row.customerTaxId)).toEqual([client.taxId, 'B00000002'])
+})
+
+it('does not enable a repeated identifier hidden beyond the first page or missing a name', async () => {
+  const visible = Array.from({ length: 20 }, (_, i) => ({ ...client, taxId: 'T-' + (100 + i) }))
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [...visible,
+    { ...client, taxId: 'T100' }, { ...client, name: null, taxId: 'T101' },
+  ] })
+  const reply = await customers('taller')
+  expect(reply.detail).toContain('20 de 21')
+  expect(reply.rows[0].customerTaxId).toBeUndefined()
+  expect(reply.rows[1].customerTaxId).toBeUndefined()
+  expect(reply.rows[2].customerTaxId).toBe('T-102')
+})
+
+it('keeps malformed fields out of the result and never derives an identity from missing data', async () => {
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [
+    { ...client, taxId: null, email: {} }, { ...client, taxId: ' .- ', email: null },
+    { ...client, taxId: 5555555, email: null }, { ...client, name: 13, email: null },
+  ] })
+  const result = await customers('peña')
+  expect(result.rows).toHaveLength(3)
+  expect(result.rows.every(row => !row.customerTaxId)).toBe(true)
+  expect(JSON.stringify(result)).not.toContain('null')
+  expect(JSON.stringify(result)).not.toContain('[object Object]')
+})
+
+it('rejects short or empty inputs before a read, and rejects mixed profiles before matching', async () => {
+  const get = vi.spyOn(apiClient, 'get')
+  for (const term of ['', ' ', ' - / . ', 'é', ' S.L. ', 'A-B', '12']) {
+    expect((await customers(term)).rows).toEqual([])
+  }
+  await expect(findCustomers('', 'taller', new AbortController().signal)).rejects.toThrow('perfil')
+  expect(get).not.toHaveBeenCalled()
+  get.mockResolvedValueOnce({ data: [client, { ...client, name: 'Otro', profileId: 'b'.repeat(24) }] })
+  await expect(customers('peña')).rejects.toThrow('perfil')
 })
 
 it('requires a full series match, but shows collisions for a numeric sequence', async () => {

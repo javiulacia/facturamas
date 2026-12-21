@@ -80,7 +80,7 @@ it.each(['¡Hola!', 'Hola, ¿qué puedes hacer?', 'Buenas tardes', 'Muchas graci
     expect(await respond(profile.id!, question, signal, undefined, profile))
       .toEqual({ type: 'message', text: 'Una respuesta generada' })
     expect(window.invoicesDesktop?.assistantTurn).toHaveBeenCalledWith(
-      profile.id, expect.any(String), expect.any(String), question, [], expect.any(Function), undefined)
+      profile.id, expect.any(String), expect.any(String), question, [], expect.any(Function), undefined, undefined)
     expect(assistant).not.toHaveBeenCalled()
   })
 
@@ -90,7 +90,7 @@ it('keeps greeting and request together', async () => {
   const answer = await respond(profile.id!, question, signal, undefined, profile)
   expect(answer).toMatchObject({ type: 'proposal', kind: 'invoices', draft: { prompt: question } })
   expect(window.invoicesDesktop?.assistantTurn).toHaveBeenCalledWith(
-    profile.id, expect.any(String), expect.any(String), question, [], expect.any(Function), undefined)
+    profile.id, expect.any(String), expect.any(String), question, [], expect.any(Function), undefined, undefined)
 })
 
 it('only restores bounded conversational context without draft or profile information', async () => {
@@ -103,7 +103,8 @@ it('only restores bounded conversational context without draft or profile inform
   const question = '¿Y si son varias?'
   await respond(profile.id!, question, signal, undefined, profile, 'NIF', { proposal, recent })
   expect(window.invoicesDesktop?.assistantTurn).toHaveBeenCalledWith(
-    profile.id, expect.any(String), expect.any(String), question, [recent[1]], expect.any(Function), undefined)
+    profile.id, expect.any(String), expect.any(String), question, [recent[1]], expect.any(Function), undefined,
+    { draft: 'invoices', customer: 'unverified', missing: [] })
 })
 
 it('checks recurring terms even when the model suggests a single invoice', async () => {

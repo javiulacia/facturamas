@@ -11,6 +11,8 @@ import { checkCurrency, draftSchema, request, type AssistantDraft, type DraftKin
 import { scheduleDraft, scheduleRule } from './schedule'
 import { converse, type Dialogue } from './dialogue'
 import type { Proposal } from './draftTurns'
+import { customerTool } from './customerTool'
+import { recap, taskContext, type Search } from './workContext'
 import { editProposal } from './editProposal'
 import { consult, followUp, reportContinuation, salesFilter, type Intent } from './reports'
 
@@ -18,17 +20,19 @@ export type Chat = { profile: Profile; review: (kind: DraftKind, draft: Assistan
 export type ReportAnswer = Awaited<ReturnType<typeof consult>>
 export type Thread = Dialogue & {
   proposal?: Proposal
+  search?: Search
   quarter?: QuarterContext
   pendingList?: 'bank' | 'expense' | 'budgets'
 }
 export type Reply =
   | { type: 'message'; text: string; reset?: boolean }
+  | { type: 'recap'; text: string }
   | { type: 'calendar'; question: string }
   | { type: 'repeat'; question: string; sources: Invoice[] }
-  | { type: 'lookup'; question: string; result: Lookup; quarter?: QuarterContext; pendingList?: Thread['pendingList']; retainReport?: boolean }
+  | { type: 'lookup'; question: string; result: Lookup; search?: Search; applied?: Proposal; quarter?: QuarterContext; pendingList?: Thread['pendingList']; retainReport?: boolean }
   | { type: 'report'; report: ReportAnswer }
   | { type: 'undo' }
-  | { type: 'client-change'; cliente: string }
+  | { type: 'client-change'; cliente: string; sourceTaxId?: string }
   | { type: 'proposal'; kind: DraftKind; draft: AssistantDraft }
 
 const clarify = '¿Quieres consultar facturas o preparar una factura, un presupuesto o una programación? Indica una sola tarea o elige el modo arriba.'
@@ -58,7 +62,7 @@ export async function respond(id: string, question: string, signal: AbortSignal,
     if (profileTool(question)) return { type: 'lookup', question, result: await runProfileTool(id, question, signal) }
     return { type: 'report', report: await consult(id, question, signal, previous) }
   }
-  const decision = await converse(id, question, signal, thread)
+  const decision = await converse(id, question, signal, { ...thread, context: taskContext(thread) })
 
   // The model requests an operation. The local adapter must independently
   // validate its arguments before it is allowed to read any profile data.
@@ -67,6 +71,7 @@ export async function respond(id: string, question: string, signal: AbortSignal,
     if (thread.proposal?.kind === decision.mode) return { type: 'undo' }
     throw Error('Esta conversación no tiene un cambio de borrador que se pueda deshacer.')
   }
+  if (decision.mode === 'customer') return customerTool(id, text, decision, thread, signal)
   const continuation = previous && reportContinuation(text)
   if (previous) {
     const result = await compareSales(id, text, signal, previous, decision.mode)
@@ -83,7 +88,7 @@ export async function respond(id: string, question: string, signal: AbortSignal,
       return { type: 'message', text: '¿Quieres consultar el IVA de las ventas o el desglose de los libros de un trimestre?' }
     }
     const lookup = profileTool(text)
-    if (lookup && !(thread.proposal && /^(?:el )?(?:cliente|nif)(?: es)?[: ]+/i.test(text))) {
+    if (lookup && lookup !== 'Clientes') {
       return { type: 'lookup', question, result: await runProfileTool(id, text, signal),
         pendingList: lookup === 'Presupuestos' ? 'budgets' : undefined }
     }
@@ -95,6 +100,7 @@ export async function respond(id: string, question: string, signal: AbortSignal,
       const change = await editProposal(profile, thread.proposal, text, signal, decision.mode)
       if (change) return change
     }
+    if (decision.mode === 'recap') return recap(thread, decision.text)
     if (decision.mode === 'clarify' && decision.text?.endsWith('?')) {
       checkAction(text)
       return { type: 'message', text: decision.text }

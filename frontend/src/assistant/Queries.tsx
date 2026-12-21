@@ -4,8 +4,10 @@ import { ArrowUp, Building2, ChartColumn, Lightbulb, LockKeyhole, Pencil, Sparkl
 import ChatWelcome from './ChatWelcome'
 import CompareYears from './CompareYears'
 import { comparisonYears, type ComparisonYears } from './comparison'
-import { followUp, reportContinuation, singleCustomer } from './reports'
-import { respond, type Chat, type Reply, type ReportAnswer, type Thread } from './conversation'
+import { followUp, reportContinuation } from './reports'
+import { nextContext, remember, type Work } from './workContext'
+import { selectCustomer } from './customerTool'
+import { respond, type Chat, type Reply } from './conversation'
 import { changeClient } from './editProposal'
 import { draftQuestion, type Proposal as DraftProposal } from './draftTurns'
 import { closeChat } from './dialogue'
@@ -16,24 +18,7 @@ import RepeatPlan from './RepeatPlan'
 import RecurringPlan from './RecurringPlan'
 
 type Entry = { id: number; question: string; reply: Reply | { type: 'error'; text: string } | { type: 'compare'; years?: ComparisonYears } }
-type Context = Thread & { undo?: DraftProposal; report?: ReportAnswer; taxId?: string }
 type Props = { profileId: string; profileName?: string; currency?: string; chat?: Chat }
-
-function nextContext(previous: Context, question: string, reply: Reply): Context {
-  switch (reply.type) {
-    case 'message':
-      if (reply.reset) return {}
-      return { ...previous, recent: [...(previous.recent ?? []).slice(-3), { user: question, assistant: reply.text }] }
-    case 'report': return { focus: 'query', report: reply.report, taxId: singleCustomer(reply.report.data.items)?.taxId }
-    case 'lookup':
-      if (reply.retainReport) return previous
-      return { focus: reply.quarter || reply.pendingList === 'expense' || reply.pendingList === 'bank' ? 'accounting' : 'lookup',
-        quarter: reply.quarter, pendingList: reply.pendingList, taxId: reply.result.customerTaxId }
-    case 'client-change': return previous
-    case 'proposal': return { focus: reply.kind, proposal: reply, undo: previous.proposal }
-    default: return {}
-  }
-}
 
 type Selection = { taxId?: string; choose: (taxId: string) => void }
 function Answer({ reply, profileId, chat, selection }: {
@@ -42,10 +27,14 @@ function Answer({ reply, profileId, chat, selection }: {
   switch (reply.type) {
     case 'undo': return null
     case 'error': return <p role="alert">{reply.text}</p>
+    case 'recap':
     case 'message': return <p className="ai-text">{reply.text}</p>
     case 'compare': return <CompareYears profileId={profileId} initial={reply.years} />
     case 'report': return <SalesAnswer answer={reply.report} />
-    case 'lookup': return <LookupAnswer result={reply.result} selection={selection} />
+    case 'lookup': return <>
+      <LookupAnswer result={reply.result} selection={selection} />
+      {reply.applied && <p className="ai-text">{draftQuestion(reply.applied)}</p>}
+    </>
     case 'calendar': return chat && <RecurringPlan question={reply.question} profile={chat.profile} />
     case 'repeat': return chat && <RepeatPlan reply={reply} chat={chat} />
     case 'client-change': return <p>¿Qué quieres conservar al cambiar a <strong>{reply.cliente}</strong>? El plazo se reiniciará.</p>
@@ -64,7 +53,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
   const session = useRef<string>()
   const [pending, setPending] = useState('')
   const [examplesOpen, toggleExamples] = useState(false)
-  const [context, setContext] = useState<Context>({})
+  const [context, setContext] = useState<Work>({})
   const counter = useRef(0)
   const field = useRef<HTMLTextAreaElement>(null)
   const feed = useRef<HTMLDivElement>(null)
@@ -128,7 +117,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
     if (job.current) return
     if (session.current) closeChat(profileId, session.current)
     session.current = undefined
-    setContext({ proposal, undo, focus: proposal.kind })
+    setContext({ ...nextContext(context, label, proposal), undo })
     add(label, proposal)
     field.current?.focus()
   }
@@ -136,7 +125,8 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
   function compare(text: string, years?: ComparisonYears) {
     if (comparing && !years) setHistory(items => items.slice(0, -1))
     else add(text, { type: 'compare', years })
-    setContext({})
+    setContext({ proposal: context.proposal, undo: context.undo, focus: context.proposal?.kind,
+      recent: remember(context, text, 'Comparación de años.') })
     compose('')
   }
 
@@ -167,7 +157,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
         if (!context.undo) throw Error('Ya estás en la primera versión disponible de esta propuesta.')
         if (session.current) closeChat(profileId, session.current)
         session.current = undefined
-        setContext({ proposal: context.undo, focus: context.undo.kind })
+        setContext(nextContext(context, text, reply))
         add(text, context.undo)
         return
       }
@@ -178,6 +168,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
       const message = reason instanceof Error && !isAxiosError(reason)
         ? reason.message : 'No se pudo completar la consulta. Vuelve a intentarlo.'
       if (session.current) closeChat(profileId, session.current)
+      setContext({ ...context, recent: remember(context, text, 'No se completó el turno. Se conserva el trabajo anterior.') })
       add(text, { type: 'error', text: message })
     } finally {
       if (job.current === controller) {
@@ -206,17 +197,25 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
             <b className="ai-speaker">Facturamas</b>
             <Answer reply={reply} chat={chat} profileId={profileId}
               selection={chat && id === latest.id && !pending ? {
-                taxId: context.taxId, choose: taxId => {
-                  setContext(current => ({ ...current, taxId }))
-                  field.current?.focus()
+                taxId: context.proposal ? context.proposal.draft.sourceTaxId : context.taxId,
+                choose: taxId => {
+                  const picked = reply.type === 'lookup' && reply.search && reply.result.rows.find(row => row.customerTaxId === taxId)
+                  if (context.proposal && picked) {
+                    const chosen = selectCustomer(context.proposal, picked.label, taxId)
+                    if (chosen.type === 'proposal') apply('Elegir cliente', chosen, context.proposal)
+                    else add('Elegir cliente', chosen)
+                  } else {
+                    setContext(current => ({ ...current, taxId }))
+                    field.current?.focus()
+                  }
                 },
               } : undefined} />
             {chat && context.proposal && id === latest.id && !pending && (
               reply.type === 'client-change' ? <div className="ai-draft-actions">
                 <button className="prefs-btn" onClick={() => apply('Empezar sin conceptos',
-                  changeClient(context.proposal!, reply.cliente, false), context.proposal)}>Empezar sin conceptos</button>
+                  changeClient(context.proposal!, reply.cliente, false, reply.sourceTaxId), context.proposal)}>Empezar sin conceptos</button>
                 <button className="prefs-btn" onClick={() => apply('Conservar conceptos y precios',
-                  changeClient(context.proposal!, reply.cliente, true), context.proposal)}>Conservar conceptos y precios</button>
+                  changeClient(context.proposal!, reply.cliente, true, reply.sourceTaxId), context.proposal)}>Conservar conceptos y precios</button>
                 <button className="prefs-btn" onClick={() => apply('Mantener cliente actual', context.proposal!, context.undo)}>Mantener cliente actual</button>
               </div> : <Proposal chat={chat} reply={context.proposal} previous={context.undo}
                 undo={() => apply('Deshacer último cambio', context.undo!)}

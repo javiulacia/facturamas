@@ -6,7 +6,9 @@ const helper = process.env.FACTURAMAS_TEST_ASSISTANT
 const live = { skip: !helper || process.env.FACTURAMAS_TEST_MODEL !== '1' }
 
 function conversation(prompts) {
-  const input = prompts.map((prompt, index) => JSON.stringify({ id: String(index), prompt }) + '\n').join('')
+  const input = prompts.map((turn, index) => JSON.stringify({
+    id: String(index), ...(typeof turn === 'string' ? { prompt: turn } : turn),
+  }) + '\n').join('')
   const lines = execFileSync(helper, ['--session'], { input, encoding: 'utf8', timeout: 90_000 })
   const results = []
   const snapshots = []
@@ -57,4 +59,26 @@ test('one session asks whether to issue or record a payment and continues with g
   assert.deepEqual(results.map(r => r.mode), ['chat', 'clarify', 'chat'])
   assert.match(results[1].text, /factura.*\?/i)
   assert.ok(results[2].text.trim())
+})
+
+test('session resolves customer searches, refinements and resumptions using bounded work context', live, () => {
+  const draft = { draft: 'budgets', missing: ['concepto'], customer: 'unverified' }
+  const first = 'Mira si tenemos la ficha de Soluciones del Sur'
+  const second = 'y si buscas por Costa Sur'
+  const history = [{ user: first, assistant: 'Hay varias coincidencias.' }]
+  const selected = { ...draft, search: 'one' }
+  const { results } = conversation([
+    { prompt: first, context: draft },
+    { prompt: second, context: { ...draft, search: 'many' }, history },
+    { prompt: 'Utiliza ese como destinatario', context: selected,
+      history: [...history, { user: second, assistant: 'Hay una coincidencia.' }] },
+    { prompt: '¿Dónde nos hemos quedado?', context: { ...draft, customer: 'selected' } },
+  ])
+  assert.deepEqual(results.slice(0, 3), [
+    { mode: 'customer', term: 'Soluciones del Sur', assign: false },
+    { mode: 'customer', term: 'Costa Sur', assign: false },
+    { mode: 'customer', term: '', assign: true },
+  ])
+  assert.equal(results[3].mode, 'recap')
+  assert.doesNotMatch(results[3].text || '', /Soluciones|Costa|[0-9€]/)
 })

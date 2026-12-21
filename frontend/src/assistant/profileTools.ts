@@ -2,6 +2,7 @@ import { currencyOf, documentDay } from '../pages/dashboardForecast'
 import { apiClient } from '../services/api'
 import type { Budget, Client, InvoiceSchedule } from '../types'
 import { formatCurrency, formatDate, getDefaultInvoiceDates } from '../utils'
+import type { Lookup as Result } from './LookupAnswer'
 import type { Report, ReportItem } from './reports'
 
 type BudgetFilter = 'abiertos' | 'enviados' | 'aceptados' | 'borradores'
@@ -11,8 +12,7 @@ type Lookup =
   | { name: 'Presupuestos'; state: BudgetFilter }
   | { name: 'Programaciones' }
 
-type Row = { customerTaxId?: string; label: string; value: string; to?: string }
-type Result = { customerTaxId?: string; title: string; detail: string; rows: Row[] }
+type Row = Result['rows'][number]
 const objectId = /^[a-f0-9]{24}$/
 const limit = 20
 
@@ -87,23 +87,70 @@ function amount(item: Budget | ReportItem) {
     ? formatCurrency(item.grandTotal, code) : 'Importe sin verificar'
 }
 
-function clients(records: Client[], term: string) {
-  const compact = (value: string) => normalize(value).replace(/[. ,\-]/g, '')
-  const taxId = compact(term)
-  const matches = records.filter(client =>
-    normalize(client.name).includes(term) || (client.email && normalize(client.email).includes(term))
-    || (taxId && compact(client.taxId || '') === taxId))
-  const result = response('Clientes', 'Coincidencias por nombre, NIF o correo.', matches.map(client => ({
-    label: client.name, value: [client.taxId, client.email].filter(Boolean).join(' · '),
-    to: link('clients', client.id, true),
-  })))
-  if (matches.length === 1) result.customerTaxId = matches[0].taxId
-  if (matches.length > 1) {
+const field = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+const taxKey = (value: string) => value.normalize('NFKC').toUpperCase().replace(/[\s.,\p{Pd}]/gu, '')
+const words = (value: string) => normalize(value).match(/[\p{L}\p{N}]+/gu) ?? []
+
+function matchesName(name: string, parts: string[]) {
+  const tokens = words(name)
+  // Match a joined trade name or initials (e.g. "S.L." and "SL") only
+  // across whole words. A fragment must not straddle two unrelated words.
+  const wholeWords = (joined: string) => tokens.some((token, index) => {
+    if (!joined.startsWith(token)) return false
+    let span = token
+    for (let i = index + 1; i < tokens.length && span.length < joined.length; i++) span += tokens[i]
+    return span === joined
+  })
+  // Keep short initials and numbers exact. Every word in the request must
+  // match, but the order of the surnames or business name may differ.
+  return wholeWords(parts.join('')) || parts.every(part => wholeWords(part) ||
+    (part.length >= 3 && !/\d/.test(part) && tokens.some(token => token.includes(part))))
+}
+
+export async function findCustomers(profileId: string, term: string, signal: AbortSignal): Promise<Result> {
+  signal.throwIfAborted()
+  if (!objectId.test(profileId)) throw Error('Selecciona un perfil válido.')
+  const query = field(term).normalize('NFC')
+  const parts = words(query)
+  if (parts.join('').length < 3) {
+    return { title: 'Clientes', detail: 'Escribe al menos tres letras o cifras del nombre, el NIF o el correo completo.', rows: [] }
+  }
+  const { data } = await apiClient.get<Client[] | null>('/clients', { signal, headers: { 'X-Profile-Id': profileId } })
+  signal.throwIfAborted()
+  const records = verified(data, profileId)
+  // Count across the entire profile before filtering or truncating. A second
+  // spelling of the same NIF can belong to a record with another legal name.
+  const counts = new Map<string, number>()
+  const tax = taxKey(query)
+  const requestedEmail = query.includes('@') ? query.toLowerCase() : ''
+  const matches: { row: Row; key: string; taxId: string }[] = []
+  for (const client of records) {
+    const taxId = field(client.taxId)
+    const key = taxKey(taxId)
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
+    const name = field(client.name)
+    const email = field(client.email)
+    if (!name) continue
+    const matched = requestedEmail
+      ? email.normalize('NFC').toLowerCase() === requestedEmail
+      : key === tax || matchesName(name, parts)
+    if (!matched) continue
+    const row = {
+      label: name, value: [taxId, email].filter(Boolean).join(' · '),
+      to: link('clients', field(client.id), true),
+    }
+    matches.push({ row, key, taxId })
+  }
+  const result = response('Clientes', 'Coincidencias por nombre, NIF o correo.', matches.map(match => match.row))
+  for (const { row, key, taxId } of matches.slice(0, limit)) {
+    if (!/^[\p{L}\p{N}]+$/u.test(key) || counts.get(key) !== 1) continue
+    if (matches.length === 1) result.customerTaxId = taxId
+    else row.customerTaxId = taxId
+  }
+  if (result.rows.some(row => row.customerTaxId)) {
     result.detail += ' Elige el cliente antes de continuar.'
-    result.rows.forEach((row, i) => {
-      const taxId = matches[i].taxId?.trim()
-      if (taxId && matches.filter(item => compact(item.taxId || '') === compact(taxId)).length === 1) row.customerTaxId = taxId
-    })
+  } else if (matches.length && !result.customerTaxId) {
+    result.detail += ' Revisa las fichas para identificar al cliente con un NIF único.'
   }
   return result
 }
@@ -172,7 +219,7 @@ export async function runProfileTool(profileId: string, question: string, signal
   }
   switch (tool.name) {
     case 'Clientes':
-      return clients(verified(await get<Client[] | null>('/clients'), profileId), tool.term)
+      return findCustomers(profileId, tool.term, signal)
     case 'Factura por número': {
       const report = await get<Report>('/reports/invoices')
       if (!Array.isArray(report?.items)) throw Error('Falta el listado de facturas.')

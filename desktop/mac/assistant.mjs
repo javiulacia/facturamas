@@ -23,7 +23,20 @@ const profileId = value => typeof value === 'string' && /^[a-f0-9]{24}$/.test(va
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
 const text = (value, max) => typeof value === 'string' && value.length <= max && !!value.trim()
 const modes = new Set(['chat', 'query', 'invoices', 'budgets', 'invoice-schedules', 'lookup',
-  'accounting', 'repeat', 'calendar', 'compare', 'clarify'])
+  'accounting', 'repeat', 'calendar', 'compare', 'clarify', 'customer', 'recap'])
+
+// A tool result is never a prompt. Only project the state flags understood
+// by the native planner, even if a renderer passes a larger object.
+function taskContext(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return
+  const { draft, missing, customer, search } = value
+  if (draft !== undefined && !['invoices', 'budgets', 'invoice-schedules'].includes(draft)) return
+  if (customer !== undefined && !['unverified', 'selected'].includes(customer)) return
+  if (search !== undefined && !['none', 'one', 'many'].includes(search)) return
+  if (missing !== undefined && (!Array.isArray(missing) || missing.length > 4 ||
+      !missing.every(key => ['cliente', 'concepto', 'horas', 'precio'].includes(key)))) return
+  return { draft, missing, customer, search }
+}
 
 function validHistory(history) {
   if (!Array.isArray(history) || history.length > 4) return false
@@ -75,8 +88,13 @@ function conversation(child, remove) {
     if (text(result?.error, 1600)) return close({ error: result.error })
     if (!modes.has(result?.mode) || (result.mode === 'chat' && !text(result.text, 1600))) return close(failed)
     const answer = { mode: result.mode }
-    if (['chat', 'clarify'].includes(result.mode) && text(result.text, 1600)) answer.text = result.text
+    if (['chat', 'clarify', 'recap'].includes(result.mode) && text(result.text, 1600)) answer.text = result.text
     if (['invoices', 'budgets'].includes(result.mode) && result.edit === 'undo') answer.edit = 'undo'
+    if (result.mode === 'customer') {
+      if (typeof result.term !== 'string' || result.term.length > 250 || typeof result.assign !== 'boolean') return close(failed)
+      answer.term = result.term.trim()
+      answer.assign = result.assign
+    }
     finish(answer)
   }
 
@@ -144,13 +162,17 @@ export function createAssistant({ origin, current, executable, run = runAssistan
       const item = sessions.get(session)
       if (item?.profile === profile && item.contents === contents) item.worker.close()
     })
-    contents.ipc.handle('assistant:turn', async (event, profile, session, key, prompt, history, focus) => {
+    contents.ipc.handle('assistant:turn', async (event, profile, session, key, prompt, history, focus, context) => {
       if (!authorized(event) || !profileId(profile) || !uuid(session) || !uuid(key)) return invalid
       if (!text(prompt, 4000) || !validHistory(history)) return { error: 'Solicitud no válida.' }
       let item = sessions.get(session)
       if (item && (item.profile !== profile || item.contents !== contents)) return invalid
       if (item?.worker.active || load() >= 3) return busy
-      const request = { id: key, prompt }
+      const request = { id: key, prompt, history: history.map(({ user, assistant }) => ({ user, assistant })) }
+      if (context !== undefined) {
+        request.context = taskContext(context)
+        if (!request.context) return invalid
+      }
       if (focus !== undefined) {
         if (!['invoices', 'budgets', 'invoice-schedules', 'query', 'accounting', 'lookup'].includes(focus)) return invalid
         request.focus = focus
@@ -166,8 +188,7 @@ export function createAssistant({ origin, current, executable, run = runAssistan
         try {
           const worker = conversation(spawnSession(executable), () => sessions.delete(session))
           item = { worker, contents, profile }
-          request.history = history.map(({ user, assistant }) => ({ user, assistant }))
-        } catch { return failed }
+          } catch { return failed }
       }
       sessions.delete(session)
       sessions.set(session, item)
