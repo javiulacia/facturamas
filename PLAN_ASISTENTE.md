@@ -167,3 +167,11 @@ Mantén un borrador, una búsqueda y consultas abiertas en la misma conversació
 Prepara un presupuesto, busca una ficha y consulta tus ventas. Pulsa **Borrador** para recuperar el trabajo, **Ventas** para continuar con los mismos filtros o **Clientes** para precisar la búsqueda. Si hay varias referencias posibles, el asistente puede pedirte que elijas. Revisa las cifras con una consulta nueva.
 
 Al pasar a otro modo del asistente, el chat y la consulta de facturas conservan por separado su estado en la pestaña. **Limpiar conversación** vacía el modo actual. Al cerrar la pestaña o cambiar de perfil se descarta la conversación.
+
+## 3.6.0 · Buscador local y selección de clientes
+
+Busca en once categorías del perfil desde el chat. Las coincidencias aproximadas requieren que confirmes la ficha antes de usarla.
+
+Pulsa **Buscar**, escribe parte del nombre, el NIF, un número de documento o un concepto y filtra por categoría. Abre el resultado o elige un cliente para el borrador. Puedes recorrer los resultados con las flechas y cerrar con Escape sin perder el mensaje que estabas escribiendo.
+
+La búsqueda tiene en cuenta acentos, formas jurídicas y errores tipográficos. Las sugerencias ambiguas se muestran para elegir. Banco, gastos y proveedores abren el listado correspondiente. Si una fuente no responde, el panel lo indica y permite reintentar. El índice temporal se descarta al cerrar el buscador.

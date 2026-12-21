@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { useRefreshOnChange } from '../workspace/refresh'
-import { ArrowUp, Building2, ChartColumn, Lightbulb, LockKeyhole, Pencil, Sparkles, Square, SquarePen } from 'lucide-react'
+import { ArrowUp, Building2, ChartColumn, Lightbulb, LockKeyhole, Pencil, Search, Sparkles, Square, SquarePen } from 'lucide-react'
+import EntityFinder from './EntityFinder'
 import ChatWelcome from './ChatWelcome'
 import CompareYears from './CompareYears'
 import { comparisonYears, type ComparisonYears } from './comparison'
@@ -76,6 +77,7 @@ export default function Queries({ profileId, profileName, currency, chat, memory
   const [partial, setPartial] = useState('')
   const session = useRef<string>()
   const [pending, setPending] = useState('')
+  const [panel, setPanel] = useState<'finder'>()
   const [examplesOpen, toggleExamples] = useState(false)
   const [context, setContext] = useState<Work>(() => memory?.current?.context ?? {})
   const [revision, setRevision] = useState(0)
@@ -101,6 +103,7 @@ export default function Queries({ profileId, profileName, currency, chat, memory
     if (job.current) stop()
     if (session.current) closeChat(profileId, session.current)
     session.current = undefined
+    setPanel(undefined)
     setRevision(n => n + 1)
     setContext(invalidateResults)
     setHistory(invalidateCards)
@@ -145,8 +148,14 @@ export default function Queries({ profileId, profileName, currency, chat, memory
     input.style.height = Math.min(input.scrollHeight, 142) + 'px'
   }, [question])
 
+  function closePanel() {
+    setPanel(undefined)
+    field.current?.focus()
+  }
+
   function compose(value: string) {
     setQuestion(value)
+    setPanel(undefined)
     toggleExamples(false)
     field.current?.focus()
   }
@@ -158,6 +167,7 @@ export default function Queries({ profileId, profileName, currency, chat, memory
 
   function apply(label: string, reply: Reply) {
     if (job.current) return
+    setPanel(undefined)
     if (session.current) closeChat(profileId, session.current)
     session.current = undefined
     setContext(nextContext(context, label, reply))
@@ -283,6 +293,9 @@ export default function Queries({ profileId, profileName, currency, chat, memory
       </div>}
     </div>
     <div className="ai-dock">
+      {panel === 'finder' && !pending && <EntityFinder profileId={profileId} onClose={closePanel}
+        onSelectCustomer={chat && context.proposal ? (name, taxId) =>
+          apply('Elegir cliente', selectCustomer(context.proposal!, name, taxId)) : undefined} />}
       {examplesOpen && <div className="ai-examples" aria-label="Ejemplos de consulta">
         {(chat ? ideas : examples).map(example => <button key={example} type="button" onClick={() => compose(example)}>{example}</button>)}
       </div>}
@@ -310,7 +323,10 @@ export default function Queries({ profileId, profileName, currency, chat, memory
           }} />
         <div className="ai-tools">
           <button type="button" disabled={!!pending} aria-expanded={examplesOpen}
-            onClick={() => toggleExamples(!examplesOpen)}><Lightbulb size={15} />Ejemplos</button>
+            onClick={() => { setPanel(undefined); toggleExamples(!examplesOpen) }}><Lightbulb size={15} />Ejemplos</button>
+          <button type="button" disabled={!!pending} aria-expanded={panel === 'finder'}
+            onClick={() => { toggleExamples(false); setPanel(panel === 'finder' ? undefined : 'finder') }}>
+            <Search size={15} />Buscar</button>
           <button type="button" aria-expanded={comparing} disabled={!!pending}
             onClick={() => compare('Comparar años')}><ChartColumn size={15} />{comparing ? 'Cerrar comparación' : 'Comparar años'}</button>
           {!!history.length && <button type="button" disabled={!!pending}

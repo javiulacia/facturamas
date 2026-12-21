@@ -1,0 +1,50 @@
+.ai-finder {
+  position: absolute;
+  inset: auto 0 calc(100% - 4px);
+  z-index: 2;
+  max-height: min(52vh, 500px);
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid #484848;
+  border-radius: 14px;
+  background: #292929;
+  box-shadow: 0 8px 26px #0005;
+  font-size: 13px;
+}
+.ai-finder-head, .ai-finder-fields, .ai-finder-info, .ai-finder-warning, .ai-finder-results li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ai-finder-head { color: var(--accent-text); }
+.ai-finder-head button { margin-left: auto; padding: 3px; border-radius: 4px; color: var(--muted); }
+.ai-finder-head button:hover { color: white; }
+.ai-finder-fields input { min-width: 0; flex: 2 1 270px; }
+.ai-finder-fields select { min-width: 0; flex: 1 1 162px; }
+.ai-finder-fields :is(input, select) { padding: 8px 10px; border-radius: 7px; border: 1px solid var(--doc-line); }
+.ai-finder-info, .ai-finder-warning { justify-content: space-between; font-size: 12px; color: var(--muted); }
+.ai-finder-warning { color: #efbd7c; }
+.ai-finder-results { margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; min-height: 84px; }
+.ai-finder-results li { padding: 4px 0; border-top: 1px solid var(--doc-line); }
+.ai-finder-results a {
+  display: flex;
+  align-items: center;
+  flex: 1 1 210px;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: inherit;
+}
+.ai-finder-results a:is(:hover, :focus-visible) { background: var(--accent-tint); }
+.ai-finder-results a:focus-visible { outline: 1px solid var(--accent-text); outline-offset: -1px; }
+.ai-finder-results a > span:first-child { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.ai-finder-results small { color: var(--accent-text); font-size: 11px; }
+.ai-finder-results span span, .ai-finder-target { color: var(--muted); font-size: 12px; }
+.ai-finder-target { display: flex; align-items: center; gap: 4px; flex: none; }

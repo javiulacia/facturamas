@@ -125,7 +125,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.5.0-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.6.0-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -233,7 +233,7 @@ Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadat
 
 ## Libros locales por perfil
 
-La versión 3.5.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
+La versión 3.6.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
 
 ## Chat local desde 2.6.0
 

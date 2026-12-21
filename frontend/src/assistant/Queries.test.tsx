@@ -201,3 +201,17 @@ it('invalidates results and ZIP actions on return after edits in another tab wit
   expect(screen.queryByText(/Descargar ZIP/)).toBeNull()
   expect(get).toHaveBeenCalledOnce()
 })
+
+it('opens and closes the local finder without sending the unfinished prompt or reading the profile', () => {
+  const get = vi.spyOn(apiClient, 'get')
+  const model = show()
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'el presupuesto de ayer' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+  fireEvent.keyDown(screen.getByLabelText('Buscar en este perfil'), { key: 'Escape' })
+  expect(screen.queryByLabelText('Buscador local')).toBeNull()
+  expect(document.activeElement).toBe(input)
+  expect(screen.getByDisplayValue('el presupuesto de ayer')).toBe(input)
+  expect(get).not.toHaveBeenCalled()
+  expect(model).not.toHaveBeenCalled()
+})

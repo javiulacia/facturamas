@@ -43,10 +43,8 @@ function IdentifyClient({ chat, reply: { draft }, select }: Props) {
   if (!matches) return <button className="prefs-btn" disabled={state === 'loading'} onClick={() => void search()}>
     {state === 'loading' ? 'Buscando…' : state === 'error' ? 'Reintentar búsqueda' : 'Comprobar cliente'}
   </button>
-  const unique = matches.filter(row => row.taxId?.trim() && matches.filter(other =>
-    other.taxId?.trim().toUpperCase() === row.taxId.trim().toUpperCase()).length === 1)
-  if (!unique.length) return <span>Elige la ficha en el formulario al revisar.</span>
-  return <>{unique.map(row => <button key={row.taxId} className="prefs-btn"
+  if (!matches.length) return <span>Elige la ficha en el formulario al revisar.</span>
+  return <>{matches.map(row => <button key={row.taxId} className="prefs-btn"
     onClick={() => select({ ...draft, cliente: row.name, sourceTaxId: row.taxId })}>Elegir {row.name} · {row.taxId}</button>)}</>
 }
 

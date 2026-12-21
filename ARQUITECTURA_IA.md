@@ -92,3 +92,7 @@ El asistente distingue el saldo pendiente del total, conserva los borradores her
 ### 3.5.0 · Retomar tareas en el chat
 
 Mantén un borrador, una búsqueda y consultas abiertas en la misma conversación. Puedes volver a una tarea y deshacer hasta diez cambios del borrador.
+
+### 3.6.0 · Buscador local y selección de clientes
+
+Busca en once categorías del perfil desde el chat. Las coincidencias aproximadas requieren que confirmes la ficha antes de usarla.

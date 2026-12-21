@@ -1,3 +1,4 @@
+import { customerEntities, rankEntities, searchTerm } from './domain/entitySearch'
 import { currencyOf, documentDay } from '../pages/dashboardForecast'
 import { readList, readInvoiceReport } from './profileReader'
 import type { Budget, InvoiceSchedule } from '../types'
@@ -79,64 +80,26 @@ function amount(item: Budget | ReportItem) {
     ? formatCurrency(item.grandTotal, code) : 'Importe sin verificar'
 }
 
-const field = (value: unknown) => typeof value === 'string' ? value.trim() : ''
-const taxKey = (value: string) => value.normalize('NFKC').toUpperCase().replace(/[\s.,\p{Pd}]/gu, '')
-const words = (value: string) => normalize(value).match(/[\p{L}\p{N}]+/gu) ?? []
-
-function matchesName(name: string, parts: string[]) {
-  const tokens = words(name)
-  // Match a joined trade name or initials (e.g. "S.L." and "SL") only
-  // across whole words. A fragment must not straddle two unrelated words.
-  const wholeWords = (joined: string) => tokens.some((token, index) => {
-    if (!joined.startsWith(token)) return false
-    let span = token
-    for (let i = index + 1; i < tokens.length && span.length < joined.length; i++) span += tokens[i]
-    return span === joined
-  })
-  // Keep short initials and numbers exact. Every word in the request must
-  // match, but the order of the surnames or business name may differ.
-  return wholeWords(parts.join('')) || parts.every(part => wholeWords(part) ||
-    (part.length >= 3 && !/\d/.test(part) && tokens.some(token => token.includes(part))))
-}
-
 export async function findCustomers(profileId: string, term: string, signal: AbortSignal): Promise<Result> {
   signal.throwIfAborted()
   if (!objectId.test(profileId)) throw Error('Selecciona un perfil válido.')
-  const query = field(term).normalize('NFC')
-  const parts = words(query)
-  if (parts.join('').length < 3) {
+  const query = searchTerm(term)
+  if (!query) {
     return { title: 'Clientes', detail: 'Escribe al menos tres letras o cifras del nombre, el NIF o el correo completo.', rows: [] }
   }
   const records = await readList(profileId, '/clients', signal)
-  // Count across the entire profile before filtering or truncating. A second
-  // spelling of the same NIF can belong to a record with another legal name.
-  const counts = new Map<string, number>()
-  const tax = taxKey(query)
-  const requestedEmail = query.includes('@') ? query.toLowerCase() : ''
-  const matches: { row: Row; key: string; taxId: string }[] = []
-  for (const client of records) {
-    const taxId = field(client.taxId)
-    const key = taxKey(taxId)
-    if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
-    const name = field(client.name)
-    const email = field(client.email)
-    if (!name) continue
-    const matched = requestedEmail
-      ? email.normalize('NFC').toLowerCase() === requestedEmail
-      : key === tax || matchesName(name, parts)
-    if (!matched) continue
-    const row = {
-      label: name, value: [taxId, email].filter(Boolean).join(' · '),
-      to: link('clients', field(client.id), true),
-    }
-    matches.push({ row, key, taxId })
+  const matches = rankEntities(customerEntities(records), query)
+  const rows = matches.map(({ entity }) => ({ label: entity.name, value: entity.detail, to: entity.to }))
+  const result = response('Clientes', 'Coincidencias por nombre, NIF o correo.', rows)
+  const visible = matches.slice(0, limit)
+  if (visible.some(match => match.approximate)) {
+    result.detail += ' Hay coincidencias aproximadas. Comprueba el nombre y el NIF.'
   }
-  const result = response('Clientes', 'Coincidencias por nombre, NIF o correo.', matches.map(match => match.row))
-  for (const { row, key, taxId } of matches.slice(0, limit)) {
-    if (!/^[\p{L}\p{N}]+$/u.test(key) || counts.get(key) !== 1) continue
-    if (matches.length === 1) result.customerTaxId = taxId
-    else row.customerTaxId = taxId
-  }
+  visible.forEach(({ entity, approximate }, i) => {
+    if (!entity.customerTaxId) return
+    if (matches.length === 1 && !approximate) result.customerTaxId = entity.customerTaxId
+    else result.rows[i].customerTaxId = entity.customerTaxId
+  })
   if (result.rows.some(row => row.customerTaxId)) {
     result.detail += ' Elige el cliente antes de continuar.'
   } else if (matches.length && !result.customerTaxId) {

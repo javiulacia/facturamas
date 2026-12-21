@@ -1,13 +1,22 @@
 import { apiClient } from '../services/api'
 import type { Snapshot } from '../accounting/model'
-import type { Budget, Client, Invoice, InvoiceSchedule } from '../types'
+import type { Budget, Client, Contact, Invoice, InvoiceSchedule } from '../types'
 import type { Intent, Report } from './domain/sales'
+import type { BankMovement } from './bankAnalysis'
 
 interface Lists {
   '/clients': Client
+  '/contacts': Contact
   '/invoices': Invoice
   '/budgets': Budget
   '/invoice-schedules': InvoiceSchedule
+}
+interface FinanceLists {
+  '/expenses': {
+    profileId?: string; expenseDate?: string; vendor?: string; invoiceNumber?: string
+    category?: string; taxId?: string; amount?: number; currency: string
+  }
+  '/bank-movements': BankMovement & { type?: string }
 }
 type Filters = {
   from?: string; to?: string; status?: Exclude<Intent['estado'], 'all'>
@@ -16,7 +25,7 @@ type Filters = {
 
 // Explicit GETs only. The normal list helpers may issue overdue invoices.
 // Never fall back to a global/default profile or deliver a cancelled read.
-async function get<T>(profileId: string, path: keyof Lists | '/reports/invoices' | '/accounting',
+async function get<T>(profileId: string, path: keyof Lists | keyof FinanceLists | '/reports/invoices' | '/accounting',
   signal: AbortSignal, params?: Filters) {
   signal.throwIfAborted()
   if (!/^[a-f0-9]{24}$/.test(profileId)) throw Error('Selecciona un perfil válido.')
@@ -42,6 +51,13 @@ export async function readList<K extends keyof Lists>(profileId: string, path: K
     return []
   }
   verify(rows, profileId, path === '/invoices')
+  return rows
+}
+
+export async function readFinance<K extends keyof FinanceLists>(profileId: string, path: K, signal: AbortSignal) {
+  const data = await get<{ rows: FinanceLists[K][] | null }>(profileId, path, signal)
+  const rows = data.rows === null ? [] : data.rows
+  verify(rows, profileId)
   return rows
 }
 
