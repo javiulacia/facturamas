@@ -2,11 +2,19 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 3.9.2 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 3.9.3 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 3.9.2
+## Novedades de la versión 3.9.3
+
+En **Configuración → Gestión de datos**, el panel **Eliminar datos** ocupa todo el ancho bajo **Justificantes de gastos** e incluye un acceso a **Copias de seguridad**. Antes de borrar todas las facturas, los clientes o los contactos de un perfil, revisa el nombre del emisor, escribe `ELIMINAR` y confirma la categoría elegida. Con la contabilidad activa se mantiene la protección frente al borrado de todas las facturas.
+
+Se ha retirado la sincronización de agenda entre perfiles tanto de la aplicación como de la API. Las fichas que se habían copiado a otros perfiles permanecen en sus respectivas agendas.
+
+[Alcance del borrado y pasos de confirmación](GUIA_RAPIDA.md#eliminar-datos-de-un-perfil) · [Notas de la versión 3.9.3](https://github.com/javiulacia/facturamas/releases/tag/v3.9.3)
+
+### Justificantes de gastos desde la versión 3.9.2
 
 En **Configuración → Gestión de datos → Justificantes de gastos**, elige **Disco local** o **iCloud Drive** para cada perfil. Facturamas propone una carpeta y permite cambiarla y abrirla en Finder. El destino inicial es el disco local.
 
@@ -65,7 +73,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v3.9.2` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v3.9.3` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -131,7 +139,7 @@ Si habías seleccionado una etiqueta con `--detach`, vuelve a la rama con `git s
 | Programaciones | Buscar por nombre o cliente, consultar el total estimado y la próxima emisión y configurar facturas semanales o mensuales. El servicio comprueba las emisiones pendientes al arrancar y al cargar la lista. |
 | [Contabilidad](CONTABILIDAD.md) | Revisar compras, cobros y pagos. Consultar Diario, Mayor, IVA e IRPF. Gestionar activos, periodificaciones y cierres por perfil. |
 | Finanzas | Adjuntar, digitalizar y descargar justificantes de gastos, revisar coincidencias de cobros y avisos bancarios, y consultar el calendario fiscal orientativo. |
-| Agenda | Buscar, ordenar y editar clientes y contactos del perfil activo en pestañas independientes. La sincronización manual añade las fichas que faltan en cada perfil. |
+| Agenda | Buscar, ordenar y editar los clientes y contactos del perfil activo en pestañas independientes. Cada emisor mantiene su propia agenda. |
 | [Seguridad](GUIA_RAPIDA.md#configurar-el-bloqueo) | Elegir cómo desbloquear Facturamas, configurar el acceso al iniciar y los bloqueos automáticos o bloquear ahora con **⌃⌘L**. |
 
 ## Datos y copias de seguridad
@@ -194,6 +202,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 3.9.3 | Confirmación escrita del borrado por perfil y acceso a copias de seguridad. Se retira la sincronización de agenda entre perfiles. | [v3.9.3](https://github.com/javiulacia/facturamas/tree/v3.9.3) |
 | 3.9.2 | Adjunta justificantes PDF, PNG o JPEG a los gastos y elige una carpeta del disco local o de iCloud Drive por perfil. | [v3.9.2](https://github.com/javiulacia/facturamas/tree/v3.9.2) |
 | 3.9.1 | Configura el bloqueo al iniciar, por inactividad y al suspender o bloquear el Mac. Elige macOS, PIN o contraseña de Facturamas. | [v3.9.1](https://github.com/javiulacia/facturamas/tree/v3.9.1) |
 | 3.9.0 | Consulta ocho informes del perfil en el chat o en el panel Análisis. Puedes cambiar de periodo, retomar el borrador y revisar el origen de las cifras. | [v3.9.0](https://github.com/javiulacia/facturamas/tree/v3.9.0) |

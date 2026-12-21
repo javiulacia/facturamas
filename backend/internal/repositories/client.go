@@ -73,30 +73,6 @@ func (r *MongoClientRepository) GetAll(ctx context.Context, profileID string) ([
 	return clients, nil
 }
 
-func (r *MongoClientRepository) CreateMany(ctx context.Context, clients []domain.Client) error {
-	if len(clients) == 0 {
-		return nil
-	}
-
-	now := time.Now()
-	docs := make([]interface{}, 0, len(clients))
-	for i := range clients {
-		if clients[i].ID.IsZero() {
-			clients[i].ID = primitive.NewObjectID()
-		}
-		if clients[i].CreatedAt.IsZero() {
-			clients[i].CreatedAt = now
-		}
-		if clients[i].UpdatedAt.IsZero() {
-			clients[i].UpdatedAt = clients[i].CreatedAt
-		}
-		docs = append(docs, clients[i])
-	}
-
-	_, err := r.collection.InsertMany(ctx, docs)
-	return err
-}
-
 func (r *MongoClientRepository) Update(ctx context.Context, id string, client *domain.Client) error {
 	objectID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {

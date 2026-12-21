@@ -109,8 +109,31 @@
 .prefs dl div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .prefs dl div + div { margin-top: 6px; }
 .prefs dd { color: var(--doc-text); font-variant-numeric: tabular-nums; }
-.prefs-reset { border-top: 1px solid var(--doc-line); display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 18px; margin-top: 18px; }
-.prefs-reset p { flex: 1; min-width: min(185px, 100%); margin-top: 0; }
+.prefs-delete strong, .prefs-reset-confirm strong { overflow-wrap: anywhere; }
+.prefs-delete h2 svg { color: var(--doc-negative); }
+.prefs-reset {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 155px;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--doc-line);
+  padding-top: 15px;
+  margin-top: 15px;
+}
+.prefs-reset svg { color: var(--doc-muted); }
+.prefs-reset h3 { font-size: 14px; font-weight: 550; }
+.prefs-reset p { margin-top: 3px; font-size: 13px; }
+.prefs-delete .fm-popup { inset: 0; margin: auto; width: min(460px, 92vw); }
+.prefs-reset-confirm { padding: clamp(16px, 4vw, 24px); }
+.prefs-reset-confirm label { display: block; margin-top: 18px; }
+.prefs-reset-confirm input { width: 100%; margin-top: 7px; padding: 8px 10px; border: 1px solid; }
+.prefs-reset-confirm .danger:enabled { color: white; background: #ad3636; border-color: #ad3636; }
+.prefs-reset-confirm .danger:hover:enabled { background: #932a2a; }
+@container prefs-panel (width < 490px) {
+  .prefs-reset { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 9px; }
+  .prefs-reset svg { margin-top: 3px; }
+  .prefs-reset .prefs-btn { grid-column: 2; justify-self: start; }
+}
 @container page (width < 790px) {
   .prefs-columns, .prefs .accounts-page form > fieldset { grid-template-columns: minmax(0, 1fr); }
 }

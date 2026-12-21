@@ -30,38 +30,6 @@ func (r *MongoContactRepository) Create(ctx context.Context, contact *domain.Con
 	return err
 }
 
-func (r *MongoContactRepository) CreateMany(ctx context.Context, contacts []domain.Contact) error {
-	if len(contacts) == 0 {
-		return nil
-	}
-
-	now := time.Now()
-	docs := make([]interface{}, 0, len(contacts))
-	for i := range contacts {
-		if contacts[i].ID.IsZero() {
-			contacts[i].ID = primitive.NewObjectID()
-		}
-		if contacts[i].CreatedAt.IsZero() {
-			contacts[i].CreatedAt = now
-		}
-		if contacts[i].UpdatedAt.IsZero() {
-			contacts[i].UpdatedAt = contacts[i].CreatedAt
-		}
-		docs = append(docs, contacts[i])
-	}
-
-	_, err := r.collection.InsertMany(ctx, docs)
-	return err
-}
-
-func (r *MongoContactRepository) Count(ctx context.Context, profileID string) (int64, error) {
-	filter := bson.M{}
-	if profileID != "" {
-		filter["profileId"] = profileID
-	}
-	return r.collection.CountDocuments(ctx, filter)
-}
-
 func (r *MongoContactRepository) GetByID(ctx context.Context, profileID string, id string) (*domain.Contact, error) {
 	objectID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {

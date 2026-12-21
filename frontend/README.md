@@ -33,6 +33,12 @@ La pestaña [Seguridad](src/pages/SecuritySettings.tsx) se muestra cuando Electr
 
 El formulario borra los campos de PIN y contraseña al ocultarse, al bloquear la aplicación y al enviar un cambio. Para probarlo con autorizaciones simuladas, ejecuta `npm test --prefix frontend -- --run src/pages/SecuritySettings.test.tsx` desde la raíz.
 
+## Gestión de datos por perfil
+
+Desde la versión 3.9.3, [Configuración](src/pages/Settings.tsx) muestra **Eliminar datos** a todo el ancho bajo **Justificantes de gastos**, con acceso a **Copias de seguridad**. Se ha retirado la sincronización de clientes y contactos entre perfiles de la interfaz y de la API. Las fichas sincronizadas en versiones anteriores se conservan.
+
+Cada acción abre un diálogo con el perfil y la categoría afectados. Antes de enviar la solicitud, la interfaz exige escribir exactamente `ELIMINAR` y pulsar el botón de la categoría correspondiente. **Cancelar** y **Esc** cierran el diálogo sin ejecutar el borrado. La API sigue rechazando el borrado de todas las facturas si la contabilidad está activa. Consulta la [guía de eliminación por perfil](../GUIA_RAPIDA.md#eliminar-datos-de-un-perfil).
+
 ## Justificantes de gastos
 
 Desde la versión 3.9.2, [Gestión de datos](src/pages/DocumentSettings.tsx) muestra la ubicación de los justificantes del perfil activo cuando está disponible `window.invoicesDesktop.documents`. El [puente de Electron](src/types/documents.ts) ofrece el selector de carpetas de macOS y permite comprobar el destino en Finder. La interfaz guarda la revisión y la referencia de selección. El [proceso principal](../desktop/README.md#justificantes-de-gastos) controla las rutas y los permisos.

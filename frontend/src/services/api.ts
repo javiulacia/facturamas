@@ -68,11 +68,10 @@ export const settingsAPI = {
   importBackup: (backup: unknown, profileId?: string) => apiClient.post('/settings/import-backup', backup, {
     timeout: FILE_TIMEOUT, params: profileId ? { scope: 'profile', profileId } : undefined,
   }),
-  syncProfiles: () => apiClient.post('/settings/sync-profiles'),
   updateSettings: (settings: Settings) => apiClient.put<Settings>('/settings', settings),
-  resetInvoices: () => apiClient.post('/settings/reset-invoices'),
-  resetClients: () => apiClient.post('/settings/reset-clients'),
-  resetContacts: () => apiClient.post('/settings/reset-contacts'),
+  resetInvoices: (profileId: string) => apiClient.post('/settings/reset-invoices', null, { headers: { 'X-Profile-Id': profileId } }),
+  resetClients: (profileId: string) => apiClient.post('/settings/reset-clients', null, { headers: { 'X-Profile-Id': profileId } }),
+  resetContacts: (profileId: string) => apiClient.post('/settings/reset-contacts', null, { headers: { 'X-Profile-Id': profileId } }),
 }
 
 export const profilesAPI = {

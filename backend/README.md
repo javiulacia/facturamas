@@ -47,11 +47,12 @@ GET    /api/settings
 PUT    /api/settings
 GET    /api/settings/backup?scope=profile
 POST   /api/settings/import-backup
-POST   /api/settings/sync-profiles
 POST   /api/settings/reset-invoices
 POST   /api/settings/reset-clients
 POST   /api/settings/reset-contacts
 ```
+
+Los tres reinicios requieren `X-Profile-Id` y afectan únicamente al perfil indicado. El reinicio de facturas elimina también sus contadores por serie y está bloqueado mientras la contabilidad del perfil esté activa. Eliminar clientes conserva las facturas y eliminar contactos conserva los clientes.
 
 ### Clientes y contactos
 

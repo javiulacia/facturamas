@@ -82,4 +82,26 @@ func TestProfileBackupMongo(t *testing.T) {
 	if all.Scope != "" || len(all.Profiles) != 2 || len(all.Invoices) != 2 || len(all.Assets) != 4 {
 		t.Fatal("legacy global backup incomplete")
 	}
+
+	// Three independent resets must leave the other profile's complete
+	// export untouched, even when both profiles share the same tax ID.
+	unchanged := export(b.ProfileID)
+	assertReset := func(clients, contacts, invoices int) {
+		t.Helper()
+		got, err := service.ExportProfileBackup(ctx, a.ProfileID)
+		check(err)
+		if len(got.Clients) != clients || len(got.Contacts) != contacts ||
+			len(got.Invoices) != invoices || len(got.Counters) != invoices {
+			t.Fatal("reset affected the wrong records or invoice counters")
+		}
+		if !reflect.DeepEqual(unchanged, export(b.ProfileID)) {
+			t.Fatal("reset modified the other profile")
+		}
+	}
+	check(service.ResetContacts(ctx, a.ProfileID))
+	assertReset(1, 0, 1)
+	check(service.ResetClients(ctx, a.ProfileID))
+	assertReset(0, 0, 1)
+	check(service.ResetInvoices(ctx, a.ProfileID))
+	assertReset(0, 0, 0)
 }

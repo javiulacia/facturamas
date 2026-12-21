@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.9.2, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.9.3, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.9.2 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.9.3 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -82,6 +82,8 @@ En la barra lateral, elige una sección. Busca por texto o pulsa una cabecera de
 
 Para editar una ficha, pulsa su nombre o el lápiz. El formulario se abre en otra pestaña. **Guardar cambios** actualiza la ficha y vuelve al listado. **Cancelar** pide confirmación si has hecho cambios. Si una ficha guardada no aparece, borra la búsqueda y comprueba el perfil activo.
 
+Cada perfil tiene sus propios clientes y contactos. Desde la versión 3.9.3 se ha retirado la sincronización de la agenda entre perfiles. Las fichas que ya se habían sincronizado permanecen en cada agenda.
+
 **Antes de guardar una programación**, revisa la primera emisión, el intervalo y el total estimado. La emisión automática está marcada por defecto e incluye las fechas pendientes. Desmárcala si quieres guardar la programación en pausa.
 
 ## Elegir la carpeta de justificantes
@@ -106,6 +108,21 @@ En **Configuración → Copias de seguridad**, pulsa **Descargar copia del perfi
 El JSON v5 incluye los originales adjuntos a los gastos. La restauración recupera esos documentos en Facturamas y conserva los ajustes de carpetas del Mac de destino. Para obtener un archivo restaurado, descárgalo desde **Gastos**. La copia de un justificante en una carpeta es independiente de la copia de seguridad completa del perfil.
 
 La base de datos se guarda en `~/Library/Application Support/Facturamas/`. Cada actualización conserva los datos y la aplicación anterior. Para seguir el desarrollo desde `main`, consulta [cómo actualizar una instalación](README.md#actualizar-una-instalación).
+
+## Eliminar datos de un perfil
+
+En **Configuración → Gestión de datos**, bajo **Justificantes de gastos**, encontrarás **Eliminar datos**. Cada opción afecta a **todos los registros de la categoría elegida en el perfil activo**. La operación es irreversible.
+
+1. Abre **Copias de seguridad** desde ese panel y pulsa **Descargar copia del perfil**. Comprueba que tienes el JSON del emisor correcto.
+2. Vuelve a **Gestión de datos** y elige una de las opciones de la tabla. El primer clic abre un diálogo de confirmación.
+3. Comprueba el nombre del perfil y lee las consecuencias. Para salir sin borrar nada, pulsa **Cancelar** o la tecla **Esc**.
+4. Si quieres continuar, escribe exactamente `ELIMINAR`, en mayúsculas y sin espacios, y pulsa el botón de la categoría elegida, por ejemplo **Eliminar clientes**.
+
+| Opción | Efecto en el perfil activo |
+| --- | --- |
+| **Eliminar facturas** | Borra todas las facturas y reinicia su numeración. Con la contabilidad activa, Facturamas rechaza esta operación y mantiene las facturas y su numeración. |
+| **Eliminar clientes** | Borra todas las fichas de clientes. Se conservan las facturas. |
+| **Eliminar contactos** | Borra todas las fichas de contactos. Se conservan los clientes. |
 
 ## Si algo falla
 

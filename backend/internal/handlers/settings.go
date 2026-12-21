@@ -135,12 +135,3 @@ func (h *SettingsHandler) ImportBackup(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "backup imported successfully"})
 }
-
-func (h *SettingsHandler) SyncProfiles(c *gin.Context) {
-	if err := h.service.SyncClientsAndContactsAcrossProfiles(c.Request.Context()); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "clients and contacts synchronized successfully"})
-}

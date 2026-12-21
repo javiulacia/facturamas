@@ -3,8 +3,8 @@ import { useRead } from '../hooks/useRead'
 import { useForm } from 'react-hook-form'
 import { formResolver } from '../utils/formResolver'
 import {
-  Building2, Cloud, ContactRound, Database, Landmark, ReceiptText, RefreshCw, Save,
-  Monitor, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserRound,
+  Building2, Cloud, ContactRound, Database, Landmark, ReceiptText, Save,
+  Monitor, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, UserRound,
 } from 'lucide-react'
 import { TabContext, useTabStatus } from '../workspace/refresh'
 import { apiError, settingsAPI } from '../services/api'
@@ -15,6 +15,7 @@ import CloudSchedule from './CloudSchedule'
 import ManualBackups from './ManualBackups'
 import SecuritySettings from './SecuritySettings'
 import DocumentSettings from './DocumentSettings'
+import DataActions from './DataActions'
 import './settings.css'
 
 const AccountingSettings = lazy(() => import('../accounting/AccountingSettings'))
@@ -34,52 +35,6 @@ const pages = [
   { key: 'ai', name: 'Apple Intelligence', Icon: Sparkles },
   { key: 'data', name: 'Gestión de datos', Icon: Database },
 ] as const
-
-const resets = [
-  { name: 'facturas', run: settingsAPI.resetInvoices, detail: 'Se eliminarán todas las facturas y se reiniciará su numeración.' },
-  { name: 'clientes', run: settingsAPI.resetClients, detail: 'Se eliminarán los clientes guardados. Las facturas se conservarán.' },
-  { name: 'contactos', run: settingsAPI.resetContacts, detail: 'Se eliminarán los contactos guardados. Los clientes se conservarán.' },
-]
-
-function DataActions({ profile }: { profile: Profile }) {
-  const [busy, setBusy] = useState('')
-  const [status, setStatus] = useState('')
-  async function run(name: string, warning: string, task: () => Promise<unknown>) {
-    if (!window.confirm(warning + '\n\n¿Quieres continuar?')) return
-    setBusy(name)
-    setStatus('')
-    try {
-      await task()
-      setStatus(name === 'sync' ? 'Clientes y contactos sincronizados.' : 'Se han eliminado los datos de ' + name + '.')
-    } catch (error) {
-      setStatus(apiError(error, 'No se pudo completar la operación.'))
-    } finally { setBusy('') }
-  }
-  const syncWarning = 'Se unificarán los clientes y contactos de todos los perfiles. Cada perfil recibirá la lista completa.'
-  return <>
-    <div className="prefs-columns">
-      <section className="prefs-panel">
-        <h2><RefreshCw />Sincronizar la agenda</h2>
-        <p>{syncWarning}</p>
-        <button className="prefs-btn" disabled={!!busy} onClick={() => run('sync', syncWarning, settingsAPI.syncProfiles)}>
-          {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar clientes y contactos'}
-        </button>
-      </section>
-      <section className="prefs-panel">
-        <h2><Trash2 />Eliminar datos</h2>
-        <p>Estas acciones solo afectan a <strong>{profile.name}</strong>. Descarga una copia antes de continuar.</p>
-        {resets.map(item => <div className="prefs-reset" key={item.name}>
-          <p>{item.detail}</p>
-          <button className="prefs-btn danger" disabled={!!busy} onClick={() => run(item.name,
-            'Perfil «' + profile.name + '». ' + item.detail + ' Esta acción no se puede deshacer.', item.run)}>
-            {busy === item.name ? 'Eliminando…' : 'Eliminar ' + item.name}
-          </button>
-        </div>)}
-      </section>
-    </div>
-    {status && <p role="status">{status}</p>}
-  </>
-}
 
 export default function Settings({ activeProfile: profile, onProfileUpdated, settingsSection }: SettingsProps) {
   const [page, setPage] = useState<typeof pages[number]['key']>(settingsSection ?? 'profile')
@@ -221,7 +176,7 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
       {documents && profile.id && (page === 'data' || documentsDirty) &&
         <DocumentSettings key={profile.id} api={documents} profileId={profile.id}
           visible={active && page === 'data'} onDirty={setDocumentsDirty} />}
-      <DataActions profile={profile} />
+      <DataActions key={'delete-' + profile.id} profile={profile} visible={active && page === 'data'} backups={() => setPage('backups')} />
     </div>
   </div>
 }

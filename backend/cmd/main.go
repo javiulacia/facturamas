@@ -163,7 +163,6 @@ func main() {
 		api.GET("/settings/backup", settingsHandler.ExportBackup)
 		api.PUT("/settings", settingsHandler.UpdateSettings)
 		api.POST("/settings/import-backup", settingsHandler.ImportBackup)
-		api.POST("/settings/sync-profiles", settingsHandler.SyncProfiles)
 		api.POST("/settings/reset-invoices", settingsHandler.ResetInvoices)
 		api.POST("/settings/reset-clients", settingsHandler.ResetClients)
 		api.POST("/settings/reset-contacts", settingsHandler.ResetContacts)

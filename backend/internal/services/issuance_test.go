@@ -3,14 +3,12 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"facturamas-api/internal/domain"
 	"facturamas-api/internal/repositories"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 type interruptedSchedule struct {
@@ -185,30 +183,5 @@ func TestInvoiceIntegrityMongo(t *testing.T) {
 	check(err)
 	if retry.Sequence != 2 || retry.CreationKey != "budget:"+budget.ID.Hex() {
 		t.Fatal("invoice issued twice for one budget")
-	}
-
-	// Existing local data and IDs must survive sync, including when a tax ID
-	// appears in both profiles with different addresses.
-	ids := make(map[string]primitive.ObjectID)
-	for i, p := range []string{a, b} {
-		row := testProfileBackup().Clients[0]
-		row.ProfileID = p
-		row.Address = fmt.Sprint("local ", i)
-		check(settings.clientRepo.Create(ctx, &row))
-		ids[p] = row.ID
-	}
-	contact := domain.Contact{Name: "test", ProfileID: b}
-	check(settings.contactRepo.Create(ctx, &contact))
-	check(settings.SyncClientsAndContactsAcrossProfiles(ctx))
-	check(settings.SyncClientsAndContactsAcrossProfiles(ctx))
-	for i, p := range []string{a, b} {
-		clients, err := settings.clientRepo.GetAll(ctx, p)
-		check(err)
-		contacts, err := settings.contactRepo.GetAll(ctx, p)
-		check(err)
-		if len(clients) != 1 || clients[0].ID != ids[p] || clients[0].Address != fmt.Sprint("local ", i) ||
-			len(contacts) != 1 || (contacts[0].ID == contact.ID) != (p == b) {
-			t.Fatal("sync replaced or duplicated an existing record")
-		}
 	}
 }

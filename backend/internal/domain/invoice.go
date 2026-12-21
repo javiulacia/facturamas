@@ -254,7 +254,6 @@ type BudgetRepository interface {
 // ClientRepository defines client persistence operations.
 type ClientRepository interface {
 	Create(ctx context.Context, client *Client) error
-	CreateMany(ctx context.Context, clients []Client) error
 	GetByID(ctx context.Context, profileID string, id string) (*Client, error)
 	GetAll(ctx context.Context, profileID string) ([]Client, error)
 	Update(ctx context.Context, id string, client *Client) error
@@ -265,8 +264,6 @@ type ClientRepository interface {
 // ContactRepository defines contact persistence operations.
 type ContactRepository interface {
 	Create(ctx context.Context, contact *Contact) error
-	CreateMany(ctx context.Context, contacts []Contact) error
-	Count(ctx context.Context, profileID string) (int64, error)
 	GetByID(ctx context.Context, profileID string, id string) (*Contact, error)
 	GetAll(ctx context.Context, profileID string) ([]Contact, error)
 	Update(ctx context.Context, id string, contact *Contact) error

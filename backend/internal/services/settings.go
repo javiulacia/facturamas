@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"facturamas-api/internal/domain"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -97,41 +96,6 @@ func (s *SettingsService) ResetContacts(ctx context.Context, profileID string) e
 		return err
 	}
 	return s.contactRepo.DeleteAll(ctx, profile.ID.Hex())
-}
-
-func (s *SettingsService) SyncClientsAndContactsAcrossProfiles(ctx context.Context) error {
-	profiles, err := s.profileRepo.GetAll(ctx)
-	if err != nil {
-		return err
-	}
-	if len(profiles) < 2 {
-		return errors.New("at least two profiles are required")
-	}
-
-	allClients, err := s.clientRepo.GetAll(ctx, "")
-	if err != nil {
-		return err
-	}
-
-	allContacts, err := s.contactRepo.GetAll(ctx, "")
-	if err != nil {
-		return err
-	}
-
-	// Merge by identity without deleting existing rows. This preserves client
-	// references on invoices, local edits, and all prior rows on a failed write.
-	clients := missingEntries(profiles, allClients, clientKey, func(c domain.Client, target string) domain.Client {
-		c.ID, c.ProfileID = primitive.NilObjectID, target
-		return c
-	})
-	if err := s.clientRepo.CreateMany(ctx, clients); err != nil {
-		return err
-	}
-	contacts := missingEntries(profiles, allContacts, contactKey, func(c domain.Contact, target string) domain.Contact {
-		c.ID, c.ProfileID = primitive.NilObjectID, target
-		return c
-	})
-	return s.contactRepo.CreateMany(ctx, contacts)
 }
 
 func (s *SettingsService) ExportBackup(ctx context.Context) (*domain.BackupData, error) {
@@ -239,38 +203,4 @@ func validateSettings(settings *domain.Settings) error {
 		return errors.New("default series is required")
 	}
 	return nil
-}
-
-func clientKey(c domain.Client) (string, string) {
-	if taxID := strings.TrimSpace(c.TaxID); taxID != "" {
-		return c.ProfileID, strings.ToLower(taxID)
-	}
-	return c.ProfileID, strings.ToLower(strings.Join([]string{strings.TrimSpace(c.Name), strings.TrimSpace(c.Address), strings.TrimSpace(c.City), strings.TrimSpace(c.Email)}, "|"))
-}
-
-func contactKey(c domain.Contact) (string, string) {
-	return c.ProfileID, strings.ToLower(strings.Join([]string{strings.TrimSpace(c.Email), strings.TrimSpace(c.Name), strings.TrimSpace(c.Company), strings.TrimSpace(c.Phone)}, "|"))
-}
-
-func missingEntries[T any](profiles []domain.Profile, rows []T, identify func(T) (string, string), copyTo func(T, string) T) []T {
-	type entry struct{ profile, key string }
-	seen := make(map[entry]bool, len(rows))
-	byKey := make(map[string]T, len(rows))
-	for _, row := range rows {
-		owner, key := identify(row)
-		seen[entry{owner, key}] = true
-		if _, ok := byKey[key]; !ok {
-			byKey[key] = row
-		}
-	}
-	var copies []T
-	for _, p := range profiles {
-		id := p.ID.Hex()
-		for key, row := range byKey {
-			if !seen[entry{id, key}] {
-				copies = append(copies, copyTo(row, id))
-			}
-		}
-	}
-	return copies
 }
