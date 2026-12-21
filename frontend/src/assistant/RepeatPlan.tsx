@@ -13,7 +13,6 @@ export default function RepeatPlan({ chat, reply }: Props) {
   const [rate, setRate] = useState(0)
   const source = selected === undefined ? undefined : sources[selected]
   if (!source) return <section className="ai-answer">
-    <h2>{question}</h2>
     <span className="ai-metric">1 · Elige la factura de origen</span>
     {!sources.length && <p role="status">No hay coincidencias. Comprueba el cliente, el periodo o el número completo.</p>}
     {sources.map((item, index) => <div className="ai-row" key={item.id}>
@@ -33,7 +32,6 @@ export default function RepeatPlan({ chat, reply }: Props) {
   const mismatch = source.profileId !== chat.profile.id || source.currency !== chat.profile.defaultCurrency ||
     !Number.isSafeInteger(Math.round(preview.grandTotal * 100))
   return <section className="ai-answer">
-    <h2>{question}</h2>
     <span className="ai-metric">2 · Comprueba las líneas de {source.number} · Sin guardar</span>
     <strong>{source.client.name} · {source.client.taxId}</strong>
     <p>Se usa la ficha actual del cliente. El nuevo documento tendrá número y fechas nuevos. No se copian cobros, notas ni archivos.</p>

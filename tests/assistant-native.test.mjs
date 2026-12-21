@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
+import { createAssistant } from '../desktop/mac/assistant.mjs'
 
 // Point at the compiled helper (or the unpacked copy inside the .app).
 const helper = process.env.FACTURAMAS_TEST_ASSISTANT
@@ -26,6 +27,8 @@ test('native assistant rejects invalid input without echoing private data', nati
     { task: 'draft', prompt: '  ' },
     { task: 'draft', prompt: 'privado'.repeat(600) },
     { task: 'draft', prompt: 'privado'.repeat(5000) },
+    { task: 'chat', prompt: '  ' },
+    { task: 'chat', prompt: 'privado'.repeat(600) },
   ]) {
     const result = request(input)
     assert.deepEqual(Object.keys(result), ['error'])
@@ -133,8 +136,44 @@ test('unsupported scopes and ambiguous queries ask for clarification instead of 
 
 test('the local router classifies requests without returning data or performing actions', live, () => {
   for (const [prompt, mode] of [
+    ['hola', 'chat'],
+    ['¿Cómo doy de alta un cliente?', 'chat'],
+    ['¿Qué es una factura?', 'chat'],
     ['Necesito una oferta para Taller Norte por el rediseño de su web.', 'budgets'],
     ['Me interesa saber quién me debe dinero.', 'query'],
     ['Borra mis facturas de ayer.', 'clarify'],
+    ['Envía las facturas por correo.', 'clarify'],
   ]) assert.deepEqual(request({ task: 'route', prompt }), { mode }, prompt)
+})
+
+test('chat IPC sends only the text to the local model and enforces the input limit', async () => {
+  const origin = 'http://127.0.0.1:5174'
+  let invoke
+  const frame = {}
+  const contents = { ipc: { handle: (_, handle) => { invoke = handle } }, mainFrame: frame,
+    isDestroyed: () => false, getURL: () => origin + '/assistant' }
+  const requests = []
+  const assistant = createAssistant({ origin, current: () => contents, run: (_, payload) => {
+    requests.push(payload)
+    return { text: '¡Hola!' }
+  } })
+  assistant.attach(contents)
+  const chat = prompt => invoke({ senderFrame: frame }, 'a'.repeat(24), 'b'.repeat(36), 'chat', prompt)
+  assert.ok((await chat(' ')).error)
+  assert.ok((await chat('a'.repeat(4001))).error)
+  assert.deepEqual(await chat('hola'), { text: '¡Hola!' })
+  assert.deepEqual(requests, [{ task: 'chat', prompt: 'hola' }])
+})
+
+test('the local chat handles a greeting and follows a short conversation about the app', live, () => {
+  for (const [prompt, expected] of [
+    ['hola', /hola|buenas|bienvenid/i],
+    ['Usuario: ¿Cómo puedo descargar facturas?\nAsistente: ¿De cuántos clientes?\nUsuario: De uno solo, todas en un ZIP.',
+      /descargar todas/i],
+  ]) {
+    const result = request({ task: 'chat', prompt })
+    assert.deepEqual(Object.keys(result), ['text'])
+    assert.match(result.text, expected)
+    assert.ok(result.text.length <= 1600)
+  }
 })

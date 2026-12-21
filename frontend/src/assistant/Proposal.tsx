@@ -9,8 +9,8 @@ export default function Proposal({ chat, reply }: { chat: Chat; reply: Extract<R
   const { cliente, concepto, horas, precioHora, precioFijo, vencimientoDias, schedule } = draft
   const price = schedule?.servicePrice ?? precioHora
   const fixed = precioFijo || schedule?.servicePrice != null
+  if (!cliente && !concepto && horas == null && price == null && !schedule) return null
   return <section className="ai-answer">
-    <h2>{draft.prompt}</h2>
     <span className="ai-metric">Propuesta de {labels[kind]} · Sin guardar</span>
     <strong>{cliente || 'Cliente por completar'}</strong>
     <p>{concepto || 'Concepto por completar'}</p>

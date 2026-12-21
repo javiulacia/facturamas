@@ -2,17 +2,17 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 3.0.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 3.1.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 3.0.0
+## Novedades de la versión 3.1.0
 
-El chat permite elegir una factura anterior, revisar sus líneas, añadir horas y abrir un borrador nuevo. También prepara una previsión mensual de emisiones recurrentes.
+El asistente responde a saludos, explica cómo usar Facturamas y permite completar o corregir una factura o un presupuesto en varios mensajes.
 
-Escribe «Busca al cliente Taller Norte» y continúa con «Hazle a este cliente la misma factura que el mes pasado». Elige el original y revisa el desglose. Solo se emite desde el formulario, con número nuevo y sin heredar el cobro.
+Prueba con «Hola» y después «Quiero hacer una factura». Responde con el cliente, el concepto, las horas y la tarifa. Si escribes «mejor 6 horas», la propuesta conserva los demás datos. Pulsa **Revisar factura** para abrir el formulario antes de guardar.
 
-[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v3.0.0)
+[Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v3.1.0)
 
 La contabilidad se activa por perfil. Las hojas de caja y módulos son simulaciones. Antes de utilizar los resultados para declarar, revisa los límites de la versión y contrasta los importes con tu asesoría.
 
@@ -51,7 +51,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v3.0.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v3.1.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -178,6 +178,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 3.1.0 | El asistente responde a saludos, explica cómo usar Facturamas y permite completar o corregir una factura o un presupuesto en varios mensajes. | [v3.1.0](https://github.com/javiulacia/facturamas/tree/v3.1.0) |
 | 3.0.0 | El chat permite elegir una factura anterior, revisar sus líneas, añadir horas y abrir un borrador nuevo. También prepara una previsión mensual de emisiones recurrentes. | [v3.0.0](https://github.com/javiulacia/facturamas/tree/v3.0.0) |
 | 2.9.0 | El chat consulta el IVA trimestral, el resultado contable, los gastos sin contabilizar y los movimientos sin conciliar. | [v2.9.0](https://github.com/javiulacia/facturamas/tree/v2.9.0) |
 | 2.8.0 | El chat permite completar borradores de facturas y presupuestos a partir del historial del cliente, previa petición. | [v2.8.0](https://github.com/javiulacia/facturamas/tree/v2.8.0) |

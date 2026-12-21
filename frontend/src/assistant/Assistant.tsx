@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Sparkles } from 'lucide-react'
+import { ArrowRight, CalendarClock, FilePenLine, FileText, MessageCircle, Search, Sparkles } from 'lucide-react'
 import type { Profile } from '../types'
-import { AssistantSettings, Availability } from './AssistantSettings'
+import { AssistantSettings } from './AssistantSettings'
 import { useAvailability, useEnabled, type AssistantDraft, type DraftKind, type AssistantMode } from './model'
 import Queries from './Queries'
 import { prepareDraft } from './conversation'
@@ -13,9 +13,23 @@ interface Props {
   review: (kind: DraftKind, draft: AssistantDraft) => void
 }
 
-export default function Assistant({ profile, initial = 'chat', review }: Props) {
+const modes = [
+  ['chat', 'Chat', MessageCircle], ['invoices', 'Factura', FileText], ['budgets', 'Presupuesto', FilePenLine],
+  ['invoice-schedules', 'Programación', CalendarClock], ['query', 'Consultar facturas', Search],
+] as const
+
+export default function Assistant(props: Props) {
+  const { profile } = props
+  const enabled = useEnabled(profile.id!)
+  if (!enabled) return <article className="fm-assistant ai-disabled">
+    <h1><Sparkles />Asistente</h1>
+    <AssistantSettings profile={profile} />
+  </article>
+  return <Workspace key={profile.id + '-' + profile.defaultCurrency} {...props} />
+}
+
+function Workspace({ profile, initial = 'chat', review }: Props) {
   const id = profile.id!
-  const enabled = useEnabled(id)
   const availability = useAvailability()
   const [kind, setKind] = useState(initial)
   const recurring = kind === 'invoice-schedules'
@@ -25,10 +39,7 @@ export default function Assistant({ profile, initial = 'chat', review }: Props) 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const job = useRef<AbortController>()
-  useEffect(() => {
-    setBusy(false)
-    return () => job.current?.abort()
-  }, [enabled])
+  useEffect(() => () => job.current?.abort(), [])
 
   function choose(mode: AssistantMode) {
     setError('')
@@ -48,19 +59,22 @@ export default function Assistant({ profile, initial = 'chat', review }: Props) 
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Revisa la petición.')
     } finally { if (!controller.signal.aborted) setBusy(false) }
   }
-  return <article className="fm-assistant">
-    <header><Sparkles /><h1>Asistente</h1></header>
-    <p>{profile.name} · {profile.defaultCurrency}</p>
-    {!enabled ? <AssistantSettings profile={profile} /> : <>
-      <Availability {...availability} />
-      <div className="ai-modes">
-        <button disabled={busy} aria-pressed={kind === 'chat'} onClick={() => choose('chat')}>Chat</button>
-        <button disabled={busy} aria-pressed={kind === 'invoices'} onClick={() => choose('invoices')}>Factura</button>
-        <button disabled={busy} aria-pressed={kind === 'budgets'} onClick={() => choose('budgets')}>Presupuesto</button>
-        <button disabled={busy} aria-pressed={recurring} onClick={() => choose('invoice-schedules')}>Programación</button>
-        <button disabled={busy} aria-pressed={kind === 'query'} onClick={() => choose('query')}>Consultar facturas</button>
-      </div>
-      {conversational ? <Queries key={id + kind} profileId={id} chat={kind === 'chat' ? { profile, review } : undefined} /> : <form onSubmit={event => { event.preventDefault(); void prepare() }}>
+  return <article className="fm-assistant" aria-label="Asistente">
+    <header className="ai-header">
+      <nav className="ai-modes" aria-label="Modo del asistente">
+        {modes.map(([value, name, Icon]) => <button key={value} disabled={busy}
+          aria-pressed={kind === value} onClick={() => choose(value)}>
+          <Icon size={16} aria-hidden="true" />{name}
+        </button>)}
+      </nav>
+      <span className="ai-online" title="Apple Intelligence disponible en este Mac">En este Mac</span>
+    </header>
+    {conversational ? <Queries key={kind} profileId={id} profileName={profile.name} currency={profile.defaultCurrency}
+      chat={kind === 'chat' ? { profile, review } : undefined} /> :
+      <div className="ai-manual">
+        <p>{profile.name} · {profile.defaultCurrency}</p>
+        <h1>{recurring ? 'Nueva programación' : kind === 'budgets' ? 'Nuevo presupuesto' : 'Nueva factura'}</h1>
+        <form onSubmit={event => { event.preventDefault(); void prepare() }}>
         <label>{recurring ? 'Indica el cliente, el servicio, el precio y la frecuencia semanal o mensual' : 'Describe el trabajo, el cliente y el precio fijo o por hora, en cualquier orden'}
           <textarea maxLength={4000} value={prompt} disabled={busy} onChange={e => setPrompts({ ...prompts, [kind]: e.target.value })}
             placeholder={recurring ? 'Para Taller Norte, mantenimiento por 500 ' + (profile.defaultCurrency || 'EUR') + ' cada día 1.' :
@@ -76,7 +90,6 @@ export default function Assistant({ profile, initial = 'chat', review }: Props) 
         </footer>
         {busy && <p role="status">Preparando el borrador en este Mac…</p>}
         {error && <p role="alert">{error}</p>}
-      </form>}
-    </>}
+      </form></div>}
   </article>
 }

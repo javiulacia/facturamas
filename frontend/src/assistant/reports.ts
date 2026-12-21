@@ -62,19 +62,75 @@ export function singleCustomer(items: ReportItem[]) {
 
 const states = { all: 'Todos los estados', issued: 'Pendientes', paid: 'Cobradas', overdue: 'Vencidas sin cobrar' }
 const normalize = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim()
+const months = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ')
 
-// Only the last validated filters can be inherited. No invoice or transcript is sent to the model.
+// A terse reply may have no invoice-related words at all. Only match the
+// entire fragment; a new request with one of these words must start afresh.
+function fragment(question: string): Partial<Intent> | null {
+  const phrase = question.trim().replace(/\s+/g, ' ').replace(/^[¿¡ ]+|[?!. ]+$/g, '')
+    .replace(/^(?:y |de esas,? )?(?:ahora,? )?(?:s[oó]lo )?/i, '').replace(/,? por favor$/i, '')
+  const text = normalize(phrase)
+  const status = text.replace(/^las /, '')
+  if (/^(?:pendientes(?: de cobro)?|impagadas|sin cobrar|sin pagar)$/.test(status)) return { estado: 'issued' }
+  if (/^(?:cobradas|pagadas)$/.test(status)) return { estado: 'paid' }
+  if (status === 'vencidas') return { estado: 'overdue' }
+  if (/^(?:sin (?:el )?iva|(?:la )?base(?: imponible)?)$/.test(text)) return { metrica: 'base' }
+  if (/^(?:con (?:el )?iva|(?:el )?total final)$/.test(text)) return { metrica: 'total' }
+  if (/^(?:el )?iva$/.test(text)) return { metrica: 'vat' }
+  if (/^(?:(?:las )?retenciones|(?:el )?irpf)$/.test(text)) return { metrica: 'withholding' }
+  if (/^(?:de )?(?:todos los (?:clientes|estados)|todas las fechas|todo el historial)$/.test(text)) return {}
+
+  const date = text.replace(/^(?:en |de |del |durante )?(?:el )?/, '')
+  if (/^(?:19|20)\d{2}$/.test(date)) return { anio: Number(date) }
+  const month = date.match(/^(?:mes de )?([a-z]+)(?: (?:de )?((?:19|20)\d{2}))?$/)
+  if (month && months.includes(month[1])) return { mes: months.indexOf(month[1]) + 1, anio: month[2] ? Number(month[2]) : null }
+  const quarter = date.match(/^(primer|segundo|tercer|cuarto) trimestre(?: de ((?:19|20)\d{2}))?$/)
+  if (quarter) return { trimestre: ['primer', 'segundo', 'tercer', 'cuarto'].indexOf(quarter[1]) + 1,
+    anio: quarter[2] ? Number(quarter[2]) : null }
+  const relative = date.match(/^(?:(este|pasado|ultimo) (mes|trimestre|ano)|(mes|trimestre|ano) (actual|anterior|pasado))$/)
+  if (relative) {
+    const current = relative[1] === 'este' || relative[4] === 'actual'
+    switch (relative[2] || relative[3]) {
+      case 'mes': return { periodo: current ? 'month' : 'lastMonth' }
+      case 'trimestre': return { periodo: current ? 'quarter' : 'lastQuarter' }
+      case 'ano': return { periodo: current ? 'year' : 'lastYear' }
+    }
+  }
+
+  // Keep the literal spelling. Ambiguous names, such as a month, can be quoted.
+  const client = phrase.match(/^(?:de |del cliente )(.{1,250})$/i)?.[1]
+  if (!client) return null
+  const quoted = client.match(/^["«“]([^"»”]+)["»”]$/)?.[1]?.trim()
+  if (quoted) return { cliente: quoted }
+  const name = normalize(client)
+  if (!/^[\p{L}\d][\p{L}\d .,'’&-]*$/u.test(client) || !/\p{L}/u.test(client) || mentionedCurrencies(client).length ||
+      /\b(?:nada|acuerdo|nuevo|que|como|donde|quien|cuant[oa]s?|cuando|cual|esas?|las?|los?|todos?|a|y|o|hasta)\b/.test(name) ||
+      /\b(?:factur\w*|clientes?|presupuestos?|gastos?|iva|irpf|horas?|pendientes?|cobradas?|vencidas?|mas|menos)\b/.test(name) ||
+      /\b(?:anos?|mes(?:es)?|trimestres?|semanas?|dias?|ayer|hoy|manana|(?:19|20)\d{2})\b/.test(name) ||
+      name.split(' ').some(word => months.includes(word))) return null
+  return { cliente: client }
+}
+
+export function reportContinuation(question: string) {
+  return fragment(question) !== null
+}
+
+// Keep explicit follow-ups available to the native interpreter for combined
+// filters. A complete question after "ahora" starts a separate report.
 export function followUp(question: string) {
-  return /^[¿¡\s]*(?:y|ahora|de esas|solo (?:las|los))\b/.test(normalize(question))
+  const text = normalize(question).replace(/^[¿¡\s]*/, '')
+  if (/^(?:y )?(?:ahora,? )?[¿¡ ]*(?:hola|adios|tu|gracias|ayuda|que tal|buen[oa]s?|de nada|de acuerdo)\b/.test(text)) return false
+  if (/^ahora[, ¿¡]+(?:cuanto|quiero|lista|busca|muestrame|dime|dame|crea|haz|prepara)\b/.test(text)) return false
+  return /^(?:y|ahora|de esas|solo (?:las|los))\b/.test(text)
 }
 
 export function refineQuestion(question: string, next: Intent, previous?: Intent): Intent {
-  if (!followUp(question)) return next
+  if (!followUp(question) && !(previous && reportContinuation(question))) return next
   if (!previous) {
     if (/^[¿¡\s]*(?:ahora|solo)\b/.test(normalize(question))) return next
     throw Error('Empieza con una consulta completa para poder concretar después.')
   }
-  const text = normalize(question)
+  const text = normalize(question).replace(/["«“][^"»”]+["»”]/g, '')
   const allDates = /\b(?:todas las fechas|siempre|todo el historial)\b/.test(text)
   const allClients = /\btodos los clientes\b/.test(text)
   const allStates = /\btodos los estados\b/.test(text)
@@ -100,8 +156,11 @@ export function refineQuestion(question: string, next: Intent, previous?: Intent
 }
 
 export async function consult(id: string, question: string, signal: AbortSignal, previous?: Intent) {
-  const parsed = await request(id, 'query', question, intent, signal)
-  const currencies = mentionedCurrencies(question)
+  signal.throwIfAborted()
+  const change = previous && !followUp(question) ? fragment(question) : null
+  const parsed = change ? intent.parse({ accion: previous?.accion === 'total' ? 'total' : 'list', cliente: '', estado: 'all', periodo: 'all',
+    mes: null, anio: null, minimo: null, ...change }) : await request(id, 'query', question, intent, signal)
+  const currencies = change?.cliente ? [] : mentionedCurrencies(question)
   if (currencies.length > 1) throw Error('Consulta una moneda o deja el importe sin moneda para ver los totales por separado.')
   const query = refineQuestion(question, { ...parsed, moneda: currencies[0] }, previous)
   const { from, to } = dates(query)

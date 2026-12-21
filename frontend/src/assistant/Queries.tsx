@@ -1,184 +1,217 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
-import { invoicesAPI } from '../services/api'
-import { formatCurrency as money, formatDate } from '../utils'
-import { downloadFile } from '../utils/download'
+import { ArrowUp, Building2, ChartColumn, Lightbulb, LockKeyhole, Pencil, Sparkles, Square, SquarePen } from 'lucide-react'
+import ChatWelcome from './ChatWelcome'
 import CompareYears from './CompareYears'
 import { comparisonYears, type ComparisonYears } from './comparison'
-import { followUp, singleCustomer } from './reports'
+import { followUp, reportContinuation, singleCustomer } from './reports'
 import { respond, type Chat, type Reply, type ReportAnswer } from './conversation'
+import { draftQuestion, type Proposal as DraftReply } from './draftTurns'
+import type { Exchange } from './dialogue'
 import Proposal from './Proposal'
+import SalesAnswer from './SalesAnswer'
 import LookupAnswer from './LookupAnswer'
 import RepeatPlan from './RepeatPlan'
 import RecurringPlan from './RecurringPlan'
 
-const examples = [
-  'Busca al cliente Taller Norte', 'Factura número 28', 'Presupuestos abiertos', 'Próximas programaciones',
-]
+type Entry = { id: number; question: string; reply: Reply | { type: 'error'; text: string } | { type: 'compare'; years?: ComparisonYears } }
+type Context = { report?: ReportAnswer; proposal?: DraftReply; taxId?: string; recent?: Exchange[] }
+type Props = { profileId: string; profileName?: string; currency?: string; chat?: Chat }
 
-const chatExamples = [...examples, 'IVA de este trimestre', 'Resultado contable de este año',
-  'Gastos sin contabilizar', 'Movimientos sin conciliar',
-  'Repite la última factura de Taller Norte', 'Prepara las facturas recurrentes del próximo mes']
-
-type Entry = { id: number; reply: Reply }
-
-function Result({ answer }: { answer: ReportAnswer }) {
-  const { question, filters, data, query, metric } = answer
-  const { items, totals, ranking } = data
-  const requested = question.toLowerCase().match(/\b(\d{1,2}|cinco|diez) (?:mejores|principales) clientes\b/)?.[1]
-    ?? question.toLowerCase().match(/\btop\s+(\d{1,2})\b/)?.[1]
-  const [limit, setLimit] = useState(query.accion === 'ranking' && requested
-    ? requested === 'cinco' ? 5 : requested === 'diez' ? 10 : Number(requested) || 20 : 20)
-  const [busy, setBusy] = useState(false)
-  const [error, fail] = useState('')
-  const customer = singleCustomer(items)
-  const ranked = new Map<string, typeof ranking>()
-  if (query.accion === 'ranking') {
-    for (const row of ranking) {
-      if (!ranked.has(row.currency)) ranked.set(row.currency, [])
-      ranked.get(row.currency)!.push(row)
-    }
+function nextContext(previous: Context, question: string, reply: Reply): Context {
+  switch (reply.type) {
+    case 'message':
+      if (reply.reset) return {}
+      return { ...previous, recent: [...(previous.recent ?? []).slice(-3), { user: question, assistant: reply.text }] }
+    case 'report': return { report: reply.report, taxId: singleCustomer(reply.report.data.items)?.taxId }
+    case 'lookup': return { taxId: reply.result.customerTaxId }
+    case 'proposal': return { proposal: reply }
+    default: return {}
   }
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => { mounted.current = false }
-  }, [])
-
-  async function download() {
-    if (!customer || busy) return
-    setBusy(true)
-    fail('')
-    try {
-      const result = await invoicesAPI.downloadZip(items.map(item => item.id), customer.name, customer.taxId)
-      if (result.data.type !== 'application/zip' || !result.data.size) throw Error()
-      if (mounted.current) downloadFile(result.data, decodeURIComponent(result.headers['x-archive-name'] || 'facturas.zip'))
-    } catch { fail('No se pudo preparar el ZIP. Revisa la selección en Facturas.') }
-    finally { setBusy(false) }
-  }
-  return <section className="ai-answer">
-    <h2>{question}</h2>
-    <p>{filters}</p>
-    <span className="ai-metric">{metric.label}</span>
-    <div role="status">{items.length ? totals.map(t =>
-      <strong key={t.currency}>{money(t.amount, t.currency)} · {t.count} {t.count === 1 ? 'factura' : 'facturas'}</strong>) : 'No hay facturas con estos filtros.'}</div>
-    {query.estado !== 'all' && <p>Según el estado actual de cada factura y su fecha de emisión. Los importes incluyen la factura completa, incluso si hay pagos parciales.</p>}
-    {Array.from(ranked, ([currency, rows]) => <section key={currency}>
-      <h3>Clientes por facturación en {currency}</h3>
-      <ol>{rows.slice(0, limit).map((r, i) =>
-        <li key={i}>{i + 1}. {r.client.name} · {r.count} facturas · {money(r.amount, r.currency)}</li>)}</ol>
-    </section>)}
-    {query.accion !== 'ranking' && items.slice(0, limit).map(row =>
-      <Link to={'/invoices/' + row.id} key={row.id}>
-        <span>{row.number} · {row.client.name}</span><span>{formatDate(row.issueDate)} · {row.status === 'paid' ? 'Cobrada' : 'Pendiente'}</span>
-        <b>{money(row[metric.field]!, row.currency)}</b>
-      </Link>)}
-    {(query.accion === 'ranking' ? [...ranked.values()].some(rows => rows.length > limit) : limit < items.length) &&
-      <button className="prefs-btn" onClick={() => setLimit(limit + 20)}>Ver más</button>}
-    {customer ? <button className="prefs-btn" disabled={busy} onClick={download}>
-      {busy ? 'Preparando…' : 'Descargar ZIP de ' + customer.name}</button> :
-      query.accion === 'zip' && <p>Para preparar un ZIP, filtra por un único cliente.</p>}
-    {error && <p role="alert">{error}</p>}
-  </section>
 }
 
-export default function Queries({ profileId, chat }: { profileId: string; chat?: Chat }) {
+function Answer({ reply, profileId, chat, active }: { reply: Entry['reply']; profileId: string; chat?: Chat; active: boolean }) {
+  switch (reply.type) {
+    case 'error': return <p role="alert">{reply.text}</p>
+    case 'message': return <p className="ai-text">{reply.text}</p>
+    case 'compare': return <CompareYears profileId={profileId} initial={reply.years} />
+    case 'report': return <SalesAnswer answer={reply.report} />
+    case 'lookup': return <LookupAnswer result={reply.result} />
+    case 'calendar': return chat && <RecurringPlan question={reply.question} profile={chat.profile} />
+    case 'repeat': return chat && <RepeatPlan reply={reply} chat={chat} />
+    case 'proposal': return <>
+      <p className="ai-text">{draftQuestion(reply)}</p>
+      {active && chat && <Proposal chat={chat} reply={reply} />}
+    </>
+  }
+}
+
+const examples = ['Busca al cliente Taller Norte', 'Factura número 28', 'Presupuestos abiertos', 'Próximas programaciones']
+const ideas = [...examples, 'Resultado contable de este año', 'Gastos sin contabilizar', 'Movimientos sin conciliar',
+  'Repite la última factura de Taller Norte', '¿Cómo descargo las facturas de un cliente?']
+
+export default function Queries({ profileId, profileName, currency, chat }: Props) {
   const [question, setQuestion] = useState('')
+  const [history, setHistory] = useState<Entry[]>([])
+  const [pending, setPending] = useState('')
+  const [examplesOpen, toggleExamples] = useState(false)
+  const [context, setContext] = useState<Context>({})
   const counter = useRef(0)
-  const [comparison, resetComparison] = useState(0)
-  const [compare, setCompare] = useState(false)
-  const [years, setYears] = useState<ComparisonYears>()
-  const [answers, remember] = useState<Entry[]>([])
-  const [previousTaxId, setPreviousTaxId] = useState<string>()
-  const [context, setContext] = useState<ReportAnswer>()
-  const [busy, setBusy] = useState(false)
-  const [error, fail] = useState('')
+  const field = useRef<HTMLTextAreaElement>(null)
+  const feed = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true)
   const job = useRef<AbortController>()
+  const latest = history[history.length - 1]
+  const report = context.report
+  const comparing = latest?.reply.type === 'compare'
   useEffect(() => () => job.current?.abort(), [])
-  async function ask() {
-    if (!question.trim() || busy) return
-    const annual = comparisonYears(question)
-    if (annual) {
-      resetComparison(value => value + 1)
-      setYears(annual)
-      setPreviousTaxId(undefined)
-      setContext(undefined)
-      setCompare(true)
-      setQuestion('')
-      fail('')
-      return
+  useLayoutEffect(() => {
+    const box = feed.current
+    if (!box || typeof ResizeObserver === 'undefined') return
+    // Keep the latest proposal visible as the window or composer resizes,
+    // unless the reader has scrolled back to an earlier message.
+    const observer = new ResizeObserver(() => {
+      if (box.clientHeight && atBottom.current) box.scrollTop = box.scrollHeight
+    })
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    const box = feed.current
+    const turn = box?.lastElementChild
+    if (box && turn && (pending || latest)) {
+      // Keep short replies at the bottom, but show long reports from the start.
+      box.scrollTop += turn.getBoundingClientRect().top - box.getBoundingClientRect().top - 14
+      atBottom.current = box.scrollHeight - box.clientHeight - box.scrollTop < 2
     }
+  }, [latest, pending])
+  useLayoutEffect(() => {
+    const input = field.current
+    if (!input) return
+    input.style.height = 'auto'
+    input.style.height = Math.min(input.scrollHeight, 142) + 'px'
+  }, [question])
+
+  function compose(value: string) {
+    setQuestion(value)
+    toggleExamples(false)
+    field.current?.focus()
+  }
+
+  function add(text: string, reply: Entry['reply']) {
+    const entry = { question: text, reply, id: ++counter.current }
+    setHistory(items => [...items.slice(-19), entry])
+  }
+
+  function compare(text: string, years?: ComparisonYears) {
+    if (comparing && !years) setHistory(items => items.slice(0, -1))
+    else add(text, { type: 'compare', years })
+    setContext({})
+    compose('')
+  }
+
+  function stop() {
+    job.current?.abort()
+    job.current = undefined
+    compose(pending)
+    setPending('')
+  }
+
+  async function ask() {
+    const text = question.trim()
+    if (!text || job.current) return
+    const annual = comparisonYears(text)
+    if (annual) return compare(text, annual)
     const controller = new AbortController()
     job.current = controller
-    setBusy(true)
-    fail('')
+    setPending(text)
+    compose('')
     try {
-      const reply = await respond(profileId, question.trim(), controller.signal, context?.query, chat?.profile, previousTaxId)
-      if (!controller.signal.aborted) {
-        setCompare(false)
-        const entry = { reply, id: ++counter.current }
-        const taxId = reply.type === 'lookup' ? reply.result.customerTaxId
-          : reply.type === 'report' ? singleCustomer(reply.report.data.items)?.taxId : undefined
-        setPreviousTaxId(taxId)
-        setContext(reply.type === 'report' ? reply.report : undefined)
-        remember(history => [entry, ...history.slice(0, 4)])
-        setQuestion('')
-      }
+      const reply = await respond(profileId, text, controller.signal, report?.query, chat?.profile, context.taxId, context)
+      if (controller.signal.aborted) return
+      setContext(nextContext(context, text, reply))
+      add(text, reply)
     } catch (reason) {
-      if (!controller.signal.aborted) setPreviousTaxId(undefined)
-      if (!controller.signal.aborted) fail(reason instanceof Error && !isAxiosError(reason)
-        ? reason.message : 'No se pudo completar la consulta. Vuelve a intentarlo.')
-    } finally { if (!controller.signal.aborted) setBusy(false) }
+      if (controller.signal.aborted) return
+      const message = reason instanceof Error && !isAxiosError(reason)
+        ? reason.message : 'No se pudo completar la consulta. Vuelve a intentarlo.'
+      setContext(current => ({ ...current, taxId: undefined }))
+      add(text, { type: 'error', text: message })
+    } finally {
+      if (job.current === controller) {
+        job.current = undefined
+        setPending('')
+        field.current?.focus()
+      }
+    }
   }
-  return <>
-    <form onSubmit={event => { event.preventDefault(); void ask() }}>
-      <label>{chat ? '¿Qué quieres consultar o preparar?' : 'Pregunta por fechas de emisión, importes, clientes o cobros'}
-        <textarea value={question} maxLength={4000} placeholder={chat ? 'Prepara un presupuesto para Taller Norte por 850 € de diseño' : '¿Cuánto he facturado este trimestre?'}
-          onChange={event => setQuestion(event.target.value)} disabled={busy}
-          onKeyDown={event => { if (event.key === 'Enter' && event.metaKey) { event.preventDefault(); void ask() } }} />
-      </label>
-      {!question && <div className="ai-examples" aria-label="Ejemplos de consulta">
-        {(chat ? chatExamples : examples).map(example => <button key={example} type="button" disabled={busy}
-          onClick={() => setQuestion(example)}>{example}</button>)}
+
+  return <div className="ai-room">
+    <div className="ai-thread" ref={feed} role="log" aria-label="Conversación" aria-live="polite"
+      onScroll={({ currentTarget: box }) => {
+        if (box.clientHeight) atBottom.current = box.scrollHeight - box.clientHeight - box.scrollTop < 2
+      }}>
+      {!history.length && !pending && <ChatWelcome chat={!!chat} choose={compose} />}
+      {history.map(({ id, question: message, reply }) => <div key={id} className="ai-turn">
+        <div className="ai-mine">
+          <button title="Editar y volver a preguntar" aria-label="Editar mensaje" disabled={!!pending}
+            onClick={() => compose(message)}><Pencil size={14} /></button>
+          <div>{message}</div>
+        </div>
+        <div className="ai-response">
+          <span className="ai-avatar"><Sparkles size={17} /></span>
+          <div>
+            <b className="ai-speaker">Facturamas</b>
+            <Answer reply={reply} chat={chat} profileId={profileId} active={reply === context.proposal} />
+            {reply.type === 'error' && <button className="ai-retry" disabled={!!pending}
+              onClick={() => compose(message)}>Reformular mensaje</button>}
+          </div>
+        </div>
+      </div>)}
+      {pending && <div className="ai-turn">
+        <div className="ai-mine"><div>{pending}</div></div>
+        <div className="ai-response"><span className="ai-avatar"><Sparkles size={17} /></span>
+          <span className="ai-thinking" role="status">Pensando en este Mac<span>…</span></span>
+        </div>
       </div>}
-      <footer>
-        <span>{context ? 'Puedes continuar con «¿Y en noviembre?» o hacer otra pregunta completa.'
-          : chat ? 'Consulta tus ventas o prepara una factura, un presupuesto o una programación.'
-            : 'Prueba a preguntar por un cliente, un periodo o el importe sin IVA.'}</span>
-        {busy ? <button type="button" className="prefs-btn" onClick={() => { job.current?.abort(); setBusy(false) }}>Cancelar</button> :
-          <button type="submit" className="prefs-btn primary" disabled={!question.trim()}>{chat ? 'Enviar' : 'Consultar'}</button>}
-      </footer>
-      {chat && previousTaxId && /\b(?:este|ese|dicho|mismo) cliente\b/i.test(question) &&
-        <p className="ai-context">Cliente de la última consulta · NIF {previousTaxId}</p>}
-      {context && followUp(question) && <p className="ai-context">Partiré de la última consulta · {context.metric.label} · {context.filters}</p>}
-      {busy && <p role="status">{chat ? 'Interpretando en este Mac…' : 'Consultando…'}</p>}
-      {error && <p role="alert">{error}</p>}
-    </form>
-    <div className="ai-actions">
-      <button className="prefs-btn" aria-expanded={compare} disabled={busy}
-        onClick={() => {
-          setYears(undefined)
-          setPreviousTaxId(undefined)
-          setContext(undefined)
-          setCompare(!compare)
-        }}>{compare ? 'Cerrar comparación' : 'Comparar años'}</button>
-      {(answers.length > 0 || compare) && <button disabled={busy} onClick={() => {
-        remember([])
-        setCompare(false)
-        setYears(undefined)
-        setPreviousTaxId(undefined)
-        setContext(undefined)
-        fail('')
-        setQuestion('')
-      }}>Limpiar conversación</button>}
     </div>
-    {compare && <CompareYears key={comparison} profileId={profileId} initial={years} />}
-    {answers.map(({ id, reply }) => reply.type === 'report'
-      ? <Result key={id} answer={reply.report} />
-      : reply.type === 'lookup' ? <LookupAnswer key={id} question={reply.question} result={reply.result} />
-      : reply.type === 'calendar' ? chat && <RecurringPlan key={id} question={reply.question} profile={chat.profile} />
-      : reply.type === 'repeat' ? chat && <RepeatPlan key={id} reply={reply} chat={chat} />
-      : chat && <Proposal key={id} chat={chat} reply={reply} />)}
-  </>
+    <div className="ai-dock">
+      {examplesOpen && <div className="ai-examples" aria-label="Ejemplos de consulta">
+        {(chat ? ideas : examples).map(example => <button key={example} type="button" onClick={() => compose(example)}>{example}</button>)}
+      </div>}
+      {chat && context.taxId && /\b(?:este|ese|dicho|mismo) cliente\b/i.test(question) &&
+        <p className="ai-context">Cliente de la última consulta · NIF {context.taxId}</p>}
+      {report && (followUp(question) || reportContinuation(question)) &&
+        <p className="ai-context">Última consulta · {report.metric.label} · {report.filters}</p>}
+      <form className="ai-composer" onSubmit={event => { event.preventDefault(); void ask() }}>
+        <textarea ref={field} aria-label="Mensaje" rows={1} value={question} maxLength={4000}
+          placeholder={chat ? 'Escribe un mensaje…' : 'Pregunta por facturas, clientes o cobros…'}
+          onChange={event => setQuestion(event.target.value)} readOnly={!!pending}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void ask() }
+            if (event.key === 'Escape') { if (pending) stop(); else toggleExamples(false) }
+          }} />
+        <div className="ai-tools">
+          <button type="button" disabled={!!pending} aria-expanded={examplesOpen}
+            onClick={() => toggleExamples(!examplesOpen)}><Lightbulb size={15} />Ejemplos</button>
+          <button type="button" aria-expanded={comparing} disabled={!!pending}
+            onClick={() => compare('Comparar años')}><ChartColumn size={15} />{comparing ? 'Cerrar comparación' : 'Comparar años'}</button>
+          {!!history.length && <button type="button" disabled={!!pending}
+            onClick={() => { setHistory([]); setContext({}); compose('') }} title="Limpiar conversación">
+            <SquarePen size={15} /><span>Limpiar conversación</span>
+          </button>}
+          {pending ? <button className="ai-send" type="button" onClick={stop} title="Cancelar">
+            <Square fill="currentColor" size={14} /><span className="sr-only">Cancelar</span>
+          </button> : <button className="ai-send" type="submit" disabled={!question.trim()} title="Enviar con Intro">
+            <ArrowUp size={21} strokeWidth={2.2} /><span className="sr-only">{chat ? 'Enviar' : 'Consultar'}</span>
+          </button>}
+        </div>
+      </form>
+      <footer className="ai-foot">
+        <span><Building2 size={13} />{profileName || chat?.profile.name} · {currency || chat?.profile.defaultCurrency || 'EUR'}</span>
+        <span><LockKeyhole size={12} />Apple Intelligence · Procesamiento local</span>
+      </footer>
+    </div>
+  </div>
 }

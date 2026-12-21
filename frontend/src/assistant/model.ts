@@ -20,7 +20,7 @@ export type AssistantDraft = z.infer<typeof draftSchema> & {
   repeat?: { number: string; lines: InvoiceLine[]; billingUnit: BillingUnit; currency: string }
 }
 export type DraftKind = 'invoices' | 'budgets' | 'invoice-schedules'
-export type Task = 'status' | 'route' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
+export type Task = 'status' | 'route' | 'chat' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
 export type AssistantMode = DraftKind | 'query' | 'chat'
 export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
 

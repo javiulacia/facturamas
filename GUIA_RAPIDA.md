@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.0.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.1.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.0.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.1.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -91,9 +91,21 @@ Un precio cerrado se propone como **Servicio**. Para facturar por horas indica l
 
 ## Chat del asistente
 
-Abre **Asistente → Chat**. Escribe una petición y pulsa **Enviar** o **⌘ Intro**. Puedes pasar de «Prepara un presupuesto para Taller Norte por 850 € de diseño» a «¿Cuánto he facturado este mes?» en la misma pestaña. También puedes indicar «Prepara una factura de mantenimiento por 500 € para Taller Norte cada día 1».
+Abre **Asistente → Chat** y escribe «hola» o «¿qué puedes hacer?». También puedes elegir una tarjeta y editar el ejemplo antes de enviarlo. **Intro** envía el mensaje y **Mayús + Intro** añade una línea. Pulsa el lápiz de un mensaje para volver a usarlo. **Cancelar** detiene la respuesta y recupera lo que habías escrito.
 
-El chat identifica la tarea en este Mac y muestra una propuesta con los datos que haya entendido. Pulsa **Revisar** para abrir el formulario. Si la interpretación es incorrecta, reformula la petición o elige uno de los modos específicos. El chat no envía, guarda, cobra ni borra documentos. **Cancelar** detiene la solicitud. **Limpiar conversación** retira las respuestas de esa pestaña.
+### Crear una factura en varios mensajes
+
+1. Escribe «Quiero hacer una factura». El asistente te pregunta por los datos que falten.
+2. Responde en mensajes separados con «Taller Norte», «soporte», «8 horas» y «65». Al pedirte la tarifa por hora, interpreta «65» en la moneda del perfil. Para un servicio a precio cerrado puedes indicar «precio fijo 500».
+3. Corrige el borrador con «mejor 6 horas» o añade «pago a 30 días». Comprueba la propuesta **Sin guardar** y pulsa **Revisar factura**. Confirma los datos e impuestos en el formulario. El chat no emite ni envía documentos.
+
+También puedes describir el trabajo de una vez con «Prepara un presupuesto para Taller Norte por 850 € de diseño». Para una programación indica la frecuencia, por ejemplo «Prepara una factura de mantenimiento por 500 € para Taller Norte cada día 1». Para empezar con otro cliente, pulsa **Limpiar conversación** y pide un borrador nuevo.
+
+### Preguntar y continuar
+
+Prueba «¿Cómo descargo las facturas de un cliente?» y continúa con «¿Y si son varias?». Para trabajar con tus cifras, pregunta «¿Cuánto he facturado este mes?» y concreta el periodo o el estado en otro mensaje. Revisa los filtros que aparecen junto a la respuesta.
+
+La pestaña muestra hasta 20 intercambios en memoria. Al cambiar de modo o de perfil, cerrar la pestaña o pulsar **Limpiar conversación**, se descarta ese historial. Para la ayuda, el modelo local puede recibir hasta cuatro intercambios recientes de conversación general, dentro del límite de 4.000 caracteres junto con la pregunta. La aplicación no incorpora las filas de informes ni las fichas del perfil a ese contexto.
 
 ## Repetir una factura en varios pasos
 
@@ -143,13 +155,13 @@ Estas consultas utilizan los libros del perfil completo. Se avisa si faltan oper
 
 ## Consultas de facturación
 
-En **Asistente → Consultar facturas** puedes preguntar «¿Cuánto facturé sin IVA a Taller Norte en octubre de 2025?» y continuar con «¿Y en noviembre?» o «¿Y solo las pendientes?». La pestaña conserva los filtros anteriores que no cambies en la continuación. Una pregunta independiente como «¿Cuánto me deben?» inicia otra consulta. Comprueba los filtros y el tipo de importe encima de cada resultado.
+En **Asistente → Consultar facturas** puedes preguntar «¿Cuánto facturé sin IVA a Taller Norte en octubre de 2025?» y continuar con «en noviembre» o «las pendientes». La pestaña conserva los filtros anteriores que no cambies en la continuación. Una pregunta independiente como «¿Cuánto me deben?» inicia otra consulta. Comprueba los filtros y el tipo de importe encima de cada resultado.
 
 - El periodo corresponde a la fecha de emisión. Puedes usar «entre enero y marzo de 2025», «cuarto trimestre de 2025», «4T de 2025» o «lo que va de año». Una consulta nueva con un mes sin año usa el año actual.
 - Por defecto se suma el total final de las facturas por moneda, con IVA y después de retenciones. Para contrastar el **Resumen**, pregunta «¿Cuánto he facturado sin IVA este trimestre?». También puedes pedir la cuota de IVA de ventas o las retenciones por separado. Si indicas una moneda, por ejemplo «facturas de más de 500 €», solo verás facturas de esa moneda.
 - Los cobros se clasifican por el estado actual de las facturas. Se suma el importe completo de cada una. Para consultar el saldo tras cobros parciales, usa **Cobros y pagos**. El IVA de ventas tampoco incluye el IVA deducible de compras.
 - El filtro de cliente busca parte del nombre o NIF. Si el nombre se parece a un mes, escríbelo entre comillas. Abre una fila para consultar el documento o pulsa **Descargar ZIP** si todas las filas son del mismo cliente.
-- La pestaña conserva las últimas cinco respuestas en memoria hasta que salgas del modo de consulta o pulses **Limpiar conversación**. Repite la pregunta para actualizar los datos.
+- La pestaña conserva las últimas 20 respuestas en memoria hasta que salgas del modo de consulta o pulses **Limpiar conversación**. Repite la pregunta para actualizar los datos.
 
 ## Digitalizar gastos
 
