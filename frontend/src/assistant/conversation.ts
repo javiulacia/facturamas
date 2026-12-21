@@ -10,8 +10,9 @@ import type { Profile, Invoice } from '../types'
 import { checkCurrency, draftSchema, request, type AssistantDraft, type DraftKind } from './model'
 import { scheduleDraft, scheduleRule } from './schedule'
 import { converse, type Dialogue } from './dialogue'
-import { continueDraft, type Proposal } from './draftTurns'
-import { consult, followUp, reportContinuation, type Intent } from './reports'
+import type { Proposal } from './draftTurns'
+import { editProposal } from './editProposal'
+import { consult, followUp, reportContinuation, salesFilter, type Intent } from './reports'
 
 export type Chat = { profile: Profile; review: (kind: DraftKind, draft: AssistantDraft) => void }
 export type ReportAnswer = Awaited<ReturnType<typeof consult>>
@@ -26,6 +27,8 @@ export type Reply =
   | { type: 'repeat'; question: string; sources: Invoice[] }
   | { type: 'lookup'; question: string; result: Lookup; quarter?: QuarterContext; pendingList?: Thread['pendingList']; retainReport?: boolean }
   | { type: 'report'; report: ReportAnswer }
+  | { type: 'undo' }
+  | { type: 'client-change'; cliente: string }
   | { type: 'proposal'; kind: DraftKind; draft: AssistantDraft }
 
 const clarify = '¿Quieres consultar facturas o preparar una factura, un presupuesto o una programación? Indica una sola tarea o elige el modo arriba.'
@@ -60,6 +63,10 @@ export async function respond(id: string, question: string, signal: AbortSignal,
   // The model requests an operation. The local adapter must independently
   // validate its arguments before it is allowed to read any profile data.
   const text = question.trim()
+  if ('edit' in decision && decision.edit === 'undo') {
+    if (thread.proposal?.kind === decision.mode) return { type: 'undo' }
+    throw Error('Esta conversación no tiene un cambio de borrador que se pueda deshacer.')
+  }
   const continuation = previous && reportContinuation(text)
   if (previous) {
     const result = await compareSales(id, text, signal, previous, decision.mode)
@@ -84,20 +91,32 @@ export async function respond(id: string, question: string, signal: AbortSignal,
       return { type: 'repeat', question, sources: await invoiceSources(profile, text, signal, previousTaxId) }
     }
     if (isRecurringPlan(text)) return { type: 'calendar', question: text }
+    if (thread.proposal) {
+      const change = await editProposal(profile, thread.proposal, text, signal, decision.mode)
+      if (change) return change
+    }
+    if (decision.mode === 'clarify' && decision.text?.endsWith('?')) {
+      checkAction(text)
+      return { type: 'message', text: decision.text }
+    }
     if (decision.mode === 'chat') return { type: 'message', text: decision.text }
     if (accountingTool(text)) {
       const tool = accountingIntent(text)
       return { type: 'lookup', question, result: await runAccountingTool(id, text, signal),
         pendingList: tool === 'expense' || tool === 'bank' ? tool : undefined }
     }
+    if (decision.mode === 'accounting' && salesFilter(text)) {
+      checkAction(text)
+      return { type: 'report', report: await consult(id, text, signal) }
+    }
     if (decision.mode === 'compare' || decision.mode === 'accounting' || decision.mode === 'lookup') {
       throw Error('¿Qué dato quieres revisar? Indica el periodo o el nombre que falta para localizarlo.')
     }
-    const change = thread.proposal && continueDraft(profile, thread.proposal, text, signal)
-    if (change) return change
     const safe = checkAction(text)
     if (/\b(?:presupuesto|oferta)\b/.test(safe) && /\bfactura\b/.test(safe)) throw Error(clarify)
-    const kind = decision.mode
+    // A validated recurrence must never be offered as a one-off invoice.
+    const recurring = /\b(?:cada (?:dia \d+|mes|semana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|mensual(?:mente)?|semanal(?:mente)?|todos los meses|todas las semanas)\b/.test(safe)
+    const kind = decision.mode === 'invoices' && recurring ? 'invoice-schedules' : decision.mode
     if (kind === 'invoices' || kind === 'budgets' || kind === 'invoice-schedules') {
       return { type: 'proposal', kind, draft: await prepareDraft(profile, kind, text, signal) }
     }

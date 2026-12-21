@@ -72,7 +72,7 @@ async function fixture(request) {
 }
 
 app.whenReady().then(async () => {
-  const timer = setTimeout(() => app.exit(1), 130_000)
+  const timer = setTimeout(() => app.exit(1), 180_000)
   app.dock.hide()
   const win = new BrowserWindow({ show: false, webPreferences: {
     sandbox: true, contextIsolation: true, partition: 'assistant-test', preload: join(root, 'preload.cjs'),
@@ -149,6 +149,22 @@ app.whenReady().then(async () => {
     assert.deepEqual(writes, [])
     await clickVisible('Limpiar conversación')
     await until("!document.querySelector('.ai-turn')")
+    const draft = "document.querySelector('.ai-proposal')?.innerText"
+    await submit('A Taller Norte le dediqué ocho horas al soporte, a 65 la hora')
+    await until(draft + "?.includes('520,00')")
+    assert.match(await evaluate(draft), /Taller Norte/i)
+    assert.match(await evaluate(draft), /soporte/i)
+    await submit('Perdona, al final fueron seis')
+    await until(draft + "?.includes('390,00')")
+    await submit('Que sea presupuesto y dale 30 días de validez')
+    await until(draft + "?.includes('Validez de 30 días')")
+    assert.ok(await evaluate(draft + ".includes('390,00')"))
+    await clickVisible('Deshacer último cambio')
+    await until(draft + "?.includes('Revisar factura')")
+    assert.ok(await evaluate(draft + ".includes('390,00')"))
+    assert.deepEqual(writes, [])
+    await clickVisible('Limpiar conversación')
+    await until("!document.querySelector('.ai-turn')")
     await submit('Para Taller Norte, 8 horas de soporte a 65 euros la hora.')
     await until("!!document.querySelector('.ai-answer .primary')")
     assert.equal(await evaluate('location.pathname'), '/assistant')
@@ -204,7 +220,7 @@ app.whenReady().then(async () => {
     assert.ok(sourceReads.length > beforeRepeat)
     assert.ok(sourceReads.slice(beforeRepeat).every(id => id === profile.id))
     assert.deepEqual(writes, [])
-    console.log('PASS disponibilidad, saludo, borrador, base sin IVA, comparación de IVA entre ejercicios, seguimiento y repetición de dos líneas sin escrituras')
+    console.log('PASS disponibilidad, saludo, corrección a 390 €, validez, deshacer, borrador, base sin IVA, comparación de IVA entre ejercicios, seguimiento y repetición de dos líneas sin escrituras')
     app.exit(0)
   } catch (error) {
     console.error(error.message, await evaluate('document.body.innerText.slice(0, 900)'))

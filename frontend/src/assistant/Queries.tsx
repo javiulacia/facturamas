@@ -6,7 +6,8 @@ import CompareYears from './CompareYears'
 import { comparisonYears, type ComparisonYears } from './comparison'
 import { followUp, reportContinuation, singleCustomer } from './reports'
 import { respond, type Chat, type Reply, type ReportAnswer, type Thread } from './conversation'
-import { draftQuestion } from './draftTurns'
+import { changeClient } from './editProposal'
+import { draftQuestion, type Proposal as DraftProposal } from './draftTurns'
 import { closeChat } from './dialogue'
 import Proposal from './Proposal'
 import SalesAnswer from './SalesAnswer'
@@ -15,7 +16,7 @@ import RepeatPlan from './RepeatPlan'
 import RecurringPlan from './RecurringPlan'
 
 type Entry = { id: number; question: string; reply: Reply | { type: 'error'; text: string } | { type: 'compare'; years?: ComparisonYears } }
-type Context = Thread & { report?: ReportAnswer; taxId?: string }
+type Context = Thread & { undo?: DraftProposal; report?: ReportAnswer; taxId?: string }
 type Props = { profileId: string; profileName?: string; currency?: string; chat?: Chat }
 
 function nextContext(previous: Context, question: string, reply: Reply): Context {
@@ -28,16 +29,18 @@ function nextContext(previous: Context, question: string, reply: Reply): Context
       if (reply.retainReport) return previous
       return { focus: reply.quarter || reply.pendingList === 'expense' || reply.pendingList === 'bank' ? 'accounting' : 'lookup',
         quarter: reply.quarter, pendingList: reply.pendingList, taxId: reply.result.customerTaxId }
-    case 'proposal': return { focus: reply.kind, proposal: reply }
+    case 'client-change': return previous
+    case 'proposal': return { focus: reply.kind, proposal: reply, undo: previous.proposal }
     default: return {}
   }
 }
 
 type Selection = { taxId?: string; choose: (taxId: string) => void }
-function Answer({ reply, profileId, chat, active, selection }: {
-  reply: Entry['reply']; profileId: string; chat?: Chat; active: boolean; selection?: Selection
+function Answer({ reply, profileId, chat, selection }: {
+  reply: Entry['reply']; profileId: string; chat?: Chat; selection?: Selection
 }) {
   switch (reply.type) {
+    case 'undo': return null
     case 'error': return <p role="alert">{reply.text}</p>
     case 'message': return <p className="ai-text">{reply.text}</p>
     case 'compare': return <CompareYears profileId={profileId} initial={reply.years} />
@@ -45,10 +48,8 @@ function Answer({ reply, profileId, chat, active, selection }: {
     case 'lookup': return <LookupAnswer result={reply.result} selection={selection} />
     case 'calendar': return chat && <RecurringPlan question={reply.question} profile={chat.profile} />
     case 'repeat': return chat && <RepeatPlan reply={reply} chat={chat} />
-    case 'proposal': return <>
-      <p className="ai-text">{draftQuestion(reply)}</p>
-      {active && chat && <Proposal chat={chat} reply={reply} />}
-    </>
+    case 'client-change': return <p>¿Qué quieres conservar al cambiar a <strong>{reply.cliente}</strong>? El plazo se reiniciará.</p>
+    case 'proposal': return <p className="ai-text">{draftQuestion(reply)}</p>
   }
 }
 
@@ -123,6 +124,15 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
     setHistory(items => [...items.slice(-19), entry])
   }
 
+  function apply(label: string, proposal: DraftProposal, undo?: DraftProposal) {
+    if (job.current) return
+    if (session.current) closeChat(profileId, session.current)
+    session.current = undefined
+    setContext({ proposal, undo, focus: proposal.kind })
+    add(label, proposal)
+    field.current?.focus()
+  }
+
   function compare(text: string, years?: ComparisonYears) {
     if (comparing && !years) setHistory(items => items.slice(0, -1))
     else add(text, { type: 'compare', years })
@@ -153,6 +163,14 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
       const reply = await respond(profileId, text, controller.signal, report?.reference, chat?.profile, context.taxId,
         { ...context, session: session.current, onPartial: setPartial })
       if (controller.signal.aborted) return
+      if (reply.type === 'undo') {
+        if (!context.undo) throw Error('Ya estás en la primera versión disponible de esta propuesta.')
+        if (session.current) closeChat(profileId, session.current)
+        session.current = undefined
+        setContext({ proposal: context.undo, focus: context.undo.kind })
+        add(text, context.undo)
+        return
+      }
       setContext(nextContext(context, text, reply))
       add(text, reply)
     } catch (reason) {
@@ -186,13 +204,24 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
           <span className="ai-avatar"><Sparkles size={17} /></span>
           <div>
             <b className="ai-speaker">Facturamas</b>
-            <Answer reply={reply} chat={chat} profileId={profileId} active={reply === context.proposal}
+            <Answer reply={reply} chat={chat} profileId={profileId}
               selection={chat && id === latest.id && !pending ? {
                 taxId: context.taxId, choose: taxId => {
                   setContext(current => ({ ...current, taxId }))
                   field.current?.focus()
                 },
               } : undefined} />
+            {chat && context.proposal && id === latest.id && !pending && (
+              reply.type === 'client-change' ? <div className="ai-draft-actions">
+                <button className="prefs-btn" onClick={() => apply('Empezar sin conceptos',
+                  changeClient(context.proposal!, reply.cliente, false), context.proposal)}>Empezar sin conceptos</button>
+                <button className="prefs-btn" onClick={() => apply('Conservar conceptos y precios',
+                  changeClient(context.proposal!, reply.cliente, true), context.proposal)}>Conservar conceptos y precios</button>
+                <button className="prefs-btn" onClick={() => apply('Mantener cliente actual', context.proposal!, context.undo)}>Mantener cliente actual</button>
+              </div> : <Proposal chat={chat} reply={context.proposal} previous={context.undo}
+                undo={() => apply('Deshacer último cambio', context.undo!)}
+                select={draft => apply('Elegir cliente', { ...context.proposal!, draft }, context.proposal)} />
+            )}
             {reply.type === 'error' && <button className="ai-retry" disabled={!!pending}
               onClick={() => compose(message)}>Reformular mensaje</button>}
           </div>

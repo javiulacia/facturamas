@@ -105,6 +105,30 @@ private final class Dialogue {
         struct Choice: Decodable { let mode: String }
         let focus = turn.focus ?? lastMode ?? "ninguna"
         let context = Self.modes.contains(focus) ? focus : "ninguna"
+        if ["invoices", "budgets", "invoice-schedules"].contains(context) {
+            // A short answer may fill or correct a field. Do not mix pending
+            // document data into the model's general conversation transcript.
+            let edit: Choice = try await extract(turn.prompt, model: model, instructions: """
+                El usuario está preparando un borrador de facturación y responde ahora. Clasifica su mensaje.
+                dato: respuestas breves, nombres propios, descripciones de servicios técnicos o trabajos, cantidades, precios, tarifas, monedas o plazos. Incluye números solos, rectificaciones, sumas, descuentos y líneas nuevas.
+                factura: solicita una factura nueva o convertir la propuesta en factura.
+                presupuesto: pide presupuesto o convertir el borrador en presupuesto, aunque añada un plazo o una corrección.
+                programacion: pide preparar una emisión recurrente.
+                deshacer: revertir el último cambio en la propuesta sin indicar un nuevo valor.
+                otra: conversación, saludo, ayuda, pregunta de uso, consulta de datos reales o acción sobre documentos existentes.
+                """, schema: .init(name: "Seguimiento", properties: [
+                    .init(name: "mode", description: "dato para respuestas breves, nombres de empresa o trabajos y correcciones",
+                          schema: .init(name: "Modo", anyOf: ["dato", "factura", "presupuesto", "programacion", "deshacer", "otra"]))
+                ]))
+            switch edit.mode {
+            case "dato": return context
+            case "deshacer": return "undo"
+            case "factura": return "invoices"
+            case "presupuesto": return "budgets"
+            case "programacion": return "invoice-schedules"
+            default: break
+            }
+        }
         // Decide whether a tool is needed before exposing the list of tools.
         // Mixing help text and a long list of destinations biases short requests.
         struct Purpose: Decodable { let intent: String }
@@ -173,9 +197,9 @@ private final class Dialogue {
             query: consultar cifras de ventas, dinero pendiente, cobros o filtrar facturas existentes.
             invoices: pedir una factura nueva o describir un trabajo con horas o precio. Un saludo junto a una solicitud de factura es invoices.
             budgets: preparar una oferta, cotización o presupuesto nuevo.
-            invoice-schedules: propuesta de emisión periódica.
+            invoice-schedules: alta de una nueva programación con frecuencia explícita.
             repeat: repetir o copiar una factura existente.
-            calendar: previsión de las próximas emisiones.
+            calendar: prever las emisiones recurrentes de un periodo futuro o preparar una previsión mensual.
             lookup: localizar la ficha de cliente o una factura por número, listar programaciones o presupuestos.
             accounting: resumen del trimestre, situación del negocio, IVA, resultado contable, gastos o banco.
             compare: comparar periodos.
@@ -204,16 +228,23 @@ private final class Dialogue {
     }
 
     private func generate(_ turn: Turn) async throws -> [String: String] {
-        let mode = try await operation(turn)
+        let operation = try await operation(turn)
+        if operation == "undo", let focus = turn.focus ?? lastMode, ["invoices", "budgets"].contains(focus) {
+            return ["mode": focus, "edit": "undo"]
+        }
+        let mode = operation
         guard Self.modes.contains(mode) else { return ["mode": "clarify"] }
         lastMode = mode
-        if mode != "chat" { return ["mode": mode] }
+        if mode != "chat" && mode != "clarify" { return ["mode": mode] }
         if session == nil || turns >= 6 {
             session = restored()
             turns = 0
         }
         guard let session else { return ["mode": "clarify"] }
-        let stream = session.streamResponse(to: turn.prompt, options: GenerationOptions(temperature: 0, maximumResponseTokens: 192))
+        let input = mode == "clarify"
+            ? "Haz solo una pregunta breve para aclarar la intención. Si habla de cobrar un trabajo, pregunta si ya existe la factura o necesita hacer una. Mensaje del usuario: " + turn.prompt
+            : turn.prompt
+        let stream = session.streamResponse(to: input, options: GenerationOptions(temperature: 0, maximumResponseTokens: 192))
         var previous = ""
         var answer = ""
         for try await snapshot in stream {
@@ -221,14 +252,14 @@ private final class Dialogue {
             answer = text
             guard let end = text.lastIndex(where: { ".!?".contains($0) }) else { continue }
             let complete = String(text[...end]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if complete != previous && Self.safe(complete) {
+            if complete != previous && (mode == "chat" || complete.hasSuffix("?")) && Self.safe(complete) {
                 emit(["id": turn.id, "partial": complete])
                 previous = complete
             }
         }
         turns += 1
         let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Self.safe(text) else {
+        guard Self.safe(text), mode == "chat" || text.hasSuffix("?") else {
             self.session = nil
             return ["mode": "clarify"]
         }

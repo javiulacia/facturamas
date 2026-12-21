@@ -12,6 +12,7 @@ const adapter = apiClient.defaults.adapter
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   apiClient.defaults.adapter = adapter
   localStorage.clear()
   delete window.invoicesDesktop
@@ -20,7 +21,7 @@ afterEach(() => {
 function openChat(bridge: TurnBridge = async () => ({ mode: 'chat', text: 'Saludos desde tu Mac' })) {
   const assistantTurn = vi.fn(bridge)
   const assistantClose = vi.fn()
-  const assistant = vi.fn(async () => ({ cliente: '', concepto: '', precioHora: null, horas: null, vencimientoDias: null }))
+  const assistant = vi.fn(async (): Promise<unknown> => ({ cliente: '', concepto: '', precioHora: null, horas: null, vencimientoDias: null }))
   const review = vi.fn()
   const api = vi.fn().mockRejectedValue(Error('Unexpected request'))
   apiClient.defaults.adapter = api
@@ -130,4 +131,83 @@ it('discards the visible conversation and model context on clear and profile swi
   await say('¿Cómo creo una factura?')
   expect(assistantTurn.mock.calls[3][0]).toBe(other.id)
   expect(assistantTurn.mock.calls[3][4]).toEqual([])
+})
+
+it('keeps one editable preview, validates the client change and restores a multi-line quote in memory', async () => {
+  const { assistant, api, review } = openChat(async (_id, _session, _key, text) =>
+    text.startsWith('Perdona') ? { mode: 'chat', text: 'Entendido.' } : { mode: 'invoices' })
+  assistant.mockResolvedValueOnce({ cliente: 'Taller Norte', concepto: 'soporte', precioHora: 65, horas: 8, vencimientoDias: null })
+  await say('A Taller Norte le dediqué ocho horas al soporte, a 65 la hora')
+  await say('Perdona, al final fueron seis')
+  expect(screen.getByText(/^390,00/)).toBeTruthy()
+  await say('Que sea presupuesto y dale 30 días de validez')
+  expect(screen.getByText('Validez de 30 días')).toBeTruthy()
+  await say('Añade otra línea de 2 horas de diseño a 40 €/h')
+  expect(screen.getByText(/^470,00/)).toBeTruthy()
+  await say('Cambia el cliente a Taller Sur')
+  expect(screen.queryByRole('button', { name: 'Revisar presupuesto' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Empezar sin conceptos' }))
+  expect(screen.queryByText(/^470,00/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Deshacer último cambio' }))
+  expect(screen.getAllByLabelText('Borrador actual')).toHaveLength(1)
+  expect(screen.getByText(/^470,00/)).toBeTruthy()
+  await say('Cliente Taller Sur')
+  fireEvent.click(screen.getByRole('button', { name: 'Conservar conceptos y precios' }))
+  expect(screen.queryByText('Validez de 30 días')).toBeNull()
+  expect(review).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Revisar presupuesto' }))
+  expect(review).toHaveBeenCalledExactlyOnceWith('budgets', expect.objectContaining({
+    cliente: 'Taller Sur', prompt: '', vencimientoDias: null, lines: [
+      expect.objectContaining({ horas: 6, precioHora: 65 }), expect.objectContaining({ horas: 2, precioHora: 40 }),
+    ],
+  }))
+  expect(api).not.toHaveBeenCalled()
+})
+
+it('identifies homonyms only on demand and keeps the selected NIF out of the model', async () => {
+  const { assistant, assistantTurn, review, api } = openChat(async () => ({ mode: 'invoices' }))
+  assistant.mockResolvedValueOnce({ cliente: 'Taller Norte', concepto: 'soporte', precioHora: 65, horas: 8, vencimientoDias: null })
+  await say('Prepara una factura de soporte para Taller Norte por 8 horas a 65 €/h')
+  expect(api).not.toHaveBeenCalled()
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: ['UNO', 'DOS', 'OTRO'].map((taxId, i) => ({
+    name: 'Taller Norte', id: String(i), profileId: i === 2 ? other.id : profile.id, taxId,
+  })) })
+  fireEvent.click(screen.getByRole('button', { name: 'Comprobar cliente' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Elegir Taller Norte · DOS' }))
+  expect(get).toHaveBeenCalledWith('/clients', expect.objectContaining({ headers: { 'X-Profile-Id': profile.id } }))
+  await say('Súmale dos horas')
+  fireEvent.click(screen.getByRole('button', { name: 'Revisar factura' }))
+  expect(review).toHaveBeenCalledExactlyOnceWith('invoices', expect.objectContaining({ sourceTaxId: 'DOS', horas: 10 }))
+  expect(JSON.stringify(assistantTurn.mock.calls)).not.toContain('DOS')
+})
+
+it('accepts a quoted amount from a free-form amendment and rejects an invented one', async () => {
+  const { assistant, review } = openChat(async () => ({ mode: 'invoices' }))
+  assistant.mockResolvedValueOnce({ cliente: 'Taller Norte', concepto: 'soporte', precioHora: 65, horas: 8, vencimientoDias: null })
+    .mockResolvedValueOnce({ field: 'horas', change: 'replace', value: 'cinco' })
+    .mockResolvedValueOnce({ field: 'horas', change: 'replace', value: '9' })
+  await say('Prepara una factura de soporte para Taller Norte por 8 horas a 65 €/h')
+  const phrase = 'Tras revisar el parte me salen cinco horas en total'
+  await say(phrase)
+  expect(assistant).toHaveBeenLastCalledWith(profile.id, expect.any(String), 'amend', phrase)
+  expect(screen.getByText(/^325,00/)).toBeTruthy()
+  type('El parte correcto indica 19 horas en total')
+  fireEvent.keyDown(field(), { key: 'Enter' })
+  expect((await screen.findByRole('alert')).textContent).toContain('conservado')
+  fireEvent.click(screen.getByRole('button', { name: 'Revisar factura' }))
+  expect(review).toHaveBeenCalledExactlyOnceWith('invoices', expect.objectContaining({ horas: 5 }))
+})
+
+it('accepts a model request to undo only the last local change', async () => {
+  const { assistant, api, review } = openChat(async (_id, _session, _key, text) =>
+    text === 'Vuelve un paso atrás' ? { mode: 'budgets', edit: 'undo' } : { mode: 'budgets' })
+  assistant.mockResolvedValueOnce({ cliente: 'Taller Norte', concepto: 'soporte', precioHora: 65, horas: 8, vencimientoDias: null })
+  await say('Presupuesto para Taller Norte por 8 horas de soporte a 65 €/h')
+  await say('6 horas')
+  expect(screen.getByText(/^390,00/)).toBeTruthy()
+  await say('Vuelve un paso atrás')
+  expect(screen.getByText(/^520,00/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Deshacer último cambio' })).toBeNull()
+  expect(review).not.toHaveBeenCalled()
+  expect(api).not.toHaveBeenCalled()
 })

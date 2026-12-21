@@ -41,3 +41,20 @@ test('one session streams a greeting and follows download help without requestin
   assert.ok(snapshots.length)
   for (const { id, partial } of snapshots) assert.ok(results[id].text.startsWith(partial))
 })
+
+test('one session keeps a sale correction separate from a switch to an estimate', live, () => {
+  const { results } = conversation([
+    'hola',
+    'A Taller Norte le dediqué ocho horas al soporte, a 65 la hora',
+    'Perdona, al final fueron seis',
+    'Que sea presupuesto y dale 30 días de validez',
+  ])
+  assert.deepEqual(results.map(r => r.mode), ['chat', 'invoices', 'invoices', 'budgets'])
+})
+
+test('one session asks whether to issue or record a payment and continues with guidance', live, () => {
+  const { results } = conversation(['Buenas, acabo de empezar con esto', 'Tengo que cobrar un trabajo', '¿Qué datos me hacen falta?'])
+  assert.deepEqual(results.map(r => r.mode), ['chat', 'clarify', 'chat'])
+  assert.match(results[1].text, /factura.*\?/i)
+  assert.ok(results[2].text.trim())
+})

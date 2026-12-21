@@ -1,7 +1,7 @@
 import { LineWriting, PaymentReminder } from '../assistant/Writing'
 import { useTabStatus } from '../workspace/refresh'
 import type { AssistantDraft } from '../assistant/model'
-import { deadline, DocumentAssistant, initialLine, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
+import { deadline, DocumentAssistant, draftLineError, initialBilling, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
 import { useDocument } from '../hooks/useDocument'
 import LoadError from '../components/LoadError'
 import { DocumentErrors, TaxOptions } from '../components/DocumentFields'
@@ -36,9 +36,7 @@ function getDefaultInvoice(settings: Profile | null, draft?: AssistantDraft): In
     issueDate,
     dueDate: deadline(issueDate, draft?.vencimientoDias),
     status: 'issued',
-    billingUnit: draft?.repeat?.billingUnit ?? (draft?.precioFijo ? 'service' : 'hours'),
-    lines: draft?.repeat?.lines.map(line => ({ ...line })) ?? [initialLine(settings, draft)],
-    currency: draft?.repeat?.currency || settings?.defaultCurrency || 'EUR',
+    ...initialBilling(settings, draft),
     client: clientSnapshot(),
     notes: '',
   }
@@ -67,6 +65,7 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
   const isReadOnly = mode === 'view'
   const isEditing = mode === 'edit'
   const draft = mode === 'create' ? aiDraft : undefined
+  const draftError = draftLineError(draft)
   const autoDueDate = useRef(true)
   const issuanceKey = useRef<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -96,14 +95,14 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
   })
 
   const { clients, clientsFailed, reloadClients, clientSearch, setClientSearch } =
-    useDocumentClients(!isReadOnly, activeProfile?.id, draft, setValue)
+    useDocumentClients(!isReadOnly && !draftError, activeProfile?.id, draft, setValue)
   const { fields, append, remove } = useFieldArray({
     control,
     name: 'lines',
   })
 
   const values = watch()
-  useTabStatus(mode !== 'view' && (isDirty || !!draft), values.number)
+  useTabStatus(!draftError && mode !== 'view' && (isDirty || !!draft), values.number)
   const isServiceBilling = values.billingUnit === 'service'
   const { lines, totals, grandTotal } = previewDocument(values.lines, isServiceBilling, isCompanyProfile, isReadOnly ? values : undefined)
 
@@ -196,6 +195,7 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
     setClientSelectionError('')
   }
 
+  if (draftError) return <p role="alert">{draftError}</p>
   if (status === 'failed') return <LoadError name="la factura" retry={reload} />
   if (status === 'loading') {
     return <div className="text-center text-gray-500">Cargando factura...</div>

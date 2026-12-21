@@ -5,9 +5,9 @@ import { test } from 'node:test'
 const helper = process.env.FACTURAMAS_TEST_ASSISTANT
 const live = { skip: !helper || process.env.FACTURAMAS_TEST_MODEL !== '1' }
 
-function draft(prompt) {
+function draft(prompt, task = 'draft') {
   return JSON.parse(execFileSync(helper, [], {
-    input: JSON.stringify({ task: 'draft', prompt }), timeout: 60_000, maxBuffer: 32_768, encoding: 'utf8',
+    input: JSON.stringify({ task, prompt }), timeout: 60_000, maxBuffer: 32_768, encoding: 'utf8',
   }))
 }
 
@@ -15,6 +15,7 @@ test('hourly drafts work with colloquial phrases, abbreviations, fractions and r
   for (const [prompt, hours, rate] of [
     ['A Taller Norte le he hecho 3 horas y media de soporte a 50 €/h', 3.5, 50],
     ['Factura a Taller Norte 3h de soporte a 65€/h', 3, 65],
+    ['A Taller Norte le dediqué ocho horas al soporte, a 65 la hora', 8, 65],
     ['Para Taller Norte: 3,5 horas de soporte. Precio por hora de 70 €', 3.5, 70],
     ['Quiero presupuestar a Taller Norte diez horas de soporte a 55 euros la hora', 10, 55],
     ['Hice dos horas y media de soporte para Taller Norte. La tarifa es de 90 euros por hora', 2.5, 90],
@@ -26,6 +27,26 @@ test('hourly drafts work with colloquial phrases, abbreviations, fractions and r
     assert.equal(result.precioHora, rate, prompt)
     assert.equal(result.precioFijo, false, prompt)
     assert.equal(result.vencimientoDias, null, prompt)
+  }
+})
+
+test('amend proposes a literal change without calculating or inventing a quantity', live, () => {
+  for (const [prompt, field, value, change] of [
+    ['Perdona, al final fueron seis', 'horas', 'seis', 'replace'],
+    ['Súmale dos horas', 'horas', 'dos', 'add'],
+    ['Déjalo a 75,50 por hora', 'precioHora', '75,50', 'replace'],
+    ['El concepto debería decir soporte técnico', 'concepto', 'soporte técnico', 'replace'],
+    ['Ahora pon el vencimiento a 45 días', 'vencimientoDias', '45', 'replace'],
+    ['Me equivoqué, es para Sierra Verde', 'cliente', 'Sierra Verde', 'replace'],
+  ]) {
+    assert.deepEqual(draft(prompt, 'amend'), { field, value, change }, prompt)
+  }
+})
+
+test('amend abstains when a single change cannot be established', live, () => {
+  for (const prompt of ['Aplica un descuento', '¿Qué es una factura?', 'En realidad fueron 3 horas a 80 euros',
+    'Cambia el importe a -2,50', 'Resta 3 horas']) {
+    assert.deepEqual(draft(prompt, 'amend'), { field: 'unknown', value: '', change: 'replace' }, prompt)
   }
 })
 

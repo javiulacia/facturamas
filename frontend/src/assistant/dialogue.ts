@@ -9,8 +9,10 @@ export type Dialogue = { focus?: Focus; session?: string; recent?: Exchange[]; o
 const answer = z.string().trim().min(1).max(1600)
 const decision = z.union([
   z.object({ mode: z.literal('chat'), text: answer }),
-  z.object({ mode: z.enum(['query', 'invoices', 'budgets', 'invoice-schedules', 'lookup',
-    'accounting', 'repeat', 'calendar', 'compare', 'clarify']) }),
+  z.object({ mode: z.literal('clarify'), text: answer.optional() }),
+  z.object({ mode: z.enum(['invoices', 'budgets']), edit: z.literal('undo').optional() }),
+  z.object({ mode: z.enum(['query', 'invoice-schedules', 'lookup',
+    'accounting', 'repeat', 'calendar', 'compare']) }),
 ])
 
 // Send only conversational pairs, never profile metadata, rows, or draft fields.

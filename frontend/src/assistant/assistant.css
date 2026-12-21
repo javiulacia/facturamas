@@ -150,3 +150,11 @@
 }
 .ai-answer .ai-customer > :first-child { flex: 1 1 240px; display: grid; gap: 5px; }
 .ai-answer .ai-customer button[aria-pressed=true] { color: var(--accent-text); background: var(--accent-tint); }
+
+.ai-proposal [data-changed="true"] { color: #87bcff; box-shadow: inset 2px 0 #2f80ed; padding-left: 9px; }
+.ai-draft-line { display: grid; gap: 3px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ai-draft-line + .ai-draft-line { border-top: 1px solid var(--border, #393939); padding-top: 8px; }
+.ai-draft-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--border, #393939); padding-top: 12px; }
+.ai-draft-total b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.ai-draft-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ai-draft-actions button { display: inline-flex; gap: 5px; align-items: center; }

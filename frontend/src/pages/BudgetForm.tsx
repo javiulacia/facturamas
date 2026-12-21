@@ -1,7 +1,7 @@
 import { LineWriting } from '../assistant/Writing'
 import { useTabStatus } from '../workspace/refresh'
 import type { AssistantDraft } from '../assistant/model'
-import { deadline, DocumentAssistant, initialLine, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
+import { deadline, DocumentAssistant, draftLineError, initialBilling, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
 import { useDocument } from '../hooks/useDocument'
 import LoadError from '../components/LoadError'
 import { DocumentErrors, TaxOptions } from '../components/DocumentFields'
@@ -36,9 +36,7 @@ function getDefaultBudget(settings: Profile | null, draft?: AssistantDraft): Bud
     issueDate,
     validUntil: draft?.vencimientoDias == null ? '' : deadline(issueDate, draft.vencimientoDias),
     status: 'draft',
-    billingUnit: draft?.precioFijo ? 'service' : 'hours',
-    lines: [initialLine(settings, draft)],
-    currency: settings?.defaultCurrency || 'EUR',
+    ...initialBilling(settings, draft),
     client: clientSnapshot(),
     notes: '',
   }
@@ -74,6 +72,7 @@ export default function BudgetForm({ activeProfile, settings, mode, aiDraft, onA
   const isReadOnly = mode === 'view'
   const isEditing = mode === 'edit'
   const draft = mode === 'create' ? aiDraft : undefined
+  const draftError = draftLineError(draft)
   const autoValidity = useRef(draft?.vencimientoDias != null)
   const [saving, setSaving] = useState(false)
   const [converting, setConverting] = useState(false)
@@ -87,14 +86,14 @@ export default function BudgetForm({ activeProfile, settings, mode, aiDraft, onA
   })
 
   const { clients, clientsFailed, reloadClients, clientSearch, setClientSearch } =
-    useDocumentClients(!isReadOnly, activeProfile?.id, draft, setValue)
+    useDocumentClients(!isReadOnly && !draftError, activeProfile?.id, draft, setValue)
   const { fields, append, remove } = useFieldArray({
     control,
     name: 'lines',
   })
 
   const values = watch()
-  useTabStatus(mode !== 'view' && (isDirty || !!draft), values.number)
+  useTabStatus(!draftError && mode !== 'view' && (isDirty || !!draft), values.number)
   const isServiceBilling = values.billingUnit === 'service'
   const { lines, totals, grandTotal } = previewDocument(values.lines, isServiceBilling, isCompanyProfile, isReadOnly ? values : undefined)
 
@@ -197,6 +196,7 @@ export default function BudgetForm({ activeProfile, settings, mode, aiDraft, onA
     }
   }
 
+  if (draftError) return <p role="alert">{draftError}</p>
   if (status === 'failed') return <LoadError name="el presupuesto" retry={reload} />
   if (status === 'loading') {
     return <div className="text-center text-gray-500">Cargando presupuesto...</div>

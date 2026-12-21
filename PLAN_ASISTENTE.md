@@ -1,8 +1,8 @@
 # Plan de desarrollo del asistente de Facturamas
 
-**Propuesta para macOS · 21 de diciembre de 2026**
+**Plan y resultados para macOS · 21 de diciembre de 2026**
 
-Punto de partida [3.1.0, commit 0ef4db9](https://github.com/javiulacia/facturamas/tree/v3.1.0). Las versiones y los plazos siguientes son orientativos. Las mediciones realizadas figuran al final.
+Punto de partida [3.1.0, commit 0ef4db9](https://github.com/javiulacia/facturamas/tree/v3.1.0). Se entregaron las tres iteraciones en la serie 3.x. El calendario conserva la estimación original. Las mediciones y sus límites figuran al final.
 
 ## 1. Qué debería poder hacer el usuario
 
@@ -133,3 +133,11 @@ Cada fila usa el grupo de esa fase del [banco de conversaciones](tests/fixtures/
 |---|---:|---:|---:|---:|---:|
 | 3.2.0 | 60/60 | 30/30 | 60/60 | 18/18 | 2237 / 4018 |
 | 3.3.0 | 123/135 | 33/51 | 108/135 | 33/42 | 1028 / 1712 |
+| 3.4.0 | 69/75 | 54/63 | 60/75 | 12/21 | 1387 / 4223 |
+
+### Lectura de los resultados
+
+- **3.2.0.** Para las mismas 60 peticiones iniciales de conversación y ayuda, el proceso de la 3.1.0 acertó 54 y la sesión nueva acertó 60. El primer texto de ayuda tardó una mediana de 2281 ms y un p95 de 6891 ms en el conjunto de turnos que emitieron texto. La prueba incluye sesiones nuevas y carga concurrente. El objetivo en caliente de dos segundos sigue pendiente de medición aislada.
+- **3.3.0.** En las 51 peticiones iniciales con operaciones presentes desde 3.1.0, ambas versiones acertaron 42. Al comparar caso por caso, «quién me debe dinero» y «cuánto me han retenido» podían desviarse hacia contabilidad. La 3.4.0 contrasta estas peticiones con el intérprete de ventas y comprueba el filtro antes de leer importes. La lista de facturas pendientes muestra el importe del documento. Consulta **Cobros y pagos** para conocer el saldo tras pagos parciales.
+- **3.4.0.** Sobre las 66 peticiones iniciales de documentos comparables con 3.1.0, Swift pasó de 66 a 63 aciertos. La regresión afecta a una recurrencia interpretada como factura puntual. La aplicación comprueba la periodicidad antes de presentar la propuesta. El clasificador también confundió una previsión con un alta y perdió el tipo de documento en algunos turnos de tarifa, plazo o descuento. El chat valida la previsión, conserva el tipo al modificar una línea y pide concretar descuentos. La prueba de Electron con el modelo real verificó el cambio a seis horas, la base de 390 €, el paso a presupuesto y la opción de deshacer.
+- **Alcance.** La meta del 95 % de conversaciones resueltas de extremo a extremo sigue sin acreditarse. Los 10 casos de aislamiento y fallos se comprueban por separado y quedan fuera de las tasas de clasificación. Los casos reservados se midieron antes de revisar los errores. Tras analizar los fallos, sirven como pruebas de regresión. Una nueva estimación de generalización necesitará casos inéditos. Las mediciones de documentos corresponden a la sesión final, antes del ajuste independiente del intérprete de ventas. Se repitió una ejecución interrumpida por tiempos de espera. Las pruebas de modelo usan datos ficticios.

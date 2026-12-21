@@ -53,8 +53,11 @@ private func interpret(_ prompt: String, _ intent: Question) -> [String: Any] {
     let quoted = prompt.matches(of: #/["«“]([^"»”]+)["»”]/#)
     guard quoted.count <= 1 else { return clientError }
     let name = intent.cliente.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"«»“”")))
+    // A request for the set of debtors has no named customer. Match the
+    // complete filter so a named debtor never turns into a global report.
+    let debtors = text.contains(#/^[¿ ]*(?:(?:dime|muestrame|ensename) )?[¿ ]*(?:quien(?:es)?|que clientes) (?:me|nos) (?:deben?|adeudan?)(?: dinero)?[?!. ]*$/#)
     let genericDebt = text.contains(#/^[¿ ]*(?:cuanto|que) (?:dinero )?me (?:deben|adeudan)[?!. ]*$/#)
-    let empty = genericDebt || ["", "vacio", "ninguno", "null"].contains(folded(name))
+    let empty = debtors || genericDebt || ["", "vacio", "ninguno", "null"].contains(folded(name))
     let client = quoted.first.map { String($0.1) } ?? (empty ? "" : name)
     var filters = text
     if !client.isEmpty {
@@ -66,14 +69,14 @@ private func interpret(_ prompt: String, _ intent: Question) -> [String: Any] {
         filters.replaceSubrange(range, with: " ")
     }
     // A named debtor must never become a query about everyone.
-    if filters.contains(#/\b(?:me debe|me adeuda|factur(?:e|ado) a|del cliente|del nif) (?![ ?!.]|el |en |desde |este |durante |todos |mis |las? |los |la |mi )[\p{L}\d]/#)
+    if !debtors && filters.contains(#/\b(?:me debe|me adeuda|factur(?:e|ado) a|del cliente|del nif) (?![ ?!.]|el |en |desde |este |durante |todos |mis |las? |los |la |mi )[\p{L}\d]/#)
         || filters.contains(#/\b(?:facturas?|facturacion) (?:de|para) (?:taller|empresa|estudio|agencia|grupo|consultora)\b/#) {
         return clientError
     }
-    let ranking = filters.contains(#/\b(?:(?:mejores|principales) clientes|ranking|top|clientes que mas|clientes a los que mas|a quien (?:he )?factur\w* mas|clientes (?:me deben|tienen facturas))\b/#)
+    let ranking = debtors || filters.contains(#/\b(?:(?:mejores|principales) clientes|ranking|top|clientes que mas|clientes a los que mas|a quien (?:he )?factur\w* mas|clientes (?:me deben|tienen facturas))\b/#)
     let download = filters.contains(#/\b(?:descarg\w*|zip|pdf\w*)\b/#)
     let total = filters.contains(#/\b(?:cuanto|suma|total|importe|facturacion)\b/#)
-    let financial = filters.contains(#/\b(?:factur\w*|ventas?|vendido|clientes?|cobr\w*|pagad[ao]s?|me pagan|deben?|adeud\w*|deudas?|pendientes?|impagad\w*|vencid\w*|iva|irpf|retenciones?|base imponible)\b/#)
+    let financial = filters.contains(#/\b(?:factur\w*|ventas?|vendido|clientes?|cobr\w*|pagad[ao]s?|me pagan|deben?|adeud\w*|deudas?|pendientes?|impagad\w*|vencid\w*|iva|irpf|retencion(?:es)?|retenid[ao]s?|base imponible)\b/#)
     let continuation = filters.contains(#/^[¿¡ ]*(?:y|solo|ahora|de esas|(?:sacame|muestrame|ensename|dame) las (?:de|del))\b/#)
     let statusText = filters
         .replacing(#/\bno (?:(?:se|me|nos|las|los|lo) )*(?:(?:he|ha|han|hemos|estan?|estan siendo|hayan?|fueron) )?(?:sido )?(?:pagad[ao]s?|cobrad[ao]s?|abonad[ao]s?|pagan|cobran)\b/#, with: "pendiente")
@@ -98,7 +101,7 @@ private func interpret(_ prompt: String, _ intent: Question) -> [String: Any] {
     let base = filters.contains(#/\b(?:(?:sin (?:contar |incluir |sumar |aplicar |tener en cuenta )?|excluyendo |antes de |quitando |descontando )(?:el |los )?(?:iva|impuestos)|bases? imponibles?|iva excluido)\b/#)
     let gross = filters.contains(#/\b(?:(?:con|incluyendo|incluido) (?:el |los )?(?:iva|impuestos)|iva incluido|total final)\b/#)
     let vat = !base && !gross && filters.contains(#/\biva\b/#)
-    let withholding = filters.contains(#/\b(?:retencion(?:es)?|irpf)\b/#)
+    let withholding = filters.contains(#/\b(?:retencion(?:es)?|retenid[ao]s?|irpf)\b/#)
     guard [base, gross, vat, withholding].filter({ $0 }).count <= 1,
           !filters.contains(#/\b(?:con y sin|sin y con|sin (?:irpf|retencion\w*)|iva (?:a pagar|a ingresar)|porcentaje|tipo de iva|beneficio|margen|net[oa]s?)\b/#)
     else { return ["error": "Pregunta por un solo importe cada vez, por ejemplo base, cuota de IVA, retenciones o total final."] }

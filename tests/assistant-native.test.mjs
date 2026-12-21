@@ -177,3 +177,16 @@ test('the local chat handles a greeting and follows a short conversation about t
     assert.ok(result.text.length <= 1600)
   }
 })
+
+test('sales distinguish a debtor ranking, a named customer and withheld amounts', live, () => {
+  const pending = request({ task: 'query', prompt: 'Dime quién me debe dinero' })
+  assert.equal(pending.accion, 'ranking')
+  assert.equal(pending.cliente, '')
+  assert.equal(pending.estado, 'issued')
+  const retained = request({ task: 'query', prompt: '¿Cuánto me han retenido en las facturas de este año?' })
+  assert.equal(retained.metrica, 'withholding')
+  assert.equal(retained.periodo, 'year')
+  const named = request({ task: 'query', prompt: '¿Cuánto me debe «Taller Norte»?' })
+  assert.equal(named.cliente, 'Taller Norte')
+  assert.equal(named.estado, 'issued')
+})

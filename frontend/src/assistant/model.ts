@@ -12,15 +12,17 @@ export const draftSchema = z.object({
   precioFijo: z.boolean().optional(),
   vencimientoDias: z.number().int().min(0).max(3650).nullable(),
 }).refine(data => !data.precioFijo || (data.horas == null && data.precioHora != null))
+export type DraftLine = Pick<z.infer<typeof draftSchema>, 'concepto' | 'horas' | 'precioHora' | 'precioFijo'>
 export type AssistantDraft = z.infer<typeof draftSchema> & {
   prompt: string
+  lines?: DraftLine[]
   schedule?: ScheduleRule
   // Set only from an explicitly selected local record, never by the model.
   sourceTaxId?: string
   repeat?: { number: string; lines: InvoiceLine[]; billingUnit: BillingUnit; currency: string }
 }
 export type DraftKind = 'invoices' | 'budgets' | 'invoice-schedules'
-export type Task = 'status' | 'route' | 'chat' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
+export type Task = 'status' | 'route' | 'chat' | 'amend' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
 export type AssistantMode = DraftKind | 'query' | 'chat'
 export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
 

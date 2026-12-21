@@ -74,7 +74,10 @@ function conversation(child, remove) {
     const result = message.result
     if (text(result?.error, 1600)) return close({ error: result.error })
     if (!modes.has(result?.mode) || (result.mode === 'chat' && !text(result.text, 1600))) return close(failed)
-    finish(result.mode === 'chat' ? { mode: result.mode, text: result.text } : { mode: result.mode })
+    const answer = { mode: result.mode }
+    if (['chat', 'clarify'].includes(result.mode) && text(result.text, 1600)) answer.text = result.text
+    if (['invoices', 'budgets'].includes(result.mode) && result.edit === 'undo') answer.edit = 'undo'
+    finish(answer)
   }
 
   function fail() { close(failed) }
@@ -181,7 +184,7 @@ export function createAssistant({ origin, current, executable, run = runAssistan
         jobs.get(job)?.abort()
         return {}
       }
-      if (!['status', 'route', 'chat', 'draft', 'query', 'expense', 'rewrite', 'reminder'].includes(task) || typeof prompt !== 'string' || prompt.length > (task === 'expense' ? 8 * 1024 * 1024 : 4000) ||
+      if (!['status', 'route', 'chat', 'amend', 'draft', 'query', 'expense', 'rewrite', 'reminder'].includes(task) || typeof prompt !== 'string' || prompt.length > (task === 'expense' ? 8 * 1024 * 1024 : 4000) ||
           (task !== 'status' && !prompt.trim())) return { error: 'Solicitud no válida.' }
       if (jobs.has(job) || load() >= (task === 'status' ? 4 : 3)) return busy
       const controller = new AbortController()

@@ -247,6 +247,16 @@ export async function readSales(id: string, query: Intent, signal: AbortSignal) 
   } : report
 }
 
+// Ask for a second, structured interpretation only when the accounting
+// router received an explicit sales question. Confirm the metric/status
+// before any read so that a default amount cannot answer another question.
+export function salesFilter(question: string) {
+  const text = normalize(question).replace(/[¿?!.]/g, '').trim()
+  if (/^(?:(?:dime|muestrame|ensename) )?(?:quien(?:es)?|que clientes) (?:me|nos) (?:deben?|adeudan?)(?: dinero)?$/.test(text)) return 'debtors'
+  if (/\b(?:retencion(?:es)?|retenid[ao]s?|irpf)\b/.test(text) && /\b(?:facturas?|ventas?)\b/.test(text)
+    && !/\b(?:compras?|gastos?|recibidas?|proveedores?)\b/.test(text)) return 'withholding'
+}
+
 export async function consult(id: string, question: string, signal: AbortSignal, previous?: Intent) {
   signal.throwIfAborted()
   if (previous?.resolved && previous.resolved.profileId !== id) throw Error('Perfil incorrecto.')
@@ -262,6 +272,13 @@ export async function consult(id: string, question: string, signal: AbortSignal,
     parsed = intent.parse({ accion: previous?.accion === 'total' ? 'total' : 'list', cliente: '', estado: 'all', periodo: 'all',
       mes: null, anio: null, minimo: null, ...change })
   } else parsed = await request(id, 'query', question, intent, signal)
+  const filter = salesFilter(question)
+  if (filter === 'withholding' && parsed.metrica !== 'withholding') {
+    throw Error('No he podido verificar las retenciones. Indica el periodo de las facturas emitidas.')
+  }
+  if (filter === 'debtors' && (parsed.estado !== 'issued' || parsed.cliente || parsed.accion !== 'ranking')) {
+    throw Error('No he podido verificar la lista de clientes con facturas pendientes.')
+  }
   const currencies = change?.cliente ? [] : mentionedCurrencies(question)
   if (currencies.length > 1) throw Error('Consulta una moneda o deja el importe sin moneda para ver los totales por separado.')
   const query = refineQuestion(question, { ...parsed, moneda: currencies[0] }, previous)

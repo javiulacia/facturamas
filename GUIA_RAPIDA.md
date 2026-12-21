@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.3.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.4.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.3.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.4.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -87,7 +87,7 @@ La base de datos se guarda en `~/Library/Application Support/Facturamas/`. Cada 
 3. Describe una línea en el orden que prefieras. Por ejemplo, «A Taller Norte le hice tres horas y media de soporte a 50 €/h» o «Hazme una factura de 1.250 € a Taller Norte por la web». Usa la moneda del perfil y precios sin IVA. Puedes añadir «pago a 30 días». Pulsa **Preparar borrador**.
 4. Comprueba el cliente, el concepto, las cantidades, las fechas y los impuestos. Si hay varias coincidencias o falta información, completa la ficha. Solo se guarda al confirmar el formulario.
 
-Un precio cerrado se propone como **Servicio**. Para facturar por horas indica la cantidad y la tarifa por hora. Si hay varias tarifas, añade las otras líneas en el formulario. Ante un importe con IVA incluido, el asistente pide que indiques la base. El modelo puede equivocarse. La frase permanece en memoria durante la revisión. El asistente local funciona sin claves de API ni servicios de IA externos.
+Un precio cerrado se propone como **Servicio**. Para facturar por horas indica la cantidad y la tarifa por hora. Si hay varias tarifas, añade las otras líneas en el formulario o por turnos en **Chat**. Ante un importe con IVA incluido, el asistente pide que indiques la base. El modelo puede equivocarse. La frase permanece en memoria durante la revisión. El asistente local funciona sin claves de API ni servicios de IA externos.
 
 ## Chat del asistente
 
@@ -99,9 +99,26 @@ Abre **Asistente → Chat** y escribe «hola» o «¿qué puedes hacer?». Tambi
 2. Responde en mensajes separados con «Taller Norte», «soporte», «8 horas» y «65». Al pedirte la tarifa por hora, interpreta «65» en la moneda del perfil. Para un servicio a precio cerrado puedes indicar «precio fijo 500».
 3. Corrige el borrador con «mejor 6 horas» o añade «pago a 30 días». Comprueba la propuesta **Sin guardar** y pulsa **Revisar factura**. Confirma los datos e impuestos en el formulario. El chat no emite ni envía documentos.
 
-También puedes describir el trabajo de una vez con «Prepara un presupuesto para Taller Norte por 850 € de diseño». Para una programación indica la frecuencia, por ejemplo «Prepara una factura de mantenimiento por 500 € para Taller Norte cada día 1». Para empezar con otro cliente, pulsa **Limpiar conversación** y pide un borrador nuevo.
+También puedes describir el trabajo de una vez con «Prepara un presupuesto para Taller Norte por 850 € de diseño». Para una programación indica la frecuencia, por ejemplo «Prepara una factura de mantenimiento por 500 € para Taller Norte cada día 1».
+
+### Corregir una propuesta sin empezar de nuevo
+
+| Tu mensaje | Qué comprobar en la propuesta |
+|---|---|
+| A Taller Norte le dediqué ocho horas al soporte, a 65 la hora | Ocho horas de soporte y 520 € de base en un perfil en euros. |
+| Perdona, al final fueron seis | Seis horas a 65 €, con una base de 390 €. |
+| Que sea presupuesto y dale 30 días de validez | El presupuesto mantiene el cliente, el concepto y la base. La validez se calcula desde la fecha de emisión. |
+
+Pulsa **Deshacer último cambio** o pide que deshaga el último cambio para restaurar el estado anterior de la propuesta. El azul señala los datos modificados. Los importes se expresan sin IVA y en la moneda del perfil. **Revisar presupuesto** o **Revisar factura** abre el formulario para comprobar los datos antes de guardar.
+
+- Para sumar en lugar de sustituir, escribe «Súmale dos horas». Si el documento tiene varias líneas, indica cuál quieres corregir, por ejemplo «Línea 2: 4 horas».
+- Añade una línea cada vez con «Añade otra línea de 2 horas de diseño a 40 €/h». Todas las líneas del documento deben usar la misma unidad. Para un descuento, confirma el precio final sin IVA en el formulario.
+- Pulsa **Comprobar cliente** si hay varias fichas con el mismo nombre. Elige por NIF o completa la selección en el formulario. Para cambiar el destinatario, escribe «Cambia el cliente a Taller Sur». Elige si quieres conservar los conceptos y sus precios o empezar sin ellos. Al cambiar de cliente se reinicia el plazo.
+- Para dejar atrás la propuesta y empezar de cero, pulsa **Limpiar conversación**. Los cambios sin guardar pertenecen a la pestaña. Los controles de historial de facturación y de repetición requieren una petición expresa.
 
 ### Preguntar y continuar
+
+Para ver clientes con facturas pendientes, prueba «Dime quién me debe dinero». El listado suma importes de facturas. Para comprobar saldos tras pagos parciales, abre **Cobros y pagos**. Si preguntas cuánto te han retenido en las facturas del año, comprueba que la respuesta indica **Retenciones** y el periodo adecuado.
 
 Prueba «¿Cómo descargo las facturas de un cliente?» y continúa con «¿Y si son varias?». Para trabajar con tus cifras, pregunta «¿Cuánto he facturado este mes?» y concreta el periodo o el estado en otro mensaje. Revisa los filtros que aparecen junto a la respuesta.
 

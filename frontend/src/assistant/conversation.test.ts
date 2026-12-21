@@ -105,3 +105,37 @@ it('only restores bounded conversational context without draft or profile inform
   expect(window.invoicesDesktop?.assistantTurn).toHaveBeenCalledWith(
     profile.id, expect.any(String), expect.any(String), question, [recent[1]], expect.any(Function), undefined)
 })
+
+it('checks recurring terms even when the model suggests a single invoice', async () => {
+  bridge('invoices')
+  const result = await respond(profile.id!, 'Prepara una factura mensual de 80 euros para Taller Norte cada día 1', signal, undefined, profile)
+  expect(result).toMatchObject({ type: 'proposal', kind: 'invoice-schedules',
+    draft: { schedule: { frequency: 'monthly', interval: 1, servicePrice: 80 } } })
+})
+
+it('keeps the payment clarification from the model without requesting invoices', async () => {
+  const assistant = bridge('clarify')
+  const text = '¿Ya tienes una factura o necesitas prepararla?'
+  window.invoicesDesktop!.assistantTurn = async () => ({ mode: 'clarify', text })
+  expect(await respond(profile.id!, 'Tengo que cobrar un trabajo', signal, undefined, profile)).toEqual({ type: 'message', text })
+  expect(assistant).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['Dime quién me debe dinero', { estado: 'issued', accion: 'ranking' }],
+  ['¿Cuánto me han retenido en las facturas de este año?', { metrica: 'withholding', periodo: 'year' }],
+])('checks the sales filter before reading a misrouted accounting request: %s', async (question, fields) => {
+  bridge('accounting')
+  const { apiClient } = await import('../services/api')
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [], totals: [], ranking: [] } })
+  try {
+    const defaults = { estado: 'all', periodo: 'all', accion: 'total', cliente: '', minimo: null, mes: null, anio: null }
+    window.invoicesDesktop!.assistant = async () => defaults
+    await expect(respond(profile.id!, question, signal, undefined, profile)).rejects.toThrow('verificar')
+    expect(get).not.toHaveBeenCalled()
+    window.invoicesDesktop!.assistant = async () => ({ ...defaults, ...fields })
+    const answer = await respond(profile.id!, question, signal, undefined, profile)
+    expect(answer).toMatchObject({ type: 'report', report: { query: fields } })
+    expect(get.mock.calls[0][0]).toBe('/reports/invoices')
+  } finally { get.mockRestore() }
+})

@@ -5,6 +5,8 @@ import { apiClient } from '../services/api'
 import { TabContext } from '../workspace/refresh'
 import type { AssistantDraft } from '../assistant/model'
 import type { Client, Profile } from '../types'
+import { formatCurrency } from '../utils'
+import { newLine } from '../utils/billing'
 import InvoiceForm from './InvoiceForm'
 import BudgetForm from './BudgetForm'
 
@@ -32,9 +34,11 @@ afterEach(() => {
 
 function openForm(Form: typeof InvoiceForm, aiDraft?: AssistantDraft, clients: Client[] = [client]) {
   const write = vi.fn()
+  const reads = vi.fn()
   const report = vi.fn()
   const onAssistant = vi.fn()
   apiClient.defaults.adapter = async config => {
+    if (config.method === 'get') reads(config.url, config.headers.get('X-Profile-Id'))
     const data = config.url === '/clients' && config.method === 'get' ? clients : write(JSON.parse(config.data))
     return { data, status: 200, statusText: 'OK', headers: {}, config }
   }
@@ -43,7 +47,7 @@ function openForm(Form: typeof InvoiceForm, aiDraft?: AssistantDraft, clients: C
       <Form mode="create" activeProfile={profile} settings={profile} aiDraft={aiDraft} onAssistant={onAssistant} />
     </TabContext.Provider>
   </MemoryRouter>)
-  return { write, report, onAssistant }
+  return { write, reads, report, onAssistant }
 }
 
 const field = (name: string) => document.querySelector<HTMLInputElement>(`[name="${name}"]`)!
@@ -163,5 +167,96 @@ test('el historial identifica por NIF aunque el nombre haya cambiado', async () 
   const { write } = openForm(BudgetForm, { ...draft, sourceTaxId: client.taxId, cliente: 'Nombre anterior' })
   await screen.findByText(client.taxId)
   expect(field('client.id').value).toBe(client.id)
+  expect(write).not.toHaveBeenCalled()
+})
+
+test('el presupuesto conserva la corrección a seis horas, la base y los 30 días de validez sin reservar número', async () => {
+  const first = { concepto: 'Soporte', horas: 6, precioHora: 65 }
+  const { write, reads } = openForm(BudgetForm, { ...draft, ...first, lines: [first] })
+  await screen.findByText(client.taxId)
+  expect(field('lines.0.quantity').value).toBe('6')
+  expect(field('lines.0.unitPrice').value).toBe('65')
+  expect(document.body.textContent).toContain(formatCurrency(390))
+  const issue = Date.parse(field('issueDate').value)
+  expect(Date.parse(field('validUntil').value) - issue).toBe(30 * 86400000)
+  fireEvent.change(field('issueDate'), { target: { value: '2026-12-21' } })
+  expect(field('validUntil').value).toBe('2027-01-20')
+  expect(reads).toHaveBeenCalledExactlyOnceWith('/clients', profile.id)
+  expect(write).not.toHaveBeenCalled()
+})
+
+test.each(forms)('$action muestra todas las líneas corregidas y selecciona el homónimo indicado por NIF', async ({ Form, action, date }) => {
+  const other = { ...client, id: 'c'.repeat(24), taxId: 'B87654321' }
+  const first = { concepto: 'Soporte técnico', horas: 6, precioHora: 65 }
+  const second = { concepto: 'Diseño', horas: 1.5, precioHora: 42.25 }
+  const proposal = { ...draft, ...first, lines: [first, second], sourceTaxId: other.taxId }
+  const { write, reads } = openForm(Form, proposal, [client, other, { ...other, profileId: 'd'.repeat(24) }])
+  await screen.findByText(other.taxId)
+  expect(reads).toHaveBeenCalledExactlyOnceWith('/clients', profile.id)
+  expect(field('client.id').value).toBe(other.id)
+  expect(field('billingUnit').value).toBe('hours')
+  expect(screen.getAllByPlaceholderText('Descripción')).toHaveLength(2)
+  for (const [index, item] of proposal.lines.entries()) {
+    expect(field('lines.' + index + '.description').value).toBe(item.concepto)
+    expect(field('lines.' + index + '.quantity').value).toBe(String(item.horas))
+    expect(field('lines.' + index + '.unitPrice').value).toBe(String(item.precioHora))
+  }
+  expect(document.body.textContent).toContain(formatCurrency(453.38))
+  fireEvent.change(field('issueDate'), { target: { value: '2028-02-01' } })
+  expect(field(date).value).toBe('2028-03-02')
+  expect(write).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: action }))
+  await waitFor(() => expect(write).toHaveBeenCalledOnce())
+  expect(write.mock.calls[0][0]).toMatchObject({
+    client: { id: other.id, taxId: other.taxId }, [date]: '2028-03-02T00:00:00.000Z',
+    billingUnit: 'hours', currency: 'EUR',
+    lines: [
+      { description: first.concepto, quantity: 6, unitPrice: 65, vat: 10 },
+      { description: second.concepto, quantity: 1.5, unitPrice: 42.25, vat: 10 },
+    ],
+  })
+})
+
+test.each(forms)('$action conserva los importes de varios servicios independientes', async ({ Form, action }) => {
+  const first = { concepto: 'Consulta', horas: null, precioHora: 95.05, precioFijo: true }
+  const second = { ...first, concepto: 'Informe', precioHora: 125.8 }
+  const { write } = openForm(Form, { ...draft, ...first, lines: [first, second] })
+  await screen.findByText(client.taxId)
+  expect(field('billingUnit').value).toBe('service')
+  expect(field('lines.0.unitPrice').value).toBe('95.05')
+  expect(field('lines.1.unitPrice').value).toBe('125.8')
+  expect(document.body.textContent).toContain(formatCurrency(220.85))
+  expect(write).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: action }))
+  await waitFor(() => expect(write).toHaveBeenCalledOnce())
+  expect(write.mock.calls[0][0].lines).toMatchObject([
+    { description: 'Consulta', quantity: 1, unitPrice: 95.05 },
+    { description: 'Informe', quantity: 1, unitPrice: 125.8 },
+  ])
+})
+
+test.each(forms)('$action impide reinterpretar horas como servicios en un documento mixto', ({ Form, action }) => {
+  const service = { concepto: 'Informe', horas: null, precioHora: 108, precioFijo: true }
+  const { write, reads } = openForm(Form, { ...draft, ...service, lines: [service, draft] })
+  expect(screen.getByRole('alert').textContent).toContain('una sola unidad')
+  expect(screen.queryByRole('button', { name: action })).toBeNull()
+  expect(reads).not.toHaveBeenCalled()
+  expect(write).not.toHaveBeenCalled()
+})
+
+test('al repetir conserva unidad, precios e impuestos y permite editar la copia sin alterar el original', async () => {
+  const source = { ...newLine(profile), quantity: 3, description: 'Consultoría', unitPrice: 120, vat: 21 }
+  const { write } = openForm(InvoiceForm, {
+    ...draft, sourceTaxId: client.taxId, lines: [draft],
+    repeat: { number: 'D-00001', currency: 'EUR', billingUnit: 'days', lines: [source] },
+  })
+  await screen.findByText(client.taxId)
+  expect(field('billingUnit').value).toBe('days')
+  expect(field('lines.0.quantity').value).toBe('3')
+  expect(field('lines.0.unitPrice').value).toBe('120')
+  expect(field('lines.0.description').value).toBe('Consultoría')
+  expect(document.body.textContent).toContain(formatCurrency(435.6))
+  fireEvent.change(field('lines.0.unitPrice'), { target: { value: '150' } })
+  expect(source.unitPrice).toBe(120)
   expect(write).not.toHaveBeenCalled()
 })
