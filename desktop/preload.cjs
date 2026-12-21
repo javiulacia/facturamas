@@ -6,6 +6,12 @@ async function securityRequest(action, input) {
   return result.value
 }
 
+async function documentsRequest(action, profileId, input) {
+  const result = await ipcRenderer.invoke('documents:expenses', action, profileId, input)
+  if (!result.ok) throw new Error(result.error)
+  return result.value
+}
+
 function subscribe(channel, listener) {
   const receive = (_event, data) => listener(data)
   ipcRenderer.on(channel, receive)
@@ -33,6 +39,13 @@ contextBridge.exposeInMainWorld('invoicesDesktop', {
     lock: () => securityRequest('lock'),
     onChange: listener => subscribe('security:changed', listener),
     onLock: listener => subscribe('security:locked', listener),
+  },
+  documents: {
+    get: id => documentsRequest('get', id),
+    choose: (id, destination) => documentsRequest('choose', id, destination),
+    save: (id, input) => documentsRequest('save', id, input),
+    reveal: id => documentsRequest('reveal', id),
+    copy: (id, expenseId) => documentsRequest('copy', id, expenseId),
   },
   backups: {
     status: (id, refresh) => ipcRenderer.invoke('backups:icloud', refresh ? 'refresh' : 'get', id),

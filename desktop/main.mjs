@@ -2,6 +2,7 @@ import { createAssistantLinks } from './mac/assistant-links.mjs'
 import { createLocalServer } from './local-server.mjs'
 import { createMacWindow } from './mac/window.mjs'
 import { createAssistant } from './mac/assistant.mjs'
+import { createDocuments } from './mac/documents.mjs'
 import { createMacBackups } from './mac/backups.mjs'
 import { app, BrowserWindow, dialog, Menu, shell } from 'electron/main'
 import { spawn } from 'node:child_process'
@@ -33,6 +34,7 @@ const MAX_UPGRADE_BACKUPS = 5
 let mainWindow = null
 let macWindow = null
 let macBackups
+let documents
 const links = createAssistantLinks({ app, activate, origin: FRONTEND_URL, current: () => macWindow?.contents })
 const assistant = createAssistant({
   origin: FRONTEND_URL, current: () => macWindow?.contents,
@@ -370,7 +372,7 @@ function startMacServices(current) {
 function stopMacServices() {
   assistant.stop()
   macToken = undefined
-  const stopped = macBackups?.stop()
+  const stopped = Promise.all([macBackups?.stop(), documents?.stop()])
   macServices = macServices.then(() => stopped).then(shutdownServices).catch(error => {
     console.error('Error al cerrar los servicios locales:', error.message)
     app.exit(1)
@@ -528,6 +530,7 @@ function isInvoicePDF(target) {
 
 function configureWorkspace(contents) {
   macBackups.attach(contents, mainWindow)
+  documents.attach(contents, mainWindow)
   assistant.attach(contents)
   links.attach(contents)
   // Chromium adds the credential after the renderer has built its request.
@@ -581,12 +584,17 @@ async function createWindow() {
   }
 
   try {
+    documents ??= createDocuments({
+      app, dialog, shell, origin: FRONTEND_URL, api: API_ORIGIN,
+      instance: () => macInstance, token: () => macToken, current: () => macWindow?.contents,
+    })
     macBackups ??= createMacBackups({
       app, dialog, origin: FRONTEND_URL, api: API_HEALTH_URL,
       instance: () => macInstance, token: () => macToken, current: () => macWindow?.contents,
     })
     macWindow = createMacWindow({ options, url: FRONTEND_URL, start: startMacServices,
       stop: stopMacServices, menu: createMenu, configure: configureWorkspace, onUnlock: () => {
+        documents.start()
         macBackups.start()
         links.flush()
         macWindow?.contents?.send('facturamas:unlocked')

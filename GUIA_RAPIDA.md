@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.9.1, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.9.2, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.9.1 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.9.2 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -84,9 +84,26 @@ Para editar una ficha, pulsa su nombre o el lápiz. El formulario se abre en otr
 
 **Antes de guardar una programación**, revisa la primera emisión, el intervalo y el total estimado. La emisión automática está marcada por defecto e incluye las fechas pendientes. Desmárcala si quieres guardar la programación en pausa.
 
+## Elegir la carpeta de justificantes
+
+Abre el perfil que quieras configurar y entra en **Configuración → Gestión de datos → Justificantes de gastos**. Cada perfil tiene su propia subcarpeta, incluso si eliges el mismo destino para varios emisores.
+
+1. Elige **Disco local** o **iCloud Drive**. Por defecto, Facturamas usa el disco local. Si iCloud Drive aparece desactivado, comprueba su disponibilidad en el Mac y pulsa **Volver a comprobar**.
+2. Revisa la ruta propuesta. Para cambiarla, pulsa **Cambiar carpeta…** y elige o crea una carpeta en el destino seleccionado. Facturamas añade la subcarpeta del perfil. En la edición de la Mac App Store, pulsa **Elegir carpeta…** para autorizar iCloud Drive.
+3. Pulsa **Guardar ubicación** y después **Mostrar en Finder** para comprobar el destino. Si quieres recuperar la ruta inicial, pulsa **Usar carpeta predeterminada** cuando esté disponible y guarda el cambio.
+
+| Destino | Carpeta predeterminada de la distribución directa |
+| --- | --- |
+| Disco local | `~/Library/Application Support/Facturamas/Documentos/Gastos/Perfil-<id>` |
+| iCloud Drive | `iCloud Drive/Facturamas/Gastos/Perfil-<id>` |
+
+El cambio afecta a los [justificantes nuevos](#digitalizar-gastos) y a los que copies al reintentar una operación pendiente. Los archivos que ya se copiaron se quedan donde estaban. Si eliges iCloud Drive, puedes comprobar en Finder si macOS ha terminado de sincronizarlos.
+
 ## Guardar una copia y actualizar
 
 En **Configuración → Copias de seguridad**, pulsa **Descargar copia del perfil**. Repite el proceso con cada perfil. Para copias automáticas, activa **Programar copias** si tienes iCloud Drive disponible, elige la carpeta, la frecuencia y la hora y guarda la programación.
+
+El JSON v5 incluye los originales adjuntos a los gastos. La restauración recupera esos documentos en Facturamas y conserva los ajustes de carpetas del Mac de destino. Para obtener un archivo restaurado, descárgalo desde **Gastos**. La copia de un justificante en una carpeta es independiente de la copia de seguridad completa del perfil.
 
 La base de datos se guarda en `~/Library/Application Support/Facturamas/`. Cada actualización conserva los datos y la aplicación anterior. Para seguir el desarrollo desde `main`, consulta [cómo actualizar una instalación](README.md#actualizar-una-instalación).
 
@@ -99,6 +116,7 @@ La base de datos se guarda en `~/Library/Application Support/Facturamas/`. Cada 
 | El instalador no puede intercambiar las dos versiones | Comprueba los permisos de Aplicaciones y que el proyecto esté en el mismo volumen. |
 | Hay una cuenta atrás en la pantalla de bloqueo | Tras varios intentos incorrectos puedes esperar a que termine el plazo o desbloquear con macOS. |
 | El Llavero muestra un aviso de «Safe Storage» | Es una autorización independiente de macOS. El PIN o la contraseña de Facturamas solo sirven para desbloquear la aplicación. |
+| Un gasto muestra **Copia pendiente** | Comprueba los permisos, el espacio y la disponibilidad de la carpeta. Si hace falta, cambia la ubicación en **Gestión de datos**. Pulsa **Reintentar copia** en **Gastos**. El gasto y el adjunto ya están guardados en Facturamas. |
 | Los servicios locales no arrancan | Comprueba que otra instancia no esté usando los puertos 5174, 3001 o 27027. Mantén intacta la carpeta de datos. |
 
 ## Borradores con Apple Intelligence
@@ -226,11 +244,18 @@ En **Asistente → Consultar facturas** puedes preguntar «¿Cuánto facturé si
 
 ## Digitalizar gastos
 
-En **Gastos**, pulsa **Digitalizar con IA** o arrastra un único PDF, PNG o JPEG al recuadro. El límite es de 6 MiB, tres páginas para un PDF y 24 megapíxeles con un máximo de 8192 píxeles por lado para imágenes. Usa un documento por gasto.
+Puedes adjuntar un **PDF, PNG o JPEG de hasta 6 MiB** por gasto. Selecciona el perfil y abre **Gastos**.
 
-Comprueba el proveedor, el NIF, el número, la fecha, la moneda, la base, el IVA, el total y la categoría propuesta. Si faltan campos, complétalos antes de pulsar **Guardar**. También puedes cancelar la lectura o introducir el gasto manualmente.
+- **Entrada manual.** Pulsa **Nuevo gasto → Adjuntar justificante** o arrastra el archivo al formulario. Para añadir un archivo a un gasto editable, abre **Detalle**. Puedes hacerlo sin activar Apple Intelligence.
+- **Con Apple Intelligence.** Pulsa **Digitalizar con IA** o arrastra el archivo al recuadro de digitalización. El lector prepara un borrador con el original adjunto. Admite PDF de hasta tres páginas e imágenes de hasta 24 megapíxeles con un máximo de 8192 píxeles por lado.
 
-La digitalización conserva solo los campos que confirmas. Guarda el justificante original aparte. Los PDF existentes de copias restauradas siguen disponibles.
+Revisa el proveedor, el NIF, el número, la fecha, la moneda, la base, el IVA, el total y la categoría. Comprueba el nombre del archivo. Puedes pulsar **Cambiar archivo** o **Quitar selección** antes de guardar. Al cancelar el borrador se descarta la selección.
+
+Pulsa **Guardar**. Facturamas registra el gasto y su adjunto y copia el archivo en la [carpeta del perfil](#elegir-la-carpeta-de-justificantes). Si aparece **Copia pendiente**, revisa el destino y pulsa **Reintentar copia** en el mismo gasto.
+
+En la columna **Justificante**, pulsa **PDF**, **PNG** o **JPEG** para descargar el original desde Facturamas. Para reemplazarlo, abre **Detalle → Sustituir justificante** y guarda. Sustituir el justificante o eliminar el gasto conserva las copias que ya están en otras carpetas.
+
+Las digitalizaciones antiguas que solo guardaron los campos del gasto carecen del archivo original. Si aún lo tienes y el gasto admite edición, puedes adjuntarlo desde **Detalle**.
 
 ## Conciliación, análisis y programaciones
 

@@ -31,6 +31,12 @@ func RequestLimits() gin.HandlerFunc {
 			return
 		}
 		limit := int64(4 << 20)
+		if (c.Request.Method == http.MethodPost && c.FullPath() == "/api/expenses") ||
+			(c.Request.Method == http.MethodPut && c.FullPath() == "/api/expenses/:id") {
+			// A 6 MiB attachment expands to 8 MiB in JSON. The handler also
+			// limits the record metadata separately after removing the file.
+			limit += 8 << 20
+		}
 		if c.FullPath() == "/api/settings/import-backup" {
 			// Includes base64 attachments. Do not buffer the request in middleware.
 			limit = 512 << 20

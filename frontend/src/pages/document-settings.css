@@ -1,0 +1,32 @@
+.prefs-documents { margin-bottom: clamp(16px, 1.8cqi, 32px); }
+.prefs-documents fieldset { min-width: 0; }
+.documents-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.documents-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 7px;
+  background: var(--doc-raised);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-weight: 500;
+}
+.documents-options label:has(:disabled) { color: var(--doc-muted); cursor: default; }
+.documents-options label:hover:has(:enabled) { background: var(--doc-hover); }
+.documents-options label:has(:checked) { background: var(--accent-tint); border-color: var(--accent); }
+.documents-options label:has(:checked) svg { color: var(--accent-text); }
+.documents-options input { margin-left: auto; }
+.documents-offline { margin-top: 9px; }
+.prefs-documents .documents-offline p, .prefs-documents .prefs-actions p { margin-top: 0; }
+.prefs-documents .prefs-actions p { flex: 1; min-width: min(295px, 100%); }
+.prefs-documents .prefs-folder .prefs-row > span { min-width: min(230px, 100%); user-select: text; }
+.prefs-documents .prefs-actions { border-top: 1px solid var(--doc-line); padding-top: 16px; }
+@container prefs-panel (width < 400px) {
+  .documents-options { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+}

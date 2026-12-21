@@ -2,39 +2,14 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ScanLine } from 'lucide-react'
 import { expenseSchema, type ExpenseSuggestion } from './domain/expenses'
 import { request } from './native'
-
-const limit = 6 * 1024 * 1024
-const signatures = [
-  { type: 'application/pdf', prefix: '%PDF-' },
-  { type: 'image/png', prefix: '\x89PNG\r\n\x1a\n' },
-  { type: 'image/jpeg', prefix: '\xff\xd8\xff' },
-]
-
-function readFile(file: File, signal: AbortSignal) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    const abort = () => reader.abort()
-    signal.addEventListener('abort', abort, { once: true })
-    reader.onloadend = () => {
-      signal.removeEventListener('abort', abort)
-      if (typeof reader.result !== 'string') return reject(Error('No se pudo leer el archivo.'))
-      const data = reader.result.slice(reader.result.indexOf(',') + 1)
-      const header = atob(data.slice(0, 12))
-      if (!signatures.some(s => (!file.type || file.type === s.type) && header.startsWith(s.prefix))) {
-        return reject(Error('El contenido del archivo no corresponde a un PDF, PNG o JPEG.'))
-      }
-      resolve(data)
-    }
-    reader.readAsDataURL(file)
-  })
-}
+import { expenseFileTypes, readExpenseAttachment, type ExpenseAttachment } from '../utils/expenseAttachment'
 
 interface Props {
   profileId: string
   scanning: boolean
   disabled: boolean
   setScanning: (value: boolean) => void
-  review: (data: ExpenseSuggestion) => void
+  review: (data: ExpenseSuggestion, attachment: ExpenseAttachment) => void
 }
 
 export function ExpenseScanner({ profileId, scanning, disabled, setScanning, review }: Props) {
@@ -54,20 +29,14 @@ export function ExpenseScanner({ profileId, scanning, disabled, setScanning, rev
 
   async function scan(files: FileList | null) {
     if (disabled || job.current || !files?.length) return
-    const file = files[0]
-    if (files.length !== 1 || !file.size || file.size > limit ||
-        (file.type && !signatures.some(s => file.type === s.type))) {
-      setError('Elige un único archivo PDF, PNG o JPEG de hasta 6 MiB que contenga datos.')
-      return
-    }
     const controller = new AbortController()
     job.current = controller
     setScanning(true)
     setError('')
     try {
-      const data = await readFile(file, controller.signal)
-      const result = await request(profileId, 'expense', data, expenseSchema, controller.signal)
-      if (!controller.signal.aborted) review(result)
+      const attachment = await readExpenseAttachment(files, controller.signal)
+      const result = await request(profileId, 'expense', attachment.data, expenseSchema, controller.signal)
+      if (!controller.signal.aborted) review(result, attachment)
     } catch (reason) {
       if (!controller.signal.aborted) {
         setError(reason instanceof Error ? reason.message : 'No se pudo leer el documento. Puedes registrar el gasto manualmente.')
@@ -93,7 +62,7 @@ export function ExpenseScanner({ profileId, scanning, disabled, setScanning, rev
     }}
     className={'rounded-lg border border-dashed p-4 text-sm ' + (dragging ? 'bg-blue-50 border-blue-300' : 'bg-white')}>
     <input type="file" hidden ref={picker} disabled={disabled} aria-label="Justificante del gasto"
-      accept="application/pdf,image/png,image/jpeg" onChange={event => {
+      accept={expenseFileTypes} onChange={event => {
         void scan(event.currentTarget.files)
         event.currentTarget.value = ''
       }} />
@@ -108,7 +77,7 @@ export function ExpenseScanner({ profileId, scanning, disabled, setScanning, rev
         </button>
         <div>
           <p>Selecciona o arrastra aquí un PDF, PNG o JPEG de hasta 6 MiB.</p>
-          <p className="text-xs text-gray-500">El archivo se lee en este Mac. Solo se guardarán los campos que confirmes.</p>
+          <p className="text-xs text-gray-500">Se leerá en este Mac. El justificante se adjuntará al gasto cuando lo guardes.</p>
         </div>
       </>}
     </div>

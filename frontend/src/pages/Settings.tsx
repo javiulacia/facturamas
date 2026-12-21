@@ -14,6 +14,7 @@ import { AssistantSettings } from '../assistant/AssistantSettings'
 import CloudSchedule from './CloudSchedule'
 import ManualBackups from './ManualBackups'
 import SecuritySettings from './SecuritySettings'
+import DocumentSettings from './DocumentSettings'
 import './settings.css'
 
 const AccountingSettings = lazy(() => import('../accounting/AccountingSettings'))
@@ -86,6 +87,8 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
   const [accountingDirty, setAccountingDirty] = useState(false)
   const [scheduleDirty, setScheduleDirty] = useState(false)
   const [securityDirty, setSecurityDirty] = useState(false)
+  const [documentsDirty, setDocumentsDirty] = useState(false)
+  const documents = window.invoicesDesktop?.documents
   const security = window.invoicesDesktop?.security
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -94,7 +97,7 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
     resolver: formResolver<Settings>(SettingsSchema),
   })
 
-  useTabStatus(isDirty || scheduleDirty || accountingDirty || securityDirty)
+  useTabStatus(isDirty || scheduleDirty || accountingDirty || securityDirty || documentsDirty)
   useEffect(() => { if (settingsSection) setPage(settingsSection) }, [settingsSection])
 
   const applySettings = useCallback(({ data }: { data: Settings }) => {
@@ -141,7 +144,8 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
       {pages.map(({ key, name, Icon }) => (key !== 'security' || security) && <button key={key} aria-pressed={page === key} onClick={() => setPage(key)}>
         <Icon />{name}
         {((key === 'profile' && isDirty) || (key === 'backups' && scheduleDirty) ||
-          (key === 'accounting' && accountingDirty) || (key === 'security' && securityDirty)) && <i aria-label="Cambios sin guardar" />}
+          (key === 'accounting' && accountingDirty) || (key === 'security' && securityDirty) ||
+          (key === 'data' && documentsDirty)) && <i aria-label="Cambios sin guardar" />}
       </button>)}
     </nav>
 
@@ -213,6 +217,11 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
       <SecuritySettings api={security} visible={active && page === 'security'} onDirty={setSecurityDirty} />
     </div>}
     {page === 'ai' && <AssistantSettings profile={profile} />}
-    <div hidden={page !== 'data'}><DataActions profile={profile} /></div>
+    <div hidden={page !== 'data'}>
+      {documents && profile.id && (page === 'data' || documentsDirty) &&
+        <DocumentSettings key={profile.id} api={documents} profileId={profile.id}
+          visible={active && page === 'data'} onDirty={setDocumentsDirty} />}
+      <DataActions profile={profile} />
+    </div>
   </div>
 }

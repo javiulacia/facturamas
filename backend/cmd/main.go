@@ -118,10 +118,10 @@ func main() {
 	router.Use(middleware.RequestLimits())
 	var requests sync.RWMutex
 	router.Use(func(c *gin.Context) {
-		if macDesktop && c.FullPath() == "/api/settings/backup" {
+		path := c.FullPath()
+		if macDesktop && (path == "/api/settings/backup" || path == "/api/expenses/:id/pdf" || path == "/api/expenses/:id/copied") {
 			c.Header("X-Facturamas-Instance", os.Getenv("FACTURAMAS_MAC_INSTANCE"))
 		}
-		path := c.FullPath()
 		write := c.Request.Method != http.MethodGet || path == "/api/settings/backup"
 		if write {
 			requests.Lock()

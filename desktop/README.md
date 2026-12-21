@@ -55,6 +55,24 @@ Para añadir otro perfil, pulsa el nombre del perfil en la esquina inferior izqu
 
 Se abrirá la configuración del nuevo perfil. Si hay cambios sin guardar, se mantienen abiertas las pestañas actuales y puedes cambiar de perfil más tarde desde el mismo menú. Cada perfil tiene su propia numeración y sus propios clientes. La sincronización manual de la agenda añade clientes y contactos que faltan en cada perfil. Conserva los datos de las fichas existentes.
 
+## Justificantes de gastos
+
+Desde la versión 3.9.2, **Configuración → Gestión de datos → Justificantes de gastos** permite [elegir el destino de cada perfil](../GUIA_RAPIDA.md#elegir-la-carpeta-de-justificantes). El destino inicial es el disco local. El módulo [documents.mjs](mac/documents.mjs) guarda la preferencia en `expense-documents-<id del perfil>.json` dentro del directorio de datos de Electron.
+
+| Destino | Carpeta de la distribución directa |
+| --- | --- |
+| Local predeterminado | `~/Library/Application Support/Facturamas/Documentos/Gastos/Perfil-<id del perfil>` |
+| iCloud Drive predeterminado | `iCloud Drive/Facturamas/Gastos/Perfil-<id del perfil>` |
+| Carpeta elegida mediante el selector de macOS | `<carpeta elegida>/Perfil-<id del perfil>` |
+
+En la edición de la Mac App Store la ruta local predeterminada está en el contenedor de la aplicación. Para iCloud Drive y las carpetas personalizadas, macOS concede acceso mediante el selector nativo. Si el permiso caduca, vuelve a elegir la carpeta y guarda la ubicación. La interfaz recibe una referencia temporal a la selección. Los permisos persistentes quedan en el Mac.
+
+Al guardar un adjunto nuevo, la API almacena el archivo original junto al gasto y marca la copia como pendiente. El [proceso de escritura](mac/document-files.mjs) recupera los bytes del registro confirmado. Comprueba la instancia, el perfil, el tipo, la longitud y la huella SHA-256. El nombre sigue el patrón `<nombre simplificado>-<id del gasto>-<12 primeros caracteres de SHA-256>` y termina en `.pdf`, `.png` o `.jpg` según el contenido.
+
+Tras escribir y verificar el archivo, Electron confirma la huella a la API. Si se interrumpe el proceso, **Gastos → Reintentar copia** utiliza el destino actual. Un archivo idéntico con el mismo nombre permite confirmar la copia. Si tiene otro contenido, se conserva y se muestra un aviso. La confirmación indica que el archivo se verificó en el Mac. La sincronización de iCloud Drive depende de macOS.
+
+El cambio de carpeta, la sustitución de un justificante y la eliminación de un gasto dejan intactas las copias externas anteriores. El JSON v5 incluye los originales disponibles en la base de datos. Quedan fuera las preferencias de carpeta, los permisos y el estado de copia pendiente. Al restaurar se recuperan los adjuntos en la aplicación. Las versiones que solo guardaron campos de un gasto no permiten reconstruir su archivo original.
+
 ## Copias de seguridad
 
 En **Configuración → Copias de seguridad** puedes descargar un JSON del perfil seleccionado. Incluye sus datos de facturación y numeración, clientes, contactos, facturas, presupuestos, facturas programadas, gastos, movimientos y los adjuntos y logotipo locales disponibles. Para restaurar una copia individual, selecciona el perfil de origen. Si ese perfil ya no existe, se recupera como perfil independiente. Las copias generales antiguas reemplazan todos los perfiles y requieren confirmación.
@@ -139,7 +157,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.9.1-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.9.2-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -231,7 +249,7 @@ El parámetro opcional `metric` selecciona el importe guardado de cada documento
 
 ## Digitalizar gastos · 1.10.0
 
-El lector local usa PDFKit para el texto de un PDF y Vision para imágenes y páginas escaneadas. Lee como máximo los primeros y últimos 2000 caracteres si el documento supera los 4000. Foundation Models extrae una propuesta que se contrasta con el texto antes de presentarla. El proceso acepta un documento en base64 por entrada estándar y se cancela al bloquear la sesión. La API recibe los campos confirmados, sin el archivo ni el texto reconocido.
+El lector local usa PDFKit para el texto de un PDF y Vision para imágenes y páginas escaneadas. Lee como máximo los primeros y últimos 2000 caracteres si el documento supera los 4000. Foundation Models extrae una propuesta que se contrasta con el texto antes de presentarla. El proceso acepta un documento en base64 por entrada estándar y se cancela al bloquear la sesión. La propuesta pasa al formulario para su revisión. Desde la versión 3.9.2, al guardar el gasto, la API recibe los campos confirmados y el original seleccionado. El texto intermedio del reconocimiento se descarta. La [entrada manual](../GUIA_RAPIDA.md#digitalizar-gastos) admite igualmente un PDF, PNG o JPEG de hasta 6 MiB.
 
 ## Conciliación, análisis y programaciones · 1.11.0
 
@@ -247,7 +265,7 @@ Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadat
 
 ## Libros locales por perfil
 
-La versión 3.9.1 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
+La versión 3.9.2 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
 
 ## Chat local desde 2.6.0
 

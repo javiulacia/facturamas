@@ -33,6 +33,16 @@ La pestaña [Seguridad](src/pages/SecuritySettings.tsx) se muestra cuando Electr
 
 El formulario borra los campos de PIN y contraseña al ocultarse, al bloquear la aplicación y al enviar un cambio. Para probarlo con autorizaciones simuladas, ejecuta `npm test --prefix frontend -- --run src/pages/SecuritySettings.test.tsx` desde la raíz.
 
+## Justificantes de gastos
+
+Desde la versión 3.9.2, [Gestión de datos](src/pages/DocumentSettings.tsx) muestra la ubicación de los justificantes del perfil activo cuando está disponible `window.invoicesDesktop.documents`. El [puente de Electron](src/types/documents.ts) ofrece el selector de carpetas de macOS y permite comprobar el destino en Finder. La interfaz guarda la revisión y la referencia de selección. El [proceso principal](../desktop/README.md#justificantes-de-gastos) controla las rutas y los permisos.
+
+[Entrada manual](src/pages/FinancePage.tsx) y [digitalización con IA](src/assistant/ExpenseScanner.tsx) usan la [misma validación de adjuntos](src/utils/expenseAttachment.ts) para un PDF, PNG o JPEG de hasta 6 MiB. El archivo elegido queda en el borrador hasta confirmar el gasto. Si se cancela, se descarta. Si se edita sin elegir otro archivo, se conserva el adjunto del registro.
+
+Tras guardar con un adjunto nuevo, la interfaz solicita la copia a Electron mediante los identificadores del perfil y del gasto. Si falla, **Reintentar copia** utiliza el registro ya creado. El listado permite descargar el documento desde la base de datos. En el entorno web de desarrollo solo se guarda el original en la API.
+
+Para probar el formulario con destinos simulados y la selección de archivos desde la raíz, ejecuta `npm test --prefix frontend -- --run src/pages/DocumentSettings.test.tsx src/pages/ExpenseScanner.test.tsx`.
+
 ## Listados y formularios en pestañas
 
 [ViewPane](src/workspace/ViewPane.tsx) asigna a cada pestaña su propia ruta. [RecordList](src/components/RecordList.tsx) comparte el buscador, la ordenación y las acciones de fila. [RecordForm](src/components/RecordForm.tsx) proporciona la cabecera y los controles de guardado y cancelación.

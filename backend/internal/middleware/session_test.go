@@ -87,3 +87,34 @@ func TestRequestLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyExpenseWritesAcceptLargerBodies(t *testing.T) {
+	router := gin.New()
+	router.Use(RequestLimits())
+	end := func(c *gin.Context) { c.Status(204) }
+	router.POST("/api/expenses", end)
+	router.PUT("/api/expenses/:id", end)
+	router.POST("/api/expenses/:id/copied", end)
+	router.POST("/api/bank-movements", end)
+	router.GET("/api/expenses", end)
+	for _, test := range []struct {
+		method, path string
+		length       int64
+		want         int
+	}{
+		{"POST", "/api/expenses", 8<<20 + 512, 204},
+		{"PUT", "/api/expenses/id", 8<<20 + 512, 204},
+		{"POST", "/api/expenses", 12<<20 + 1, 413},
+		{"POST", "/api/expenses/id/copied", 4<<20 + 1, 413},
+		{"POST", "/api/bank-movements", 4<<20 + 1, 413},
+		{"GET", "/api/expenses", 4<<20 + 1, 413},
+	} {
+		req := httptest.NewRequest(test.method, test.path, nil)
+		req.ContentLength = test.length
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		if response.Code != test.want {
+			t.Errorf("%s %s got %d want %d", test.method, test.path, response.Code, test.want)
+		}
+	}
+}

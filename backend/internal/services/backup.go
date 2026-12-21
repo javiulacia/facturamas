@@ -21,10 +21,12 @@ import (
 // Keep the original JSON, including OCR corrections and bank-specific columns.
 // Source paths in a backup are metadata only and must never be opened.
 type FinanceRecord struct {
-	ID        string              `bson:"_id"`
-	ProfileID string              `bson:"profileId"`
-	Payload   []byte              `bson:"payload"`
-	Asset     *domain.BackupAsset `bson:"asset,omitempty"`
+	ID          string              `bson:"_id"`
+	ProfileID   string              `bson:"profileId"`
+	Payload     []byte              `bson:"payload"`
+	Asset       *domain.BackupAsset `bson:"asset,omitempty"`
+	AssetType   string              `bson:"assetType,omitempty"`
+	CopyPending bool                `bson:"copyPending,omitempty"`
 }
 
 func ParseRecord(raw json.RawMessage, kind string) (FinanceRecord, error) {
@@ -129,8 +131,19 @@ func (s *SettingsService) exportExtras(ctx context.Context, b *domain.BackupData
 }
 
 func validateAsset(a *domain.BackupAsset) error {
-	if !bytes.HasPrefix(a.Data, []byte("%PDF-")) || len(a.Data) > 15<<20 || !strings.EqualFold(a.SHA256, fmt.Sprintf("%x", sha256.Sum256(a.Data))) {
-		return fmt.Errorf("PDF dañado, incompatible o mayor de 15 MiB (%s)", a.Filename)
+	// Older expense backups may contain PDFs up to 15 MiB. Images are
+	// accepted only for expenses and under the new upload limit.
+	if len(a.Data) > 15<<20 || !strings.EqualFold(a.SHA256, fmt.Sprintf("%x", sha256.Sum256(a.Data))) {
+		return errors.New("adjunto dañado o mayor de 15 MiB")
+	}
+	if !bytes.HasPrefix(a.Data, []byte("%PDF-")) {
+		if a.Kind != "expense" || len(a.Data) > maxReceiptBytes {
+			return errors.New("formato o tamaño de adjunto no válido")
+		}
+		suffix, err := expenseSuffix(a.Data)
+		if err != nil || !strings.EqualFold(filepath.Ext(a.Filename), suffix) {
+			return errors.New("imagen del justificante no válida")
+		}
 	}
 	if a.Filename == "" || filepath.Base(a.Filename) != a.Filename || strings.ContainsAny(a.Filename, "\\\r\n") {
 		return errors.New("nombre de adjunto no válido")
@@ -288,7 +301,9 @@ func prepareBackup(b *domain.BackupData) (map[string][]any, error) {
 			}
 			if name == "expenses" {
 				key := "expense:" + r.ID
-				r.Asset = assets[key]
+				if asset := assets[key]; asset != nil {
+					r.SetReceipt(asset, false)
+				}
 				delete(assets, key)
 			}
 			groups[name] = append(groups[name], r)

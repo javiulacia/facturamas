@@ -21,6 +21,7 @@ interface Window {
     assistantTurn?: import('./assistant/native').TurnBridge
     assistantClose?: (profile: string, session: string) => void
     backups?: import('./types/backup').CloudBackups
+    documents?: import('./types/documents').DocumentBridge
     security?: import('./types/security').SecurityBridge
   }
 }
