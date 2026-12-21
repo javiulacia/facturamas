@@ -93,3 +93,53 @@ test('a replaced worker can reactivate an available task without old turns or ac
   ])
   assert.deepEqual(results, [{ mode: 'resume', target: 'sales' }, { mode: 'resume', target: 'draft' }])
 })
+
+test('financial report requests retain only explicit arguments from the current question', live, () => {
+  const cases = [
+    ['¿Cuál es mi rentabilidad operativa en 2025?', { topic: 'profit', year: 2025 }],
+    ['Previsión de tesorería', { topic: 'cash' }],
+    ['Dime los cobros previstos en los próximos treinta días', { topic: 'cash', days: 30 }],
+    ['¿Cuánto cobraré en los próximos 90 días?', { topic: 'cash', days: 90 }],
+    ['Concentración de clientes de 2024', { topic: 'customers', year: 2024 }],
+    ['Gastos por proveedor en 2025', { topic: 'suppliers', year: 2025 }],
+    ['Busca gastos duplicados de 2025', { topic: 'checks', year: 2025 }],
+    ['Riesgo de impago', { topic: 'risk' }],
+    ['Compara mis ventas de este año con el anterior', { topic: 'annual' }],
+    ['Explica el asiento nº 42', { topic: 'entry', sequence: 42 }],
+    ['Explícame el último asiento', { topic: 'entry' }],
+  ]
+  const { results } = conversation(cases.map(([prompt]) => prompt))
+  assert.deepEqual(results, cases.map(([, fields]) => ({ mode: 'finance', ...fields })))
+})
+
+test('conceptual questions never request financial records', live, () => {
+  const questions = [
+    '¿Qué es el margen operativo?', '¿Cómo se calcula el riesgo de impago?',
+    '¿Qué es la concentración de clientes?', '¿Cómo hago un asiento?',
+    '¿Cómo detectar gastos duplicados?', '¿Qué es una comparativa anual?',
+  ]
+  for (const result of conversation(questions).results) assert.equal(result.mode, 'chat')
+})
+
+test('unsupported scopes require clarification instead of an unfiltered financial report', live, () => {
+  const questions = [
+    'Previsión de tesorería a 15 días', 'Riesgo de impago del cliente Acme',
+    'Rentabilidad de ' + (new Date().getFullYear() + 1), 'Gastos por proveedor de este trimestre',
+    'Gastos duplicados de marzo', 'Asiento -2', 'Explica el asiento 4 de 2025',
+    'Comprueba gastos duplicados y la concentración de clientes', 'Comparativa anual de Acme 2020',
+  ]
+  const { results } = conversation(questions)
+  for (const [i, result] of results.entries()) {
+    assert.equal(result.mode, 'clarify', questions[i])
+    assert.match(result.text, /\?/)
+  }
+})
+
+test('a change of period can follow the active financial report without repeating its name', live, () => {
+  const follow = (finance, prompt) => ({ prompt, history: [], focus: 'accounting',
+    context: { tasks: ['draft', 'finance'], active: 'finance', finance } })
+  const { results } = conversation([follow('customers', '¿Y en 2024?'), follow('cash', '¿Y a 90 días?')])
+  assert.deepEqual(results, [
+    { mode: 'finance', topic: 'customers', year: 2024 }, { mode: 'finance', topic: 'cash', days: 90 },
+  ])
+})

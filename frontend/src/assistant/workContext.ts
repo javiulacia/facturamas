@@ -3,7 +3,7 @@ import { draftQuestion } from './draftTurns'
 import { singleCustomer } from './domain/sales'
 
 export const taskNames: Record<Reference, string> = {
-  draft: 'Borrador', sales: 'Ventas', quarter: 'Trimestre', customers: 'Clientes',
+  finance: 'Análisis financiero', draft: 'Borrador', sales: 'Ventas', quarter: 'Trimestre', customers: 'Clientes',
   expense: 'Gastos sin contabilizar', bank: 'Banco sin conciliar', budgets: 'Presupuestos',
 }
 
@@ -11,6 +11,7 @@ export function availableTasks(work: Work) {
   const tasks: Reference[] = []
   if (work.proposal) tasks.push('draft')
   if (work.report) tasks.push('sales')
+  if (work.finance) tasks.push('finance')
   if (work.quarter) tasks.push('quarter')
   if (work.search) tasks.push('customers')
   return [...tasks, ...(work.lists ?? [])]
@@ -21,6 +22,7 @@ export function taskContext(work: Work): TaskContext | undefined {
   const tasks = availableTasks(work)
   if (!tasks.length && !work.pending) return
   const context: TaskContext = {}
+  if (work.active === 'finance' && work.finance) context.finance = work.finance
   if (work.change) context.pending = 'customer'
   else if (work.pending) context.pending = work.pending
   if (tasks.length > 1 || (tasks.length === 1 && !proposal && !search)) {
@@ -147,6 +149,7 @@ export function nextContext(previous: Work, question: string, reply: Reply): Wor
         return focus({ ...updated, change: undefined, search: reply.search, selection: reply.result.customerTaxId },
           reply.applied ? 'draft' : 'customers')
       }
+      if (reply.finance) return focus({ ...work, finance: reply.finance }, 'finance')
       if (reply.quarter) return focus({ ...work, quarter: reply.quarter }, 'quarter')
       if (reply.pendingList) {
         const lists = Array.from(new Set([...(work.lists ?? []), reply.pendingList]))

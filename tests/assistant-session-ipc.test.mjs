@@ -217,3 +217,27 @@ test('resuming a task only accepts references from this turn and ignores local r
   worker.reply({ mode: 'resume', target: 'sales' })
   assert.ok((await next).error)
 })
+
+test('finance accepts only supported report parameters and never drops a rejected filter', async t => {
+  const { turn, children } = setup(t)
+  for (const fields of [
+    { topic: 'profit', year: 1901 }, { topic: 'cash', days: 7 }, { topic: 'cash', days: 90 },
+    { topic: 'suppliers' }, { topic: 'customers' }, { topic: 'checks' }, { topic: 'annual' },
+    { topic: 'risk' }, { topic: 'entry' }, { topic: 'entry', sequence: 31 },
+  ]) {
+    const pending = turn()
+    const result = { mode: 'finance', ...fields }
+    children.at(-1).reply(result)
+    assert.deepEqual(await pending, result)
+  }
+  for (const fields of [
+    { topic: 'unknown' }, { topic: 'profit', year: 1900 }, { topic: 'checks', year: new Date().getFullYear() + 1 },
+    { topic: 'cash', days: 15 }, { topic: 'cash', year: 2020 }, { topic: 'risk', year: 2020 },
+    { topic: 'customers', days: 30 }, { topic: 'entry', sequence: -1 }, { topic: 'entry', sequence: 2.5 },
+    { topic: 'entry', sequence: 1e17 }, { topic: 'annual', year: '2021' }, { topic: 'risk', client: 'private' },
+  ]) {
+    const pending = turn()
+    children.at(-1).reply({ mode: 'finance', ...fields })
+    assert.ok((await pending).error)
+  }
+})

@@ -1,3 +1,4 @@
+import { getFinanceReport } from './financeSummary'
 import { invoiceSources, isRepeat } from './repeatInvoice'
 import { isRecurringPlan } from './domain/recurrence'
 import { quarterTool } from './quarterTools'
@@ -61,6 +62,16 @@ export async function respond(id: string, question: string, signal: AbortSignal,
     const change = work.proposal && await editProposal(profile, work.proposal, question.trim(), signal, decision.mode)
     return change || { type: 'message', text: decision.text }
   }
+  if (decision.mode === 'finance') {
+    checkAction(question)
+    const { mode: _mode, ...filters } = decision
+    const result = await getFinanceReport(id, filters, signal)
+    return { type: 'lookup', question, result, finance: filters.topic }
+  }
+  if (decision.mode === 'clarify' && decision.text?.endsWith('?')) {
+    checkAction(question)
+    return { type: 'message', text: decision.text }
+  }
   if (decision.mode === 'resume') return resume(work, decision.target)
   if (decision.mode === 'recap') return recap(work, decision.text)
 
@@ -101,14 +112,16 @@ export async function respond(id: string, question: string, signal: AbortSignal,
       const change = await editProposal(profile, work.proposal, text, signal, decision.mode)
       if (change) return change
     }
-    if (decision.mode === 'clarify' && decision.text?.endsWith('?')) {
-      checkAction(text)
-      return { type: 'message', text: decision.text }
-    }
     if (accountingTool(text)) {
       const tool = accountingIntent(text)
       return { type: 'lookup', question, result: await runAccountingTool(id, text, signal),
         pendingList: tool === 'expense' || tool === 'bank' ? tool : undefined }
+    }
+    // A quoted customer can look like a month, status or document number.
+    // Ask the sales extractor to confirm it before reading any invoices.
+    if (decision.mode === 'lookup' && /\bfacturas\b/iu.test(text) && /["«“]/.test(text)) {
+      checkAction(text)
+      return { type: 'report', report: await consult(id, text, signal) }
     }
     if (decision.mode === 'accounting' && salesFilter(text)) {
       checkAction(text)

@@ -2,17 +2,17 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 3.8.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 3.9.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 3.8.0
+## Novedades de la versión 3.9.0
 
-Consulta conceptos ya facturados por fecha y cliente. Apple Intelligence puede proponer sinónimos en el Mac y Facturamas localiza las líneas originales.
+Consulta ocho informes del perfil en el chat o en el panel Análisis. Puedes cambiar de periodo, retomar el borrador y revisar el origen de las cifras.
 
-Abre **Conceptos** y escribe, por ejemplo, «formación en idiomas». Acota las fechas si lo necesitas. Puedes desactivar los sinónimos. Las coincidencias directas aparecen primero. Las aproximadas indican qué término las ha encontrado. Abre el número de factura para revisar el origen y la tarifa.
+Pulsa **Análisis** o pregunta «¿Cuál es mi rentabilidad operativa en 2025?», «¿Cuánto cobraré en los próximos 30 días?» o «Explícame el último asiento». También puedes revisar concentración de clientes, gastos por proveedor, anomalías y posibles duplicados, riesgo de impago y comparativa anual. Al consultar otro año o plazo se releen los datos del perfil. Las cifras se calculan localmente.
 
-[Arquitectura de la IA y memoria local](ARQUITECTURA_IA.md) · [Plan del asistente](PLAN_ASISTENTE.md) · [Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v3.8.0)
+[Arquitectura de la IA y memoria local](ARQUITECTURA_IA.md) · [Plan del asistente](PLAN_ASISTENTE.md) · [Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v3.9.0)
 
 La contabilidad se activa por perfil. Las hojas de caja y módulos son simulaciones. Antes de utilizar los resultados para declarar, revisa los límites de la versión y contrasta los importes con tu asesoría.
 
@@ -51,7 +51,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v3.8.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v3.9.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -178,6 +178,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 3.9.0 | Consulta ocho informes del perfil en el chat o en el panel Análisis. Puedes cambiar de periodo, retomar el borrador y revisar el origen de las cifras. | [v3.9.0](https://github.com/javiulacia/facturamas/tree/v3.9.0) |
 | 3.8.0 | Consulta conceptos ya facturados por fecha y cliente. Apple Intelligence puede proponer sinónimos en el Mac y Facturamas localiza las líneas originales. | [v3.8.0](https://github.com/javiulacia/facturamas/tree/v3.8.0) |
 | 3.7.0 | Guarda alias, conceptos, tarifas, plazos y una despedida para los recordatorios. Cada perfil controla sus preferencias en este Mac. | [v3.7.0](https://github.com/javiulacia/facturamas/tree/v3.7.0) |
 | 3.6.0 | Busca en once categorías del perfil desde el chat. Las coincidencias aproximadas requieren que confirmes la ficha antes de usarla. | [v3.6.0](https://github.com/javiulacia/facturamas/tree/v3.6.0) |

@@ -9,7 +9,7 @@ export async function editProposal(profile: Profile, previous: Proposal, text: s
   const document = mode === 'invoices' || mode === 'budgets'
   // Short answers that are also possible conversations require a document
   // intent. An explicit quantity or named field can be verified independently.
-  const explicit = /\d|\b(horas?|fueron|precio|concepto|cliente|tarifa|validez|plazo|vencimiento|súmale|añade)\b/iu.test(text)
+  const explicit = /\d|\b(horas?|fueron|precio|concepto|cliente|tarifa|validez|plazo|d[ií]as?|vencimiento|súmale|añade)\b/iu.test(text)
   if (!document && !explicit) return null
   const apply = (phrase: string) => {
     // Keep an explicitly selected identity bound to the same client.

@@ -1,0 +1,53 @@
+.ai-finance {
+  position: absolute;
+  inset: auto 0 calc(100% - 6px);
+  z-index: 3;
+  max-height: min(58vh, 550px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--doc-text);
+  border: 1px solid #494949;
+  background: #262626;
+  box-shadow: 0 10px 36px #0006;
+  border-radius: 15px;
+  padding: 0 18px 16px;
+  font-size: 13px;
+}
+.ai-finance header, .ai-finance-controls, .ai-finance-caption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-finance header {
+  position: sticky;
+  top: 0;
+  background: #262626;
+  padding: 12px 0;
+  color: var(--accent-text);
+}
+.ai-finance h2 { font-size: 15px; font-weight: 600; color: var(--doc-text); }
+.ai-finance header button, .ai-finance-caption button {
+  margin-left: auto;
+  padding: 6px;
+  color: var(--doc-muted);
+  border-radius: 6px;
+}
+.ai-finance button:hover, .ai-finance-row a:hover { background: var(--doc-hover); color: var(--accent-text); }
+.ai-finance-controls { align-items: end; flex-wrap: wrap; margin-bottom: 12px; }
+.ai-finance-controls label { display: grid; gap: 5px; font-size: 12px; color: var(--doc-muted); min-width: 0; }
+.ai-finance-controls label:first-child { flex: 1 1 225px; }
+.ai-finance-controls :is(select, input) { color: var(--doc-text); max-width: 100%; min-width: 0; padding: 6px 9px; font-size: 13px; }
+.ai-finance-controls input { width: 120px; }
+.ai-finance-caption { align-items: start; margin-bottom: 7px; }
+.ai-finance .ai-finance-caption p { font-size: 12px; }
+.ai-finance-row { border-top: 1px solid var(--doc-line); padding: 7px 0; overflow-wrap: anywhere; }
+.ai-finance-row > :first-child { display: flex; justify-content: space-between; gap: 5px 16px; flex-wrap: wrap; }
+.ai-finance-row a span, .ai-finance-plan summary { color: var(--accent-text); cursor: pointer; }
+.ai-finance-row b, .ai-finance-plan output { font-weight: 550; font-variant-numeric: tabular-nums; }
+.ai-finance-meter { background: #404040; height: 4px; border-radius: 3px; margin: 6px 0 2px; overflow: hidden; }
+.ai-finance-meter i { display: block; background: #77b5ff; height: 100%; border-radius: inherit; }
+.ai-finance-plan { background: #303030; border-radius: 10px; padding: 11px; margin-top: 8px; }
+.ai-finance-plan p { margin: 9px 0; }
+.ai-finance-plan .ai-finance-controls { margin: 0; }
+.ai-finance-plan .ai-finance-controls label { flex: none; }
+.ai-finance-plan output { padding-bottom: 6px; }

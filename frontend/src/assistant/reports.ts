@@ -210,6 +210,11 @@ export async function consult(id: string, question: string, signal: AbortSignal,
     parsed = intent.parse({ accion: previous?.accion === 'total' ? 'total' : 'list', cliente: '', estado: 'all', periodo: 'all',
       mes: null, anio: null, minimo: null, ...change })
   } else parsed = await request(id, 'query', question, intent, signal)
+  const literals = [...question.matchAll(/["«“]([^"»”]+)["»”]/g)]
+  if (literals.length && (literals.length !== 1 || !parsed.cliente ||
+      normalize(literals[0][1]) !== normalize(parsed.cliente))) {
+    throw Error('No se pudo verificar el cliente entre comillas. Indica una sola ficha.')
+  }
   const filter = salesFilter(question)
   if (filter === 'withholding' && parsed.metrica !== 'withholding') {
     throw Error('No he podido verificar las retenciones. Indica el periodo de las facturas emitidas.')

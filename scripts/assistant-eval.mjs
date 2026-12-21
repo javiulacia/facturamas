@@ -11,7 +11,7 @@ import { isAbsolute } from 'node:path'
 const fixture = readFileSync(new URL('../tests/fixtures/assistant-eval.json', import.meta.url))
 const bank = JSON.parse(fixture)
 const legacyModes = ['chat', 'clarify', 'query', 'invoices', 'budgets', 'invoice-schedules']
-const modes = [...legacyModes, 'customer', 'recap', 'accounting', 'lookup', 'repeat', 'calendar', 'compare']
+const modes = [...legacyModes, 'customer', 'recap', 'accounting', 'lookup', 'repeat', 'calendar', 'compare', 'finance', 'resume']
 const groups = { A: '3.2', I: '3.3', C: '3.3', D: '3.4', S: 'manual' }
 assert.equal(new Set(bank.map(test => test.id)).size, 100)
 assert.equal(bank.length, 100)

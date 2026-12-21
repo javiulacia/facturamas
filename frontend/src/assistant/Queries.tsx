@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { useRefreshOnChange } from '../workspace/refresh'
-import { ArrowUp, Building2, ChartColumn, Lightbulb, LockKeyhole, Pencil, ScanSearch, Search, Sparkles, Square, SquarePen } from 'lucide-react'
+import { ArrowUp, Building2, ChartColumn, ChartNoAxesCombined, Lightbulb, LockKeyhole, Pencil, ScanSearch, Search, Sparkles, Square, SquarePen } from 'lucide-react'
+import FinanceInsights from './FinanceInsights'
 import ConceptFinder from './ConceptFinder'
 import EntityFinder from './EntityFinder'
 import ChatWelcome from './ChatWelcome'
@@ -78,7 +79,7 @@ export default function Queries({ profileId, profileName, currency, chat, memory
   const [partial, setPartial] = useState('')
   const session = useRef<string>()
   const [pending, setPending] = useState('')
-  const [panel, setPanel] = useState<'finder' | 'concepts'>()
+  const [panel, setPanel] = useState<'finder' | 'concepts' | 'finance'>()
   const [examplesOpen, toggleExamples] = useState(false)
   const [context, setContext] = useState<Work>(() => memory?.current?.context ?? {})
   const [revision, setRevision] = useState(0)
@@ -295,6 +296,7 @@ export default function Queries({ profileId, profileName, currency, chat, memory
       </div>}
     </div>
     <div className="ai-dock">
+      {panel === 'finance' && !pending && <FinanceInsights profileId={profileId} onClose={closePanel} />}
       {panel === 'concepts' && !pending && <ConceptFinder key={currentDraft?.sourceTaxId}
         profileId={profileId} taxId={currentDraft?.sourceTaxId} onClose={closePanel}
         onChoose={chat && context.proposal && currentDraft?.sourceTaxId && !currentDraft.concepto && !currentDraft.lines &&
@@ -337,6 +339,9 @@ export default function Queries({ profileId, profileName, currency, chat, memory
           <button type="button" disabled={!!pending} aria-expanded={panel === 'concepts'}
             onClick={() => { toggleExamples(false); setPanel(panel === 'concepts' ? undefined : 'concepts') }}>
             <ScanSearch size={15} />Conceptos</button>
+          <button type="button" disabled={!!pending} aria-expanded={panel === 'finance'}
+            onClick={() => { toggleExamples(false); setPanel(panel === 'finance' ? undefined : 'finance') }}>
+            <ChartNoAxesCombined size={15} />Análisis</button>
           <button type="button" aria-expanded={comparing} disabled={!!pending}
             onClick={() => compare('Comparar años')}><ChartColumn size={15} />{comparing ? 'Cerrar comparación' : 'Comparar años'}</button>
           {!!history.length && <button type="button" disabled={!!pending}

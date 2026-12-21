@@ -56,6 +56,7 @@ async function fixture(request) {
   }
   if (url.pathname === '/api/reports/invoices') {
     reports.push({ profile: request.headers.get('X-Profile-Id'), ...Object.fromEntries(url.searchParams) })
+    if (url.searchParams.has('client')) return Response.json({ items: [], totals: [], ranking: [] }, { headers })
     const item = { id: 'c'.repeat(24), number: 'PRUEBA-1', profileId: profile.id, client, currency: 'EUR',
       status: 'paid', issueDate: url.searchParams.get('from'), subtotal: 100, vatAmount: 21, grandTotal: 121 }
     return Response.json({ items: [item], totals: [{ currency: 'EUR', count: 1, amount: 100 }], ranking: [] }, { headers })
@@ -199,6 +200,66 @@ app.whenReady().then(async () => {
       assert.ok((await evaluate(quote)).includes(company.taxId))
       assert.match(await evaluate(quote), /2\.?400,00/)
       assert.deepEqual(reports, [])
+      await clickVisible('Conceptos')
+      await until("!!document.querySelector('[aria-label=\"Concepto a buscar\"]')")
+      await evaluate(`(() => {
+        const input = document.querySelector('.ai-finder input')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input, 'Mantenimiento anual')
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+      })()`)
+      await clickVisible('Buscar conceptos')
+      await until("document.querySelector('.ai-finder-results')?.innerText.includes('SIM-00029')")
+      assert.deepEqual(sourceReads, [profile.id, profile.id])
+      await evaluate("document.querySelector('.ai-finder-head button').click()")
+      await clickVisible('Análisis')
+      await until("!!document.querySelector('.ai-finance-controls select')")
+      await evaluate(`(() => {
+        const select = document.querySelector('.ai-finance-controls select')
+        select.value = 'customers'
+        select.dispatchEvent(new Event('change',{bubbles:true}))
+      })()`)
+      await until("document.querySelector('.ai-finance-results')?.innerText.includes('Taller Norte')")
+      await evaluate("document.querySelector('.ai-finance header button').click()")
+      await submit('Concentración de clientes de 2025')
+      await until(done + " && document.body.innerText.includes('Concentración de clientes') && " +
+        "Array.from(document.querySelectorAll('.ai-answer')).some(e => e.innerText.includes('Taller Norte'))")
+      assert.match(await evaluate(quote), /2\.?400,00/)
+      assert.equal(reports.at(-1)?.from, '2025-01-01')
+      assert.ok(reports.every(report => report.profile === profile.id))
+      // Replay mismatches from the isolated intent benchmark through the
+      // complete renderer with real native sessions and synthetic sources.
+      async function restart() {
+        await clickVisible('Limpiar conversación')
+        await until("!document.querySelector('.ai-turn')")
+      }
+      await restart()
+      await submit('Presupuestos abiertos')
+      await until(done + " && document.body.innerText.includes('Presupuestos abiertos')")
+      await submit('Ahora solo los aceptados')
+      await until(done + " && document.body.innerText.includes('Presupuestos aceptados')")
+      await restart()
+      await submit('Muéstrame las facturas de «Mayo»')
+      await until(done + " && document.querySelector('.ai-answer p')?.innerText.includes('Mayo')")
+      assert.equal(reports.at(-1)?.client, 'Mayo')
+      assert.equal(reports.at(-1)?.from, undefined)
+      await restart()
+      await submit('Prepara una factura mensual de 500 euros para Río Azul cada día 1')
+      await until(done + " && " + quote + "?.includes('Revisar programación')")
+      assert.match(await evaluate(quote), /500,00/)
+      await restart()
+      await submit('Factura cuatro horas de diseño a 35 €/h a Río Azul')
+      await until(done + " && " + quote + "?.includes('Revisar factura')")
+      await submit('¿Qué es una fecha de vencimiento?')
+      await until(done)
+      await submit('Ponle diez días')
+      await until(done + " && " + quote + "?.includes('Plazo de pago de 10 días')")
+      assert.match(await evaluate(quote), /140,00/)
+      await restart()
+      await submit('Compara este año con el pasado')
+      await until("document.body.innerText.includes('Comparativa anual')")
+      await until("document.body.innerText.includes('De ellas, pagadas')")
+      console.log('PASS conceptos, análisis y cinco recorridos de seguimiento')
+      reports.length = 0
       assert.deepEqual(writes, [])
     }
     await clickVisible('Limpiar conversación')

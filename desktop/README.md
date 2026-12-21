@@ -125,7 +125,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.8.0-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.9.0-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -233,7 +233,7 @@ Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadat
 
 ## Libros locales por perfil
 
-La versión 3.8.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
+La versión 3.9.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
 
 ## Chat local desde 2.6.0
 
@@ -282,3 +282,9 @@ La prueba de Electron con el modelo activado prepara un presupuesto, resuelve un
 ### Retomar tareas desde 3.5.0
 
 El contexto estructurado admite referencias a borrador, ventas, trimestre, clientes y listados. El puente valida los valores antes de abrir la sesión de Swift. Los botones para retomar una tarea actúan en la pestaña. Al abandonar un modo se cancela su proceso nativo. Al reabrirlo se reconstruye el contexto desde los turnos confirmados. Un cambio de datos invalida los informes de ambos modos.
+
+### Comprobar el asistente de 3.9.0
+
+El panel **Análisis** y el chat utilizan la misma función de lectura y cálculo. El enrutador nativo propone la tarea y comprueba los filtros del mensaje. Electron y la interfaz rechazan los argumentos fuera de rango. El historial de conceptos utiliza `GET /api/reports/history`. Las fichas y los documentos se quedan fuera del canal de generación de sinónimos.
+
+Ejecuta `npm test --prefix frontend -- --run src/assistant/TaskJourneys.test.tsx src/assistant/FinanceInsights.test.tsx` para reproducir los recorridos con respuestas simuladas. El bloque de pruebas nativas del apartado de conversación requiere el modelo local y comprueba aparte la clasificación de las consultas. Las pruebas no miden la precisión general del modelo.

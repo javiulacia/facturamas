@@ -1,3 +1,4 @@
+import type { FinanceTopic } from './finance'
 import type { Invoice } from '../../types'
 import type { DraftKind, Proposal } from './documents'
 import type { Lookup, QuarterContext } from './lookup'
@@ -5,10 +6,11 @@ import type { ReportAnswer } from './sales'
 
 export type Exchange = { user: string; assistant: string }
 export type Focus = DraftKind | 'query' | 'accounting' | 'lookup'
-export const references = ['draft', 'sales', 'quarter', 'customers', 'bank', 'expense', 'budgets'] as const
+export const references = ['draft', 'sales', 'quarter', 'customers', 'bank', 'expense', 'budgets', 'finance'] as const
 export type Reference = typeof references[number]
 type List = Extract<Reference, 'bank' | 'expense' | 'budgets'>
 export type TaskContext = {
+  finance?: FinanceTopic
   tasks?: Reference[]
   active?: Reference
   pending?: 'task' | 'question' | 'customer'
@@ -34,6 +36,7 @@ export type Work = {
   older?: Proposal[]
   proposal?: Proposal
   search?: Search
+  finance?: FinanceTopic
   quarter?: QuarterContext
   pendingList?: List
 }
@@ -43,7 +46,7 @@ export type Reply =
   | { type: 'recap'; text: string }
   | { type: 'calendar'; question: string }
   | { type: 'repeat'; question: string; sources: Invoice[] }
-  | { type: 'lookup'; question: string; result: Lookup; search?: Search; applied?: Proposal; quarter?: QuarterContext; pendingList?: Work['pendingList']; retainReport?: boolean }
+  | { type: 'lookup'; question: string; result: Lookup; finance?: FinanceTopic; search?: Search; applied?: Proposal; quarter?: QuarterContext; pendingList?: Work['pendingList']; retainReport?: boolean }
   | { type: 'report'; report: ReportAnswer }
   | { type: 'undo' }
   | { type: 'client-change'; cliente: string; sourceTaxId?: string }

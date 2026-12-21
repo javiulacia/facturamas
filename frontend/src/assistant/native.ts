@@ -32,6 +32,12 @@ export type Dialogue = { context?: TaskContext; focus?: Focus; session?: string;
 
 const answer = z.string().trim().min(1).max(1600)
 const decision = z.union([
+  z.strictObject({ mode: z.literal('finance'), topic: z.enum(['profit', 'customers', 'suppliers', 'checks', 'annual']),
+    year: z.number().int().min(1901).optional() }),
+  z.strictObject({ mode: z.literal('finance'), topic: z.literal('cash'),
+    days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional() }),
+  z.strictObject({ mode: z.literal('finance'), topic: z.literal('entry'), sequence: z.number().int().positive().safe().optional() }),
+  z.strictObject({ mode: z.literal('finance'), topic: z.literal('risk') }),
   z.object({ mode: z.literal('resume'), target: z.enum(references).optional() }),
   z.object({ mode: z.literal('customer'), term: z.string().trim().max(250), assign: z.boolean() }),
   z.object({ mode: z.literal('recap'), text: answer.optional() }),

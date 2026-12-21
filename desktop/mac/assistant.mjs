@@ -23,14 +23,27 @@ const profileId = value => typeof value === 'string' && /^[a-f0-9]{24}$/.test(va
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
 const text = (value, max) => typeof value === 'string' && value.length <= max && !!value.trim()
 const modes = new Set(['chat', 'query', 'invoices', 'budgets', 'invoice-schedules', 'lookup',
-  'accounting', 'repeat', 'calendar', 'compare', 'clarify', 'customer', 'recap', 'resume'])
-const tasks = new Set(['draft', 'sales', 'quarter', 'customers', 'bank', 'expense', 'budgets'])
+  'accounting', 'repeat', 'calendar', 'compare', 'clarify', 'customer', 'recap', 'resume', 'finance'])
+const tasks = new Set(['draft', 'sales', 'quarter', 'customers', 'bank', 'expense', 'budgets', 'finance'])
+
+// The helper only proposes a query. An unexpected property may be a filter:
+// reject the entire suggestion instead of converting it to a broader report.
+function validFinance(result) {
+  const { topic, year, days, sequence } = result
+  const yearly = ['profit', 'customers', 'suppliers', 'checks', 'annual'].includes(topic)
+  const filter = yearly ? 'year' : topic === 'cash' ? 'days' : topic === 'entry' ? 'sequence' : undefined
+  if (Object.keys(result).some(key => key !== 'mode' && key !== 'topic' && key !== filter)) return false
+  if (yearly) return year === undefined || (Number.isInteger(year) && year >= 1901 && year <= new Date().getFullYear())
+  if (topic === 'cash') return days === undefined || [7, 30, 90].includes(days)
+  if (topic === 'entry') return sequence === undefined || (Number.isSafeInteger(sequence) && sequence > 0)
+  return topic === 'risk'
+}
 
 // A tool result is never a prompt. Only project the state flags understood
 // by the native planner, even if a renderer passes a larger object.
 function taskContext(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return
-  const { draft, missing, customer, search, tasks: available, active, pending } = value
+  const { draft, missing, customer, search, tasks: available, active, pending, finance } = value
   if (draft !== undefined && !['invoices', 'budgets', 'invoice-schedules'].includes(draft)) return
   if (customer !== undefined && !['unverified', 'selected'].includes(customer)) return
   if (search !== undefined && !['none', 'one', 'many'].includes(search)) return
@@ -40,7 +53,8 @@ function taskContext(value) {
       available.some(key => !tasks.has(key)) || available.length !== new Set(available).size)) return
   if (active !== undefined && !available?.includes(active)) return
   if (pending !== undefined && !['task', 'question', 'customer'].includes(pending)) return
-  return { draft, missing, customer, search, tasks: available, active, pending }
+  if (finance !== undefined && (active !== 'finance' || !validFinance({ topic: finance }))) return
+  return { draft, missing, customer, search, tasks: available, active, pending, finance }
 }
 
 function validHistory(history) {
@@ -92,6 +106,7 @@ function conversation(child, remove) {
     const result = message.result
     if (text(result?.error, 1600)) return close({ error: result.error })
     if (!modes.has(result?.mode) || (result.mode === 'chat' && !text(result.text, 1600))) return close(failed)
+    if (result.mode === 'finance') return validFinance(result) ? finish(result) : close(failed)
     const answer = { mode: result.mode }
     if (['chat', 'clarify', 'recap'].includes(result.mode) && text(result.text, 1600)) answer.text = result.text
     if (['invoices', 'budgets'].includes(result.mode) && result.edit === 'undo') answer.edit = 'undo'

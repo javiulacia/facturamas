@@ -64,7 +64,7 @@ Las líneas compatibles de facturas que la API devuelve como emitidas o cobradas
 
 **Ejemplo de prueba** · Un presupuesto de 2.400 € para Brisa necesita concepto. El usuario precisa la razón social entre dos fichas, pide el historial y elige «Mantenimiento anual». La factura histórica era de 100 €. El borrador conserva los 2.400 € y la ficha actual. **Deshacer último cambio** retira el concepto. El modelo solo recibe el estado de la propuesta y un resumen de la operación.
 
-## Plan de personalización por perfil
+## Propuesta original de la auditoría por perfil
 
 | Objetivo | Diseño y control de aceptación |
 | --- | --- |
@@ -108,3 +108,18 @@ El [lector de historial](frontend/src/assistant/historyReader.ts) comprueba el p
 ### 3.8.0 · Trabajos similares con fuentes verificables
 
 Consulta conceptos ya facturados por fecha y cliente. Apple Intelligence puede proponer sinónimos en el Mac y Facturamas localiza las líneas originales.
+
+### 3.9.0 · Análisis financiero desde el asistente
+
+Consulta ocho informes del perfil en el chat o en el panel Análisis. Puedes cambiar de periodo, retomar el borrador y revisar el origen de las cifras.
+
+[El panel](frontend/src/assistant/FinanceInsights.tsx) y [el chat](frontend/src/assistant/conversation.ts) comparten el [servicio de lectura](frontend/src/assistant/financeSummary.ts) y los [cálculos](frontend/src/assistant/financeReports.ts). La sesión conserva solo el tipo de informe activo como referencia financiera. El puente admite una categoría cerrada y filtros compatibles. Los periodos se comprueban contra el calendario local. Una indicación de otro año o plazo puede continuar la tarea. Las frases ambiguas y los filtros no admitidos pueden requerir aclaración. El panel permite elegir el criterio directamente.
+
+| Informe | Fuente y límites |
+| --- | --- |
+| Tesorería y riesgo | Facturas pendientes contrastadas con el diario, si está activo. Cobros por vencimiento, separados por divisa. Introducir saldo y pagos en el simulador no mueve dinero ni genera asientos. |
+| Margen | Estimación sobre movimientos contabilizados en euros. Comprueba el intervalo y las fuentes pendientes que muestra el informe. |
+| Concentración | Documentos con importe final positivo por NIF y divisa. Si falta el NIF, las ventas permanecen separadas. |
+| Proveedores y gastos atípicos | Gastos registrados, con comprobación de proveedor, fecha, referencia, moneda e importe. Los avisos son indicios. |
+| Comparación | Ventas por fecha de emisión. En el informe interanual el año actual se compara hasta la misma fecha del anterior. El botón Comparar años permite elegir ejercicios completos. |
+| Asientos | Desglose de un asiento concreto o del último del diario. No permite cambiar apuntes. |

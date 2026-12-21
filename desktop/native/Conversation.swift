@@ -19,10 +19,11 @@ struct Work: Decodable {
     enum Customer: String, Decodable { case unverified, selected }
     enum Search: String, Decodable { case none, one, many }
     enum Task: String, Decodable {
-        case draft, sales, quarter, customers, bank, expense, budgets
+        case draft, sales, quarter, customers, bank, expense, budgets, finance
 
         var label: String {
             switch self {
+            case .finance: return "análisis financiero"
             case .draft: return "borrador"
             case .sales: return "ventas"
             case .quarter: return "libros del trimestre"
@@ -39,6 +40,7 @@ struct Work: Decodable {
     let search: Search?
     let tasks: [Task]?
     let active: Task?
+    let finance: String?
     enum Pending: String, Decodable { case question, task, customer }
     let pending: Pending?
 
@@ -64,7 +66,7 @@ struct Work: Decodable {
             }
         }
         if let tasks, !tasks.isEmpty {
-            items.append("Tareas disponibles: " + tasks.prefix(7).map(\.label).joined(separator: ", ") + ".")
+            items.append("Tareas disponibles: " + tasks.prefix(8).map(\.label).joined(separator: ", ") + ".")
             if let active, tasks.contains(active) { items.append("Tarea activa: " + active.label + ".") }
         }
         switch pending {
@@ -195,7 +197,7 @@ final class Dialogue {
             Usa solo el estado proporcionado, sin inventar detalles ni confirmar acciones. No menciones datos de clientes ni importes.
             """)
         let status = work.draft == nil ? work : Work(draft: work.draft, missing: work.missing, customer: nil, search: nil,
-            tasks: nil, active: nil, pending: nil)
+            tasks: nil, active: nil, finance: nil, pending: nil)
         if let message = try? await summary.respond(to: status.description, options: GenerationOptions(temperature: 0, maximumResponseTokens: 96)),
            Self.safe(message.content) {
             result["text"] = message.content
