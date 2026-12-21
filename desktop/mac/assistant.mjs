@@ -219,8 +219,9 @@ export function createAssistant({ origin, current, executable, run = runAssistan
         if (existing) cancelJob(existing)
         return {}
       }
-      if (!['status', 'route', 'chat', 'amend', 'draft', 'query', 'expense', 'rewrite', 'reminder'].includes(task) || typeof prompt !== 'string' || prompt.length > (task === 'expense' ? 8 * 1024 * 1024 : 4000) ||
+      if (!['status', 'route', 'chat', 'amend', 'draft', 'query', 'concepts', 'expense', 'rewrite', 'reminder'].includes(task) || typeof prompt !== 'string' || prompt.length > (task === 'expense' ? 8 * 1024 * 1024 : 4000) ||
           (task !== 'status' && !prompt.trim())) return { error: 'Solicitud no válida.' }
+      if (task === 'concepts' && prompt.length > 180) return { error: 'Escribe un concepto de hasta 180 caracteres.' }
       if (existing || load() >= (task === 'status' ? 4 : 3)) return busy
       const controller = new AbortController()
       // The next document may reuse the same key before this child exits.
@@ -229,7 +230,15 @@ export function createAssistant({ origin, current, executable, run = runAssistan
       jobs.add(job)
       try {
         const response = await run(executable, { task, prompt }, controller.signal)
-        if (authorized(event) && !controller.signal.aborted) return response
+        if (authorized(event) && !controller.signal.aborted) {
+          if (task !== 'concepts') return response
+          const terms = response?.terms
+          if (!Array.isArray(terms) || terms.length > 5 || !terms.every(term =>
+            text(term, 60) && term.length >= 3 && /^[a-záéíóúüñ]+(?: [a-záéíóúüñ]+){0,3}$/u.test(term))) {
+            return { error: 'No se pudieron obtener términos de búsqueda.' }
+          }
+          return { terms }
+        }
       } catch {
         if (!controller.signal.aborted) return { error: 'El asistente local no pudo completar la solicitud. Vuelve a intentarlo.' }
       } finally {

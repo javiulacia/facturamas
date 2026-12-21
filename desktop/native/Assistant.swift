@@ -5,7 +5,7 @@ import FoundationModels
 
 // One-shot tasks stay independent of the conversation process.
 private struct Request: Decodable {
-    enum Task: String, Decodable { case status, route, chat, draft, amend, query, expense, rewrite, reminder }
+    enum Task: String, Decodable { case status, route, chat, draft, amend, query, concepts, expense, rewrite, reminder }
     let task: Task
     let prompt: String?
 }
@@ -43,6 +43,9 @@ private struct Assistant {
         else { return ["error": "Petición del asistente no válida."] }
         let content = request.prompt ?? ""
         let prompt = request.task == .expense ? content : content.trimmingCharacters(in: .whitespacesAndNewlines)
+        if request.task == .concepts && (prompt.isEmpty || content.utf16.count > 180) {
+            return ["error": "Escribe un concepto de hasta 180 caracteres."]
+        }
         if request.task != .status && request.task != .expense && (prompt.isEmpty || prompt.utf16.count > AssistantLimits.promptUTF16) {
             return ["error": "Escribe entre 1 y 4000 caracteres."]
         }
@@ -60,6 +63,7 @@ private struct Assistant {
                 case .amend: return try await amend(prompt, model: model)
                 case .query: return try await query(prompt, model: model)
                 case .rewrite, .reminder: return try await writing(prompt, reminder: request.task == .reminder, model: model)
+                case .concepts: return try await concepts(prompt, model: model)
                 case .expense: return try await expense(prompt, model: model)
                 }
             } catch {

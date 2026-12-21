@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { references, type Exchange, type Focus, type TaskContext } from './domain/conversation'
 
-export type Task = 'status' | 'route' | 'chat' | 'amend' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
+export type Task = 'status' | 'route' | 'chat' | 'amend' | 'draft' | 'query' | 'concepts' | 'expense' | 'rewrite' | 'reminder'
 export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
 
 export async function request<T>(id: string, task: Task, prompt: string, schema: z.ZodType<T>, signal: AbortSignal) {

@@ -58,7 +58,7 @@ Los tipos generales pertenecen a [Facturamas](frontend/src/types/index.ts) y [Co
 
 ## Sugerencias basadas en el historial
 
-Al pulsar **Consultar historial**, la aplicación lee las facturas del perfil. Si ya hay ficha elegida se usa su NIF, incluso con una razón social anterior. Sin ficha, un nombre propuesto requiere coincidencia exacta. Solo se admite búsqueda parcial introducida manualmente. Se excluyen identidades ambiguas y monedas o unidades incompatibles.
+Al pulsar **Consultar historial**, la aplicación lee una proyección de las líneas facturadas del perfil. Si ya hay ficha elegida se usa su NIF, incluso con una razón social anterior. Sin ficha, un nombre propuesto requiere coincidencia exacta. Solo se admite búsqueda parcial introducida manualmente. Se excluyen identidades ambiguas y monedas o unidades incompatibles.
 
 Las líneas compatibles de facturas que la API devuelve como emitidas o cobradas se agrupan por concepto y campos propuestos. Cada factura cuenta una vez por opción aunque repita la línea. Se muestran hasta tres opciones por frecuencia y después por fecha, con la última fuente. Cuando hay precios distintos se presentan como opciones separadas si falta la tarifa. Un importe explícito, incluso cero, se respeta. Los impuestos, las horas y los plazos históricos no se copian.
 
@@ -102,3 +102,9 @@ Busca en once categorías del perfil desde el chat. Las coincidencias aproximada
 Guarda alias, conceptos, tarifas, plazos y una despedida para los recordatorios. Cada perfil controla sus preferencias en este Mac.
 
 [Preferencias](frontend/src/assistant/preferences.ts) utiliza una clave local por perfil y versión de esquema. El almacenamiento de Electron es local y no añade cifrado propio. Evita introducir secretos. Se limita a cien fichas por perfil y se valida cada lectura. La coincidencia de alias tiene menor prioridad que el nombre y exige elegir. Al aceptar un concepto se releen las fichas y se comprueba la identidad antes de completar campos vacíos. Cada corrección guardada es explícita. Los plazos no se aplican a presupuestos. No se almacenan ejemplos de conversación ni se ajustan pesos del modelo.
+
+El [lector de historial](frontend/src/assistant/historyReader.ts) comprueba el perfil y el esquema mínimo de [Go](backend/internal/services/invoice_history.go). El [buscador de conceptos](frontend/src/assistant/conceptSearch.ts) compara palabras del texto y hasta cinco propuestas de [Swift](desktop/native/Concepts.swift). El texto del documento se trata como dato. Un término sugerido puede ser inexacto y no se utiliza para sumar importes.
+
+### 3.8.0 · Trabajos similares con fuentes verificables
+
+Consulta conceptos ya facturados por fecha y cliente. Apple Intelligence puede proponer sinónimos en el Mac y Facturamas localiza las líneas originales.

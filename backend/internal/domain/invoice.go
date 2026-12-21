@@ -234,6 +234,7 @@ type InvoiceRepository interface {
 	GetAll(ctx context.Context, profileID string) ([]Invoice, error)
 	ListWithoutPDF(ctx context.Context, profileID string) ([]Invoice, error)
 	ListForReport(ctx context.Context, profileID string) ([]Invoice, error)
+	ListForHistory(ctx context.Context, profileID string) ([]Invoice, error)
 	UpdateStatus(ctx context.Context, profileID, id string, status InvoiceStatus) error
 	Update(ctx context.Context, id string, invoice *Invoice) error
 	Delete(ctx context.Context, profileID, id string) error

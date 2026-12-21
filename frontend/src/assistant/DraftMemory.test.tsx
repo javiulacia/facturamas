@@ -11,7 +11,7 @@ const draft: AssistantDraft = {
   prompt: 'A Taller Norte 3 horas a 15 días',
 }
 const invoice = {
-  number: 'F-1', profileId: profile.id, issueDate: '2026-01-03', currency: 'EUR', billingUnit: 'hours',
+  id: '1'.repeat(24), number: 'F-1', profileId: profile.id, issueDate: '2026-01-03', currency: 'EUR', billingUnit: 'hours',
   status: 'paid', client: { name: 'Taller Norte', taxId: 'NIF-1' },
   lines: [{ description: 'Soporte', quantity: 6, unitPrice: 75 }],
 }
@@ -28,16 +28,16 @@ afterEach(() => {
 it('only reads on demand, attributes to the latest invoice and reviews without saving', async () => {
   const post = vi.spyOn(apiClient, 'post')
   const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [
-    invoice, { ...invoice, status: 'issued', number: 'F-2', issueDate: '2026-02-04' },
-    { ...invoice, number: 'F-3', currency: 'USD', issueDate: '2026-03-05' },
-    { ...invoice, number: 'F-4', client: { name: 'Taller Sur', taxId: 'NIF-2' }, issueDate: '2026-04-04' },
+    invoice, { ...invoice, status: 'issued', id: '2'.repeat(24), number: 'F-2', issueDate: '2026-02-04' },
+    { ...invoice, id: '3'.repeat(24), number: 'F-3', currency: 'USD', issueDate: '2026-03-05' },
+    { ...invoice, id: '4'.repeat(24), number: 'F-4', client: { name: 'Taller Sur', taxId: 'NIF-2' }, issueDate: '2026-04-04' },
   ] })
   const review = vi.fn()
   render(<DraftMemory profile={profile} draft={draft} onReview={review} />)
   expect(get).not.toHaveBeenCalled()
   consult()
   await screen.findByText(/F-2 · 04\/02\/2026/)
-  expect(get).toHaveBeenCalledWith('/invoices', {
+  expect(get).toHaveBeenCalledExactlyOnceWith('/reports/history', {
     headers: { 'X-Profile-Id': profile.id }, signal: expect.any(AbortSignal),
   })
   expect(post).not.toHaveBeenCalled()
@@ -139,11 +139,11 @@ it('hides lookup when enough data is given, or the requested currency differs', 
 
 it('ranks by distinct invoices with newest source, separates rates and ignores ineligible rows', async () => {
   const change = (unitPrice: number) => ({ ...invoice.lines[0], unitPrice })
-  const later = { ...invoice, number: 'F-2', issueDate: '2026-03-05' }
-  const last = { ...invoice, number: 'F-3', issueDate: '2026-04-04', lines: [change(95), change(95), change(95)] }
+  const later = { ...invoice, id: '2'.repeat(24), number: 'F-2', issueDate: '2026-03-05' }
+  const last = { ...invoice, id: '3'.repeat(24), number: 'F-3', issueDate: '2026-04-04', lines: [change(95), change(95), change(95)] }
   vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [
-    last, later, invoice, invoice, { ...last, number: 'F-4', status: 'draft' },
-    { ...last, number: 'F-5', currency: 'USD' }, { ...invoice, number: 'F-6', lines: [change(65)] },
+    last, later, invoice, invoice, { ...last, id: '4'.repeat(24), number: 'F-4', status: 'draft' },
+    { ...last, id: '5'.repeat(24), number: 'F-5', currency: 'USD' }, { ...invoice, id: '6'.repeat(24), number: 'F-6', lines: [change(65)] },
   ] })
   render(<DraftMemory profile={profile} draft={draft} onReview={vi.fn()} />)
   consult()

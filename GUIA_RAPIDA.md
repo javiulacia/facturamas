@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.7.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.8.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.7.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.8.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -258,6 +258,12 @@ La búsqueda tiene en cuenta acentos, formas jurídicas y errores tipográficos.
 Activa **Configuración → Apple Intelligence → Memoria** y pulsa **Elegir cliente** para crear o editar una preferencia. En el chat, tras verificar la ficha, puedes usar **Recordar alias**. Una coincidencia por alias siempre requiere elegir la ficha. Para utilizar los valores propuestos, pulsa **Aplicar preferencia**. Se respetan los precios ya indicados, las unidades y la moneda. El plazo de pago solo se propone en facturas.
 
 **Olvidar** elimina una preferencia y **Borrar memoria del perfil** elimina todas las del perfil actual. Desactivar la memoria conserva los datos. Se guardan en el almacenamiento local de la aplicación, fuera de las copias JSON. Una restauración desde la interfaz borra las preferencias afectadas. No se guarda la conversación ni se entrena el modelo de Apple.
+
+### Trabajos similares con fuentes verificables (3.8.0)
+
+Abre **Conceptos** y escribe, por ejemplo, «formación en idiomas». Acota las fechas si lo necesitas. Puedes desactivar los sinónimos. Las coincidencias directas aparecen primero. Las aproximadas indican qué término las ha encontrado. Abre el número de factura para revisar el origen y la tarifa.
+
+Con una ficha verificada y el concepto vacío en un borrador de una sola línea, pulsa **Usar solo concepto** sobre una factura de ese cliente. Se conserva el precio del borrador. El modelo recibe únicamente el texto que escribes para buscar. Las líneas históricas se comparan en la aplicación.
 
 ## Contabilidad por perfil
 

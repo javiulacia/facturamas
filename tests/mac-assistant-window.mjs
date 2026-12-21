@@ -71,6 +71,15 @@ async function fixture(request) {
     return Response.json({ revision: 1, config: { regime: 'company', start: '2024-01-01' },
       accounts, pending: [], entries }, { headers })
   }
+  if (url.pathname === '/api/reports/history') {
+    sourceReads.push(request.headers.get('X-Profile-Id'))
+    return Response.json([source, historicalService].map(({ id, profileId, number, issueDate, currency, status,
+      billingUnit, client, lines }) => ({
+      id, profileId, number, issueDate, currency, status, billingUnit,
+      client: { id: client.id, name: client.name, taxId: client.taxId },
+      lines: lines.map(({ description, quantity, unitPrice }) => ({ description, quantity, unitPrice })),
+    })), { headers })
+  }
   if (url.pathname === '/api/invoices') {
     sourceReads.push(request.headers.get('X-Profile-Id'))
     return Response.json([source, historicalService], { headers })

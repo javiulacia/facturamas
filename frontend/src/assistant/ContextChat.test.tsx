@@ -139,12 +139,12 @@ it('keeps the original unverified quote editable when the customer directory is 
 it('can apply a historical concept to a verified customer, retain it beyond the transcript and undo locally', async () => {
   const { get, review, turns } = openChat()
   const source = {
-    number: 'F-88', profileId, issueDate: '2026-01-03', currency: 'EUR', billingUnit: 'service',
+    id: '1'.repeat(24), number: 'F-88', profileId, issueDate: '2026-01-03', currency: 'EUR', billingUnit: 'service',
     status: 'paid', client: { name: 'Antigua razón social', taxId: client.taxId },
     lines: [{ description: 'Trabajo confidencial', quantity: 1, unitPrice: 819 }],
   }
   get.mockResolvedValueOnce({ data: [client] }).mockResolvedValueOnce({ data: [
-    source, { ...source, client: { name: client.name, taxId: 'DEMO-OTRO' },
+    source, { ...source, id: '2'.repeat(24), client: { name: client.name, taxId: 'DEMO-OTRO' },
       lines: [{ ...source.lines[0], description: 'Concepto ajeno' }] },
   ] })
   await ask(budget)
@@ -152,7 +152,7 @@ it('can apply a historical concept to a verified customer, retain it beyond the 
   expect(get).toHaveBeenCalledTimes(1)
   fireEvent.click(within(preview()).getByText('Consultar historial'))
   const apply = await screen.findByRole('button', { name: /Usar en el chat · Trabajo confidencial/ })
-  expect(get).toHaveBeenLastCalledWith('/invoices', { headers: { 'X-Profile-Id': profileId }, signal: expect.any(AbortSignal) })
+  expect(get).toHaveBeenLastCalledWith('/reports/history', { headers: { 'X-Profile-Id': profileId }, signal: expect.any(AbortSignal) })
   expect(screen.queryByText(/Concepto ajeno/)).toBeNull()
   fireEvent.click(apply)
   for (let n = 0; n < 5; n++) await ask('hola')

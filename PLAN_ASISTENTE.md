@@ -183,3 +183,11 @@ Guarda alias, conceptos, tarifas, plazos y una despedida para los recordatorios.
 Activa **Configuración → Apple Intelligence → Memoria** y pulsa **Elegir cliente** para crear o editar una preferencia. En el chat, tras verificar la ficha, puedes usar **Recordar alias**. Una coincidencia por alias siempre requiere elegir la ficha. Para utilizar los valores propuestos, pulsa **Aplicar preferencia**. Se respetan los precios ya indicados, las unidades y la moneda. El plazo de pago solo se propone en facturas.
 
 **Olvidar** elimina una preferencia y **Borrar memoria del perfil** elimina todas las del perfil actual. Desactivar la memoria conserva los datos. Se guardan en el almacenamiento local de la aplicación, fuera de las copias JSON. Una restauración desde la interfaz borra las preferencias afectadas. No se guarda la conversación ni se entrena el modelo de Apple.
+
+## 3.8.0 · Trabajos similares con fuentes verificables
+
+Consulta conceptos ya facturados por fecha y cliente. Apple Intelligence puede proponer sinónimos en el Mac y Facturamas localiza las líneas originales.
+
+Abre **Conceptos** y escribe, por ejemplo, «formación en idiomas». Acota las fechas si lo necesitas. Puedes desactivar los sinónimos. Las coincidencias directas aparecen primero. Las aproximadas indican qué término las ha encontrado. Abre el número de factura para revisar el origen y la tarifa.
+
+Con una ficha verificada y el concepto vacío en un borrador de una sola línea, pulsa **Usar solo concepto** sobre una factura de ese cliente. Se conserva el precio del borrador. El modelo recibe únicamente el texto que escribes para buscar. Las líneas históricas se comparan en la aplicación.

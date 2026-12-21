@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { readList } from './profileReader'
+import { readHistory } from './historyReader'
 import type { Profile } from '../types'
 import { formatCurrency, formatDate } from '../utils'
 import { suggest, type HistoryResult } from './domain/history'
@@ -42,8 +42,7 @@ function Lookup({ profileId, currency, draft, onReview, onApply }: Omit<Props, '
     job.current = controller
     setLoading(true)
     try {
-      // The regular list helper also generates due invoices. This read must never do so.
-      const data = await readList(profileId, '/invoices', controller.signal)
+      const data = await readHistory(profileId, controller.signal)
       if (controller.signal.aborted) return
       setResult(suggest(data, draft, client, currency, profileId))
     } catch {

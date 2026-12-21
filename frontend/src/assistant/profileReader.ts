@@ -8,6 +8,7 @@ interface Lists {
   '/clients': Client
   '/contacts': Contact
   '/invoices': Invoice
+  '/reports/history': { profileId: string; status?: string }
   '/budgets': Budget
   '/invoice-schedules': InvoiceSchedule
 }
@@ -47,7 +48,7 @@ export async function readList<K extends keyof Lists>(profileId: string, path: K
   // Some Go lists encode an empty slice as null. Invoices require an array:
   // a missing sales response must never be shown as zero turnover.
   if (rows === null) {
-    if (path === '/invoices') throw Error('Falta el listado de facturas del perfil.')
+    if (path === '/invoices' || path === '/reports/history') throw Error('Falta el listado de facturas del perfil.')
     return []
   }
   verify(rows, profileId, path === '/invoices')

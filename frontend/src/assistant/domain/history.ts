@@ -1,7 +1,20 @@
-import type { Invoice } from '../../types'
-import { dateInput } from '../../utils'
+import { z } from 'zod'
 import { identityKey as normalize } from './customers'
 import { draftSchema, type AssistantDraft } from './documents'
+
+const id = z.string().regex(/^[a-f0-9]{24}$/).refine(value => !/^0+$/.test(value))
+export const historyInvoice = z.strictObject({
+  id, profileId: id, number: z.string().trim().min(1), issueDate: z.iso.date(),
+  billingUnit: z.enum(['hours', 'days', 'service']),
+  status: z.enum(['issued', 'paid']), currency: z.string().regex(/^[A-Z]{3}$/),
+  client: z.strictObject({ id: z.string().optional(), name: z.string(), taxId: z.string() }),
+  lines: z.array(z.strictObject({
+    description: z.string().trim().min(1),
+    quantity: z.number().min(-1e10).max(1e10).refine(n => n !== 0),
+    unitPrice: z.number().nonnegative().max(1e10),
+  })).min(1),
+})
+export type HistoryInvoice = z.infer<typeof historyInvoice>
 
 interface Suggestion {
   source: { number?: string; date: string }
@@ -11,15 +24,14 @@ interface Suggestion {
 
 export type HistoryResult = { message: string } | { client: string; taxId: string; suggestions: Suggestion[] }
 
-function source(row: Invoice) {
-  return { number: row.number, date: dateInput(row.issueDate) }
+function source(row: HistoryInvoice) {
+  return { number: row.number, date: row.issueDate }
 }
 
 // A selected customer is bound by tax ID even when its legal name changed.
 // Historical snapshots never replace the current customer record.
-export function suggest(invoices: Invoice[], draft: AssistantDraft, query: string, currency: string, profileId: string): HistoryResult {
-  if (!profileId || !Array.isArray(invoices) || invoices.some(row => row?.profileId !== profileId ||
-      (row.emitter?.profileId && row.emitter.profileId !== profileId))) {
+export function suggest(invoices: HistoryInvoice[], draft: AssistantDraft, query: string, currency: string, profileId: string): HistoryResult {
+  if (!profileId || !Array.isArray(invoices) || invoices.some(row => row?.profileId !== profileId)) {
     return { message: 'No se pudo verificar el perfil del historial.' }
   }
   const name = normalize(query)
@@ -42,7 +54,7 @@ export function suggest(invoices: Invoice[], draft: AssistantDraft, query: strin
     return { message: 'No se puede identificar a un único cliente. Comprueba el NIF en el formulario.' }
   }
   const rows = matches.filter(row => row.currency === currency)
-    .sort((a, b) => dateInput(b.issueDate).localeCompare(dateInput(a.issueDate)))
+    .sort((a, b) => b.issueDate.localeCompare(a.issueDate))
   if (!rows.length) return { message: 'No hay facturas para ese cliente en ' + currency + '.' }
 
   const client = rows[0].client
@@ -62,7 +74,6 @@ export function suggest(invoices: Invoice[], draft: AssistantDraft, query: strin
   for (const row of rows) {
     const service = row.billingUnit === 'service'
     if (service ? hourly : row.billingUnit !== 'hours' || fixed) continue
-    const document = row.id || JSON.stringify([row.series, row.number, dateInput(row.issueDate)])
     for (const line of row.lines) {
       const description = normalize(line.description)
       if (!description || (concept && concept !== description)) continue
@@ -77,7 +88,7 @@ export function suggest(invoices: Invoice[], draft: AssistantDraft, query: strin
       if (!fields.concepto && fields.precioHora == null) continue
       if (!draftSchema.safeParse({ ...draft, ...fields }).success) continue
       const key = JSON.stringify([description, fields.precioHora, fields.precioFijo])
-      const occurrence = JSON.stringify([document, key])
+      const occurrence = JSON.stringify([row.id, key])
       if (seen.has(occurrence)) continue
       seen.add(occurrence)
       const match = evidence.get(key)

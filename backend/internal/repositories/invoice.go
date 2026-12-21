@@ -76,6 +76,25 @@ func (r *MongoInvoiceRepository) ListForReport(ctx context.Context, profileID st
 	}).SetSort(bson.D{{Key: "issueDate", Value: -1}, {Key: "_id", Value: -1}}))
 }
 
+// ListForHistory excludes drafts at the database and never loads notes,
+// attachments, addresses, contact details or tax breakdowns. The issuer ID
+// is only needed to validate a historical snapshot in the service.
+func (r *MongoInvoiceRepository) ListForHistory(ctx context.Context, profileID string) ([]domain.Invoice, error) {
+	id, err := primitive.ObjectIDFromHex(profileID)
+	if err != nil || id.IsZero() || id.Hex() != profileID {
+		return nil, domain.ErrProfileNotFound
+	}
+	filter := bson.M{
+		"profileId": profileID,
+		"status":    bson.M{"$in": bson.A{domain.InvoiceIssued, domain.InvoicePaid}},
+	}
+	return r.findInvoices(ctx, filter, options.Find().SetProjection(bson.M{
+		"profileId": 1, "emitter.profileId": 1, "number": 1, "issueDate": 1, "status": 1,
+		"client.id": 1, "client.name": 1, "client.taxId": 1, "currency": 1, "billingUnit": 1,
+		"lines.description": 1, "lines.quantity": 1, "lines.unitPrice": 1,
+	}).SetSort(bson.D{{Key: "issueDate", Value: -1}, {Key: "_id", Value: -1}}))
+}
+
 func (r *MongoInvoiceRepository) GetAll(ctx context.Context, profileID string) ([]domain.Invoice, error) {
 	filter := bson.M{}
 	if profileID != "" {

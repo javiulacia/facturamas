@@ -91,7 +91,7 @@ it('offers historical rates through the chat without sending records to the mode
   setEnabled(profile.id!, true)
   const review = vi.fn()
   const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [{
-    number: 'TN-1', profileId: profile.id, issueDate: '2025-01-03', currency: 'EUR', billingUnit: 'hours',
+    id: '1'.repeat(24), number: 'TN-1', profileId: profile.id, issueDate: '2025-01-03', currency: 'EUR', billingUnit: 'hours',
     status: 'paid', client: { name: draft.cliente, taxId: 'DEMO' },
     lines: [{ description: 'Soporte', quantity: 3, unitPrice: 65 }],
   }] })

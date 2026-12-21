@@ -107,16 +107,27 @@ func reportClientKey(client domain.ClientData) string {
 	return "name:" + strings.ToLower(strings.Join(strings.Fields(client.Name), " "))
 }
 
-func (s *InvoiceService) Report(ctx context.Context, id primitive.ObjectID, filter ReportFilter, now time.Time) (*InvoiceReport, error) {
+// Reports must verify an explicit profile without resolving or creating a default one.
+func (s *InvoiceService) checkReportProfile(ctx context.Context, id primitive.ObjectID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if id.IsZero() {
-		return nil, domain.ErrProfileNotFound
+		return domain.ErrProfileNotFound
 	}
 	profile, err := s.profileRepo.GetByID(ctx, id.Hex())
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if profile == nil || profile.ID != id {
-		return nil, domain.ErrProfileNotFound
+		return domain.ErrProfileNotFound
+	}
+	return nil
+}
+
+func (s *InvoiceService) Report(ctx context.Context, id primitive.ObjectID, filter ReportFilter, now time.Time) (*InvoiceReport, error) {
+	if err := s.checkReportProfile(ctx, id); err != nil {
+		return nil, err
 	}
 	rows, err := s.invoiceRepo.ListForReport(ctx, id.Hex())
 	if err != nil {

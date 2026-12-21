@@ -94,3 +94,20 @@ test('renderer loss and cancellation affect only the owning workspace', async ()
     assert.deepEqual(await fresh, { text: 'nuevo' })
   }
 })
+
+test('concept expansion only passes a short string, accepts at most five terms and rejects other output', async () => {
+  const calls = []
+  let terms = ['asistencia técnica']
+  const { event, invoke } = setup((_, data) => {
+    calls.push(data)
+    return { terms, document: 'private' }
+  })
+  const expand = prompt => invoke(event, id, key, 'concepts', prompt)
+  for (const prompt of [' ', 'x'.repeat(181), { document: 'private' }]) assert.ok((await expand(prompt)).error)
+  assert.equal(calls.length, 0)
+  assert.deepEqual(await expand('soporte técnico'), { terms })
+  assert.deepEqual(calls, [{ task: 'concepts', prompt: 'soporte técnico' }])
+  for (terms of [['servicio 2026'], ['Nombre Inventado'], ['palabra '.repeat(5)], Array(6).fill('apoyo')]) {
+    assert.ok((await expand('soporte técnico')).error)
+  }
+})

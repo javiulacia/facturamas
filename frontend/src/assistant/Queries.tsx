@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { useRefreshOnChange } from '../workspace/refresh'
-import { ArrowUp, Building2, ChartColumn, Lightbulb, LockKeyhole, Pencil, Search, Sparkles, Square, SquarePen } from 'lucide-react'
+import { ArrowUp, Building2, ChartColumn, Lightbulb, LockKeyhole, Pencil, ScanSearch, Search, Sparkles, Square, SquarePen } from 'lucide-react'
+import ConceptFinder from './ConceptFinder'
 import EntityFinder from './EntityFinder'
 import ChatWelcome from './ChatWelcome'
 import CompareYears from './CompareYears'
@@ -77,7 +78,7 @@ export default function Queries({ profileId, profileName, currency, chat, memory
   const [partial, setPartial] = useState('')
   const session = useRef<string>()
   const [pending, setPending] = useState('')
-  const [panel, setPanel] = useState<'finder'>()
+  const [panel, setPanel] = useState<'finder' | 'concepts'>()
   const [examplesOpen, toggleExamples] = useState(false)
   const [context, setContext] = useState<Work>(() => memory?.current?.context ?? {})
   const [revision, setRevision] = useState(0)
@@ -88,6 +89,7 @@ export default function Queries({ profileId, profileName, currency, chat, memory
   const job = useRef<AbortController>()
   const latest = history[history.length - 1]
   const change = latest?.reply.type === 'client-change' ? latest.reply : context.change
+  const currentDraft = context.proposal?.draft
   const tasks = availableTasks(context)
   const report = context.active === 'sales' ? context.report : undefined
   useLayoutEffect(() => {
@@ -293,6 +295,11 @@ export default function Queries({ profileId, profileName, currency, chat, memory
       </div>}
     </div>
     <div className="ai-dock">
+      {panel === 'concepts' && !pending && <ConceptFinder key={currentDraft?.sourceTaxId}
+        profileId={profileId} taxId={currentDraft?.sourceTaxId} onClose={closePanel}
+        onChoose={chat && context.proposal && currentDraft?.sourceTaxId && !currentDraft.concepto && !currentDraft.lines &&
+          !currentDraft.repeat && !currentDraft.schedule ? concept => apply('Usar concepto del historial',
+            { ...context.proposal!, draft: { ...currentDraft, concepto: concept } }) : undefined} />}
       {panel === 'finder' && !pending && <EntityFinder profileId={profileId} onClose={closePanel}
         onSelectCustomer={chat && context.proposal ? (name, taxId) =>
           apply('Elegir cliente', selectCustomer(context.proposal!, name, taxId)) : undefined} />}
@@ -327,6 +334,9 @@ export default function Queries({ profileId, profileName, currency, chat, memory
           <button type="button" disabled={!!pending} aria-expanded={panel === 'finder'}
             onClick={() => { toggleExamples(false); setPanel(panel === 'finder' ? undefined : 'finder') }}>
             <Search size={15} />Buscar</button>
+          <button type="button" disabled={!!pending} aria-expanded={panel === 'concepts'}
+            onClick={() => { toggleExamples(false); setPanel(panel === 'concepts' ? undefined : 'concepts') }}>
+            <ScanSearch size={15} />Conceptos</button>
           <button type="button" aria-expanded={comparing} disabled={!!pending}
             onClick={() => compare('Comparar años')}><ChartColumn size={15} />{comparing ? 'Cerrar comparación' : 'Comparar años'}</button>
           {!!history.length && <button type="button" disabled={!!pending}
