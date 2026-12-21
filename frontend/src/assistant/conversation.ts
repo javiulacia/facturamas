@@ -1,3 +1,5 @@
+import type { Lookup } from './LookupAnswer'
+import { profileTool, runProfileTool } from './profileTools'
 import { z } from 'zod'
 import type { Profile } from '../types'
 import { checkCurrency, draftSchema, request, type AssistantDraft, type DraftKind } from './model'
@@ -7,6 +9,7 @@ import { consult, followUp, type Intent } from './reports'
 export type Chat = { profile: Profile; review: (kind: DraftKind, draft: AssistantDraft) => void }
 export type ReportAnswer = Awaited<ReturnType<typeof consult>>
 export type Reply =
+  | { type: 'lookup'; question: string; result: Lookup }
   | { type: 'report'; report: ReportAnswer }
   | { type: 'proposal'; kind: DraftKind; draft: AssistantDraft }
 
@@ -50,6 +53,9 @@ export async function prepareDraft(profile: Profile, kind: DraftKind, prompt: st
 export async function respond(id: string, question: string, signal: AbortSignal,
   previous?: Intent, profile?: Profile): Promise<Reply> {
   if (profile && profile.id !== id) throw Error('Vuelve a elegir tu perfil.')
+  if (profileTool(question)) {
+    return { type: 'lookup', question, result: await runProfileTool(id, question, signal) }
+  }
   if (profile) {
     const kind = await route(id, question, signal)
     if (kind !== 'query') return { type: 'proposal', kind, draft: await prepareDraft(profile, kind, question, signal) }

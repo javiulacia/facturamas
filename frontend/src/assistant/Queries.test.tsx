@@ -125,3 +125,16 @@ it('respects the currency of a threshold across items, totals, ranking and follo
   await waitFor(() => expect(screen.getAllByText(/Clientes por facturación en EUR/)).toHaveLength(2))
   expect(screen.queryByText(/USD/)).toBeNull()
 })
+
+it('loads an editable example then links to the record without sending it to the model', async () => {
+  const assistant = show()
+  const client = { id: 'b'.repeat(24), profileId: id, name: 'Taller Norte', taxId: 'DEMO' }
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [client] })
+  fireEvent.click(screen.getByText('Busca al cliente Taller Norte'))
+  expect(get).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Consultar' }))
+  expect((await screen.findByRole('link')).getAttribute('href')).toEqual('/clients/' + client.id + '/edit')
+  expect(assistant).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Limpiar conversación'))
+  expect(screen.queryByText('DEMO')).toBeNull()
+})

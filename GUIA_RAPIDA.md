@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.6.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.7.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v2.6.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v2.7.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -94,6 +94,19 @@ Un precio cerrado se propone como **Servicio**. Para facturar por horas indica l
 Abre **Asistente → Chat**. Escribe una petición y pulsa **Enviar** o **⌘ Intro**. Puedes pasar de «Prepara un presupuesto para Taller Norte por 850 € de diseño» a «¿Cuánto he facturado este mes?» en la misma pestaña. También puedes indicar «Prepara una factura de mantenimiento por 500 € para Taller Norte cada día 1».
 
 El chat identifica la tarea en este Mac y muestra una propuesta con los datos que haya entendido. Pulsa **Revisar** para abrir el formulario. Si la interpretación es incorrecta, reformula la petición o elige uno de los modos específicos. El chat no envía, guarda, cobra ni borra documentos. **Cancelar** detiene la solicitud. **Limpiar conversación** retira las respuestas de esa pestaña.
+
+## Consultar datos del perfil
+
+En **Chat** y **Consultar facturas**, pulsa un ejemplo para cargarlo en el cuadro de texto. Puedes editarlo antes de enviarlo. Las consultas de la tabla leen datos del perfil activo y muestran hasta 20 coincidencias. Pulsa una fila para abrir la ficha o el documento.
+
+| Petición | Qué muestra |
+| --- | --- |
+| Busca al cliente Taller Norte | Nombre, NIF y correo. Puedes buscar también por NIF o correo. |
+| ¿Está cobrada la factura n.º 28? | Estado actual y total final de cada coincidencia. Para distinguir series escribe el número completo. |
+| ¿Qué presupuestos tengo abiertos? | Borradores, enviados y aceptados sin convertir. Para ver solo los enviados, pide «Presupuestos pendientes de respuesta». |
+| Próximas programaciones | Siguiente fecha de cada programación activa, incluidas las atrasadas. La consulta no ejecuta la emisión. |
+
+Estas consultas no envían fichas al modelo. Al cambiar de tarea termina el contexto de la consulta anterior. Para actualizar los resultados, repite la petición.
 
 ## Consultas de facturación
 

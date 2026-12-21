@@ -79,8 +79,8 @@ function open(clients = [client]) {
 
 async function prepare(text: string) {
   fireEvent.click(await screen.findByText('Crear con IA'))
-  expect(screen.getByText('Programación').getAttribute('aria-pressed')).toBe('true')
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: text } })
+  expect((await screen.findByText('Programación')).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: text } })
   fireEvent.click(screen.getByText('Preparar borrador'))
   await screen.findByText('Borrador con IA')
 }
@@ -128,7 +128,7 @@ test('impide la selección automática ante un homónimo', async () => {
 test('separa la petición de programación de la consulta y las altas individuales', async () => {
   const { assistant } = open()
   fireEvent.click(await screen.findByText('Crear con IA'))
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'frecuencia sin especificar' } })
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'frecuencia sin especificar' } })
   fireEvent.click(screen.getByText('Preparar borrador'))
   await screen.findByRole('alert')
   for (const mode of ['Factura', 'Presupuesto', 'Consultar facturas']) {

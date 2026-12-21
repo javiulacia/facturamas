@@ -23,3 +23,7 @@
 .ai-answer { overflow-wrap: anywhere; min-width: 0; }
 .ai-answer h2 { font-weight: 550; }
 .fm-assistant textarea:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.ai-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 7px; }
+.ai-examples { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.ai-examples button { font-size: 13px; padding: 4px 8px; border: 1px solid var(--doc-line); border-radius: 6px; }
+.ai-examples button:hover { color: var(--accent-text); background: var(--accent-tint); }

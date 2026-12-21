@@ -10,6 +10,11 @@ import { followUp, singleCustomer } from './reports'
 
 import { respond, type Chat, type Reply, type ReportAnswer } from './conversation'
 import Proposal from './Proposal'
+import LookupAnswer from './LookupAnswer'
+
+const examples = [
+  'Busca al cliente Taller Norte', 'Factura número 28', 'Presupuestos abiertos', 'Próximas programaciones',
+]
 
 type Entry = { id: number; reply: Reply }
 
@@ -122,6 +127,10 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
           onChange={event => setQuestion(event.target.value)} disabled={busy}
           onKeyDown={event => { if (event.key === 'Enter' && event.metaKey) { event.preventDefault(); void ask() } }} />
       </label>
+      {!question && <div className="ai-examples" aria-label="Ejemplos de consulta">
+        {examples.map(example => <button key={example} type="button" disabled={busy}
+          onClick={() => setQuestion(example)}>{example}</button>)}
+      </div>}
       <footer>
         <span>{context ? 'Puedes continuar con «¿Y en noviembre?» o hacer otra pregunta completa.'
           : chat ? 'Consulta tus ventas o prepara una factura, un presupuesto o una programación.'
@@ -152,6 +161,7 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
     {compare && <CompareYears key={comparison} profileId={profileId} initial={years} />}
     {answers.map(({ id, reply }) => reply.type === 'report'
       ? <Result key={id} answer={reply.report} />
+      : reply.type === 'lookup' ? <LookupAnswer key={id} question={reply.question} result={reply.result} />
       : chat && <Proposal key={id} chat={chat} reply={reply} />)}
   </>
 }

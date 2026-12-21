@@ -36,3 +36,15 @@ it('rejects unclear or arbitrary routes and mismatching profiles', async () => {
     expect(assistant).toHaveBeenCalledTimes(1)
   }
 })
+
+it('handles profile lookups before classifying a chat draft', async () => {
+  const assistant = bridge('invoices')
+  const { apiClient } = await import('../services/api')
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [] })
+  try {
+    expect(await respond(profile.id!, 'Próximas programaciones', signal, undefined, profile))
+      .toMatchObject({ type: 'lookup', result: { title: 'Próximas programaciones', rows: [] } })
+    expect(get).toHaveBeenCalledWith('/invoice-schedules', { headers: { 'X-Profile-Id': profile.id }, signal })
+    expect(assistant).not.toHaveBeenCalled()
+  } finally { get.mockRestore() }
+})

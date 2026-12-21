@@ -1,6 +1,5 @@
 import { Component, lazy, Suspense, type ReactNode, useCallback, useMemo, type Dispatch, type MouseEvent } from 'react'
 import { createPath, Router, Routes, Route, type Navigator, type To } from 'react-router-dom'
-import Assistant from '../assistant/Assistant'
 import { useEnabled, type DraftKind } from '../assistant/model'
 import DashboardPage from '../pages/DashboardPage'
 // Settings consumes section shortcuts on the first render.
@@ -11,6 +10,7 @@ import { blank, type Action, type Tab } from './tabs'
 import { Launcher } from './Launcher'
 import { accountingRoutes } from '../accounting/routes'
 
+const Assistant = lazy(() => import('../assistant/Assistant'))
 const InvoicesList = lazy(() => import('../pages/InvoicesList'))
 const InvoiceForm = lazy(() => import('../pages/InvoiceForm'))
 const BudgetsList = lazy(() => import('../pages/BudgetsList'))
