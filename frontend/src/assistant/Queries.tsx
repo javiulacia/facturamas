@@ -6,11 +6,14 @@ import { formatCurrency as money, formatDate } from '../utils'
 import { downloadFile } from '../utils/download'
 import CompareYears from './CompareYears'
 import { comparisonYears, type ComparisonYears } from './comparison'
-import { consult, followUp, singleCustomer } from './reports'
+import { followUp, singleCustomer } from './reports'
 
-type Answer = Awaited<ReturnType<typeof consult>> & { id: number }
+import { respond, type Chat, type Reply, type ReportAnswer } from './conversation'
+import Proposal from './Proposal'
 
-function Result({ answer }: { answer: Answer }) {
+type Entry = { id: number; reply: Reply }
+
+function Result({ answer }: { answer: ReportAnswer }) {
   const { question, filters, data, query, metric } = answer
   const { items, totals, ranking } = data
   const requested = question.toLowerCase().match(/\b(\d{1,2}|cinco|diez) (?:mejores|principales) clientes\b/)?.[1]
@@ -70,14 +73,14 @@ function Result({ answer }: { answer: Answer }) {
   </section>
 }
 
-export default function Queries({ profileId }: { profileId: string }) {
+export default function Queries({ profileId, chat }: { profileId: string; chat?: Chat }) {
   const [question, setQuestion] = useState('')
   const counter = useRef(0)
   const [comparison, resetComparison] = useState(0)
   const [compare, setCompare] = useState(false)
   const [years, setYears] = useState<ComparisonYears>()
-  const [answers, remember] = useState<Answer[]>([])
-  const [context, setContext] = useState<Answer>()
+  const [answers, remember] = useState<Entry[]>([])
+  const [context, setContext] = useState<ReportAnswer>()
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   const job = useRef<AbortController>()
@@ -99,34 +102,35 @@ export default function Queries({ profileId }: { profileId: string }) {
     setBusy(true)
     fail('')
     try {
-      const answer = await consult(profileId, question.trim(), controller.signal, context?.query)
+      const reply = await respond(profileId, question.trim(), controller.signal, context?.query, chat?.profile)
       if (!controller.signal.aborted) {
         setCompare(false)
-        const entry = { ...answer, id: ++counter.current }
-        setContext(entry)
+        const entry = { reply, id: ++counter.current }
+        setContext(reply.type === 'report' ? reply.report : undefined)
         remember(history => [entry, ...history.slice(0, 4)])
         setQuestion('')
       }
     } catch (reason) {
       if (!controller.signal.aborted) fail(reason instanceof Error && !isAxiosError(reason)
-        ? reason.message : 'No se pudo consultar el informe de facturas.')
+        ? reason.message : 'No se pudo completar la consulta. Vuelve a intentarlo.')
     } finally { if (!controller.signal.aborted) setBusy(false) }
   }
   return <>
     <form onSubmit={event => { event.preventDefault(); void ask() }}>
-      <label>Pregunta por fechas de emisión, importes, clientes o cobros
-        <textarea value={question} maxLength={4000} placeholder="¿Cuánto he facturado este trimestre?"
+      <label>{chat ? '¿Qué quieres consultar o preparar?' : 'Pregunta por fechas de emisión, importes, clientes o cobros'}
+        <textarea value={question} maxLength={4000} placeholder={chat ? 'Prepara un presupuesto para Taller Norte por 850 € de diseño' : '¿Cuánto he facturado este trimestre?'}
           onChange={event => setQuestion(event.target.value)} disabled={busy}
           onKeyDown={event => { if (event.key === 'Enter' && event.metaKey) { event.preventDefault(); void ask() } }} />
       </label>
       <footer>
         <span>{context ? 'Puedes continuar con «¿Y en noviembre?» o hacer otra pregunta completa.'
-          : 'Prueba a preguntar por un cliente, un periodo o el importe sin IVA.'}</span>
+          : chat ? 'Consulta tus ventas o prepara una factura, un presupuesto o una programación.'
+            : 'Prueba a preguntar por un cliente, un periodo o el importe sin IVA.'}</span>
         {busy ? <button type="button" className="prefs-btn" onClick={() => { job.current?.abort(); setBusy(false) }}>Cancelar</button> :
-          <button type="submit" className="prefs-btn primary" disabled={!question.trim()}>Consultar</button>}
+          <button type="submit" className="prefs-btn primary" disabled={!question.trim()}>{chat ? 'Enviar' : 'Consultar'}</button>}
       </footer>
       {context && followUp(question) && <p className="ai-context">Partiré de la última consulta · {context.metric.label} · {context.filters}</p>}
-      {busy && <p role="status">Consultando…</p>}
+      {busy && <p role="status">{chat ? 'Interpretando en este Mac…' : 'Consultando…'}</p>}
       {error && <p role="alert">{error}</p>}
     </form>
     <div className="ai-actions">
@@ -136,14 +140,18 @@ export default function Queries({ profileId }: { profileId: string }) {
           setContext(undefined)
           setCompare(!compare)
         }}>{compare ? 'Cerrar comparación' : 'Comparar años'}</button>
-      {answers.length > 0 && <button disabled={busy} onClick={() => {
+      {(answers.length > 0 || compare) && <button disabled={busy} onClick={() => {
         remember([])
+        setCompare(false)
+        setYears(undefined)
         setContext(undefined)
         fail('')
         setQuestion('')
       }}>Limpiar conversación</button>}
     </div>
     {compare && <CompareYears key={comparison} profileId={profileId} initial={years} />}
-    {answers.map(answer => <Result key={answer.id} answer={answer} />)}
+    {answers.map(({ id, reply }) => reply.type === 'report'
+      ? <Result key={id} answer={reply.report} />
+      : chat && <Proposal key={id} chat={chat} reply={reply} />)}
   </>
 }

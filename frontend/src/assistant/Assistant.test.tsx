@@ -58,3 +58,24 @@ it('prevents silently changing the currency of a price', () => {
   expect(() => checkCurrency('Dos horas por 20 libras', 'EUR')).toThrow()
   expect(() => checkCurrency('Dos horas a 120 €', 'EUR')).not.toThrow()
 })
+
+it('routes free text locally and requires explicit review in chat', async () => {
+  const assistant = vi.fn(async (_id, _key, task) => task === 'route' ? { mode: 'budgets' } : draft)
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  setEnabled(profile.id!, true)
+  const review = vi.fn()
+  render(<AvailabilityContext.Provider value={{ status: { available: true }, refresh: vi.fn() }}>
+    <Assistant profile={profile} review={review} />
+  </AvailabilityContext.Provider>)
+  const prompt = 'Necesito una oferta para Taller Norte por soporte técnico'
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: prompt } })
+  fireEvent.click(screen.getByText('Enviar'))
+  const next = await screen.findByText('Revisar presupuesto')
+  expect(assistant.mock.calls.map(args => args[2])).toEqual(['route', 'draft'])
+  expect(review).not.toHaveBeenCalled()
+  fireEvent.click(next)
+  expect(review).toHaveBeenCalledWith('budgets', { ...draft, prompt })
+  fireEvent.click(screen.getByText('Limpiar conversación'))
+  expect(screen.queryByText(prompt)).toBeNull()
+  expect(JSON.stringify(localStorage)).not.toContain('Taller Norte')
+})

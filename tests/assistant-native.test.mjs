@@ -130,3 +130,11 @@ test('unsupported scopes and ambiguous queries ask for clarification instead of 
     assert.ok(request({ task: 'query', prompt }).error, prompt)
   }
 })
+
+test('the local router classifies requests without returning data or performing actions', live, () => {
+  for (const [prompt, mode] of [
+    ['Necesito una oferta para Taller Norte por el rediseño de su web.', 'budgets'],
+    ['Me interesa saber quién me debe dinero.', 'query'],
+    ['Borra mis facturas de ayer.', 'clarify'],
+  ]) assert.deepEqual(request({ task: 'route', prompt }), { mode }, prompt)
+})

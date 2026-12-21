@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
 import type { Profile } from '../types'
-import { checkCurrency, draftSchema, request, setEnabled, useAvailability, useEnabled, type AssistantDraft, type DraftKind, type AssistantMode } from './model'
+import { setEnabled, useAvailability, useEnabled, type AssistantDraft, type DraftKind, type AssistantMode } from './model'
 import Queries from './Queries'
-import { scheduleDraft, scheduleRule } from './schedule'
+import { prepareDraft } from './conversation'
 import './assistant.css'
 
 export function AssistantSettings({ profile }: { profile: Profile }) {
@@ -35,14 +35,15 @@ interface Props {
   review: (kind: DraftKind, draft: AssistantDraft) => void
 }
 
-export default function Assistant({ profile, initial = 'invoices', review }: Props) {
+export default function Assistant({ profile, initial = 'chat', review }: Props) {
   const id = profile.id!
   const enabled = useEnabled(id)
   const availability = useAvailability()
   const [kind, setKind] = useState(initial)
   const recurring = kind === 'invoice-schedules'
   const [prompts, setPrompts] = useState<Partial<Record<DraftKind, string>>>({})
-  const prompt = kind === 'query' ? '' : prompts[kind] || ''
+  const conversational = kind === 'query' || kind === 'chat'
+  const prompt = conversational ? '' : prompts[kind] || ''
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const job = useRef<AbortController>()
@@ -57,17 +58,14 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
   }
 
   async function prepare() {
-    if (kind === 'query' || busy || !prompt.trim() || !availability.status?.available) return
+    if (conversational || busy || !prompt.trim() || !availability.status?.available) return
     const controller = new AbortController()
     job.current = controller
     setBusy(true)
     setError('')
     try {
-      checkCurrency(prompt, profile.defaultCurrency || 'EUR')
-      const schedule = recurring ? scheduleRule(prompt, profile.defaultCurrency || 'EUR') : undefined
-      const draft = await request(id, 'draft', prompt.trim(), draftSchema, controller.signal)
-      const proposal = { ...draft, prompt }
-      if (!controller.signal.aborted) review(kind, schedule ? scheduleDraft(proposal, schedule) : proposal)
+      const draft = await prepareDraft(profile, kind, prompt, controller.signal)
+      if (!controller.signal.aborted) review(kind, draft)
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Revisa la petición.')
     } finally { if (!controller.signal.aborted) setBusy(false) }
@@ -78,12 +76,13 @@ export default function Assistant({ profile, initial = 'invoices', review }: Pro
     {!enabled ? <AssistantSettings profile={profile} /> : <>
       <Availability {...availability} />
       <div className="ai-modes">
+        <button disabled={busy} aria-pressed={kind === 'chat'} onClick={() => choose('chat')}>Chat</button>
         <button disabled={busy} aria-pressed={kind === 'invoices'} onClick={() => choose('invoices')}>Factura</button>
         <button disabled={busy} aria-pressed={kind === 'budgets'} onClick={() => choose('budgets')}>Presupuesto</button>
         <button disabled={busy} aria-pressed={recurring} onClick={() => choose('invoice-schedules')}>Programación</button>
         <button disabled={busy} aria-pressed={kind === 'query'} onClick={() => choose('query')}>Consultar facturas</button>
       </div>
-      {kind === 'query' ? <Queries key={id} profileId={id} /> : <form onSubmit={event => { event.preventDefault(); void prepare() }}>
+      {conversational ? <Queries key={id + kind} profileId={id} chat={kind === 'chat' ? { profile, review } : undefined} /> : <form onSubmit={event => { event.preventDefault(); void prepare() }}>
         <label>{recurring ? 'Indica el cliente, el servicio, el precio y la frecuencia semanal o mensual' : 'Describe el trabajo, el cliente y el precio fijo o por hora, en cualquier orden'}
           <textarea maxLength={4000} value={prompt} disabled={busy} onChange={e => setPrompts({ ...prompts, [kind]: e.target.value })}
             placeholder={recurring ? 'Para Taller Norte, mantenimiento por 500 ' + (profile.defaultCurrency || 'EUR') + ' cada día 1.' :

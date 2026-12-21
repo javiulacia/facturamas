@@ -53,6 +53,7 @@ app.whenReady().then(async () => {
     run: (path, request, signal) => {
       if (!compatible) return { available: false, reason: 'Equipo incompatible' }
       if (process.env.FACTURAMAS_TEST_MODEL === '1') return runAssistant(path, request, signal)
+      if (request.task === 'route') return { mode: 'invoices' }
       if (request.task === 'query') {
         const fields = reports.length ? { mes: 11, anio: null } : { mes: 10, anio: 2025, metrica: 'base' }
         return { accion: 'total', cliente: '', estado: 'all', periodo: 'all', minimo: null, ...fields }
@@ -93,6 +94,9 @@ app.whenReady().then(async () => {
     await until("!!document.querySelector('.fm-assistant input:enabled')")
     await evaluate("document.querySelector('.fm-assistant input').click()")
     await submit('Para Taller Norte, 8 horas de soporte a 65 euros la hora.')
+    await until("!!document.querySelector('.ai-answer .primary')")
+    assert.equal(await evaluate('location.pathname'), '/assistant')
+    await evaluate("document.querySelector('.ai-answer .primary').click()")
     await until("location.pathname === '/invoices/new' && document.body.innerText.includes('Borrador con IA')")
     await until("Array.from(document.querySelectorAll('input')).some(el => el.value === '65')")
     app.emit('open-url', { preventDefault() {} }, 'facturamas://assistant/query')
@@ -100,7 +104,7 @@ app.whenReady().then(async () => {
     await submit('¿Cuánto facturé sin IVA en octubre de 2025?')
     await until("document.querySelector('.ai-answer b')?.textContent.includes('100,00')")
     await submit('¿Y en noviembre?')
-    await until("document.querySelectorAll('.ai-answer').length === 2")
+    await until("Array.from(document.querySelectorAll('.ai-answer')).filter(el => el.offsetWidth).length === 2")
     assert.deepEqual(reports, [
       { profile: profile.id, from: '2025-10-01', to: '2025-10-31', metric: 'base' },
       { profile: profile.id, from: '2025-11-01', to: '2025-11-30', metric: 'base' },

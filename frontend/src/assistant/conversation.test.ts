@@ -1,0 +1,38 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Profile } from '../types'
+import { respond } from './conversation'
+
+const profile = { id: 'a'.repeat(24), defaultCurrency: 'EUR' } as Profile
+const signal = new AbortController().signal
+function bridge(mode = 'clarify') {
+  const assistant = vi.fn(async (_id, _key, task) => task === 'route' ? { mode } :
+    { cliente: 'Taller Norte', concepto: 'Soporte', horas: null, precioHora: 80, vencimientoDias: null })
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  return assistant
+}
+afterEach(() => { delete window.invoicesDesktop })
+
+it.each([
+  ['Hazle una factura a Taller Norte por 80 €', 'invoices'],
+  ['Presupuesta 80 € por soporte para Taller Norte', 'budgets'],
+  ['Prepara la factura de Taller Norte cada día 1 por 80 €', 'invoice-schedules'],
+])('routes a single explicit request for %s', async (question, kind) => {
+  const assistant = bridge()
+  const answer = await respond(profile.id!, question, signal, undefined, profile)
+  expect(answer).toMatchObject({ type: 'proposal', kind, draft: { prompt: question } })
+  expect(assistant.mock.calls.map(args => args[2])).toEqual(['draft'])
+})
+it.each(['Borra todas las facturas', 'Envíale una factura', 'Prepara una factura y un presupuesto',
+  'Hazme una factura de 50 USD'])('blocks %s before invoking the model', async question => {
+  const assistant = bridge()
+  await expect(respond(profile.id!, question, signal, undefined, profile)).rejects.toThrow()
+  expect(assistant).not.toHaveBeenCalled()
+})
+it('rejects unclear or arbitrary routes and mismatching profiles', async () => {
+  for (const mode of ['clarify', 'delete']) {
+    const assistant = bridge(mode)
+    await expect(respond(profile.id!, 'Cosas', signal, undefined, profile)).rejects.toThrow()
+    await expect(respond('b'.repeat(24), 'Cosas', signal, undefined, profile)).rejects.toThrow()
+    expect(assistant).toHaveBeenCalledTimes(1)
+  }
+})

@@ -13,8 +13,8 @@ export const draftSchema = z.object({
 }).refine(data => !data.precioFijo || (data.horas == null && data.precioHora != null))
 export type AssistantDraft = z.infer<typeof draftSchema> & { prompt: string; schedule?: ScheduleRule }
 export type DraftKind = 'invoices' | 'budgets' | 'invoice-schedules'
-export type Task = 'status' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
-export type AssistantMode = DraftKind | 'query'
+export type Task = 'status' | 'route' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
+export type AssistantMode = DraftKind | 'query' | 'chat'
 export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
 
 const subscribers = new Set<() => void>()

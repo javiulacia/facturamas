@@ -20,3 +20,6 @@
 .ai-context { margin-top: 12px; line-height: 1.5; }
 .ai-answer .ai-metric { color: var(--accent-text); font-size: 13px; font-weight: 550; }
 .ai-answer h2 { overflow-wrap: anywhere; }
+.ai-answer { overflow-wrap: anywhere; min-width: 0; }
+.ai-answer h2 { font-weight: 550; }
+.fm-assistant textarea:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
