@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 
-export type Lookup = { title: string; detail: string; rows: { label: string; value: string; to?: string }[] }
+export type Lookup = { customerTaxId?: string; title: string; detail: string; rows: { label: string; value: string; to?: string }[] }
 
 export default function LookupAnswer({ question, result }: { question: string; result: Lookup }) {
   return <section className="ai-answer">

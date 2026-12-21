@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 2.9.0, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.0.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v2.9.0 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.0.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -94,6 +94,21 @@ Un precio cerrado se propone como **Servicio**. Para facturar por horas indica l
 Abre **Asistente → Chat**. Escribe una petición y pulsa **Enviar** o **⌘ Intro**. Puedes pasar de «Prepara un presupuesto para Taller Norte por 850 € de diseño» a «¿Cuánto he facturado este mes?» en la misma pestaña. También puedes indicar «Prepara una factura de mantenimiento por 500 € para Taller Norte cada día 1».
 
 El chat identifica la tarea en este Mac y muestra una propuesta con los datos que haya entendido. Pulsa **Revisar** para abrir el formulario. Si la interpretación es incorrecta, reformula la petición o elige uno de los modos específicos. El chat no envía, guarda, cobra ni borra documentos. **Cancelar** detiene la solicitud. **Limpiar conversación** retira las respuestas de esa pestaña.
+
+## Repetir una factura en varios pasos
+
+1. En **Asistente → Chat**, pide «Busca al cliente Taller Norte». Cuando haya un solo cliente identificado por NIF, continúa con «Hazle a este cliente la misma factura que el mes pasado». También puedes empezar con «Repite la última factura de Taller Norte» o «Repite la factura A-00028».
+2. Pulsa **Elegir** junto a la factura de origen. Si varias tienen la misma fecha o secuencia, revisa el número completo y el NIF. Con más de diez coincidencias, concreta el número.
+3. Comprueba los conceptos, cantidades, precios e impuestos. Si la factura es por horas, puedes añadir una línea de horas adicionales y elegir su tarifa entre las líneas positivas del documento.
+4. Pulsa **Revisar nueva factura**. El formulario usa la ficha vigente y comienza con emisión y vencimiento de hoy, sin pagos, notas ni archivos anteriores. Revisa la serie y los impuestos. El número nuevo se asigna al emitir. Si solo querías comprobar el importe, cierra el borrador sin guardarlo.
+
+El asistente comprueba perfil, emisor, moneda, cliente e importes del original. Si no puede verificarlos, revisa la ficha o prepara el documento manualmente. El original se conserva. Una referencia a «este cliente» usa únicamente la búsqueda o consulta de facturas inmediatamente anterior en el chat.
+
+## Prever las facturas recurrentes de un mes
+
+Escribe «Prepara las facturas recurrentes de diciembre». Confirma el mes y año en el selector y pulsa **Consultar previsión**. El año predeterminado es el de la próxima aparición del mes, incluido el presente. Se muestran todas las programaciones activas del perfil desde su próxima fecha registrada. Se excluyen las finalizadas o en pausa.
+
+Pulsa **Revisar programación** para abrir la ficha. Para regresar, selecciona de nuevo la pestaña del chat. **Descartar previsión** retira el resultado. La previsión no emite facturas ni cambia las próximas fechas. La generación habitual de facturas vencidas sigue funcionando al entrar en el listado general de Programaciones.
 
 ## Reutilizar tarifas y conceptos
 

@@ -64,3 +64,10 @@ it.each(['Borradores de presupuesto', 'Presupuestos enviados', '¿Cuánto IVA te
       expect(assistant).not.toHaveBeenCalled()
     } finally { get.mockRestore() }
   })
+
+it('opens a monthly preview without generating invoices or submitting to the model', async () => {
+  const assistant = bridge('invoice-schedules')
+  const question = 'Prepara las facturas recurrentes del próximo mes'
+  expect(await respond(profile.id!, question, signal, undefined, profile)).toEqual({ type: 'calendar', question })
+  expect(assistant).not.toHaveBeenCalled()
+})

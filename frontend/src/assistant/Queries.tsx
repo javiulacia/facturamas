@@ -7,17 +7,19 @@ import { downloadFile } from '../utils/download'
 import CompareYears from './CompareYears'
 import { comparisonYears, type ComparisonYears } from './comparison'
 import { followUp, singleCustomer } from './reports'
-
 import { respond, type Chat, type Reply, type ReportAnswer } from './conversation'
 import Proposal from './Proposal'
 import LookupAnswer from './LookupAnswer'
+import RepeatPlan from './RepeatPlan'
+import RecurringPlan from './RecurringPlan'
 
 const examples = [
   'Busca al cliente Taller Norte', 'Factura número 28', 'Presupuestos abiertos', 'Próximas programaciones',
 ]
 
 const chatExamples = [...examples, 'IVA de este trimestre', 'Resultado contable de este año',
-  'Gastos sin contabilizar', 'Movimientos sin conciliar']
+  'Gastos sin contabilizar', 'Movimientos sin conciliar',
+  'Repite la última factura de Taller Norte', 'Prepara las facturas recurrentes del próximo mes']
 
 type Entry = { id: number; reply: Reply }
 
@@ -88,6 +90,7 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
   const [compare, setCompare] = useState(false)
   const [years, setYears] = useState<ComparisonYears>()
   const [answers, remember] = useState<Entry[]>([])
+  const [previousTaxId, setPreviousTaxId] = useState<string>()
   const [context, setContext] = useState<ReportAnswer>()
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
@@ -99,6 +102,7 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
     if (annual) {
       resetComparison(value => value + 1)
       setYears(annual)
+      setPreviousTaxId(undefined)
       setContext(undefined)
       setCompare(true)
       setQuestion('')
@@ -110,15 +114,19 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
     setBusy(true)
     fail('')
     try {
-      const reply = await respond(profileId, question.trim(), controller.signal, context?.query, chat?.profile)
+      const reply = await respond(profileId, question.trim(), controller.signal, context?.query, chat?.profile, previousTaxId)
       if (!controller.signal.aborted) {
         setCompare(false)
         const entry = { reply, id: ++counter.current }
+        const taxId = reply.type === 'lookup' ? reply.result.customerTaxId
+          : reply.type === 'report' ? singleCustomer(reply.report.data.items)?.taxId : undefined
+        setPreviousTaxId(taxId)
         setContext(reply.type === 'report' ? reply.report : undefined)
         remember(history => [entry, ...history.slice(0, 4)])
         setQuestion('')
       }
     } catch (reason) {
+      if (!controller.signal.aborted) setPreviousTaxId(undefined)
       if (!controller.signal.aborted) fail(reason instanceof Error && !isAxiosError(reason)
         ? reason.message : 'No se pudo completar la consulta. Vuelve a intentarlo.')
     } finally { if (!controller.signal.aborted) setBusy(false) }
@@ -141,6 +149,8 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
         {busy ? <button type="button" className="prefs-btn" onClick={() => { job.current?.abort(); setBusy(false) }}>Cancelar</button> :
           <button type="submit" className="prefs-btn primary" disabled={!question.trim()}>{chat ? 'Enviar' : 'Consultar'}</button>}
       </footer>
+      {chat && previousTaxId && /\b(?:este|ese|dicho|mismo) cliente\b/i.test(question) &&
+        <p className="ai-context">Cliente de la última consulta · NIF {previousTaxId}</p>}
       {context && followUp(question) && <p className="ai-context">Partiré de la última consulta · {context.metric.label} · {context.filters}</p>}
       {busy && <p role="status">{chat ? 'Interpretando en este Mac…' : 'Consultando…'}</p>}
       {error && <p role="alert">{error}</p>}
@@ -149,6 +159,7 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
       <button className="prefs-btn" aria-expanded={compare} disabled={busy}
         onClick={() => {
           setYears(undefined)
+          setPreviousTaxId(undefined)
           setContext(undefined)
           setCompare(!compare)
         }}>{compare ? 'Cerrar comparación' : 'Comparar años'}</button>
@@ -156,6 +167,7 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
         remember([])
         setCompare(false)
         setYears(undefined)
+        setPreviousTaxId(undefined)
         setContext(undefined)
         fail('')
         setQuestion('')
@@ -165,6 +177,8 @@ export default function Queries({ profileId, chat }: { profileId: string; chat?:
     {answers.map(({ id, reply }) => reply.type === 'report'
       ? <Result key={id} answer={reply.report} />
       : reply.type === 'lookup' ? <LookupAnswer key={id} question={reply.question} result={reply.result} />
+      : reply.type === 'calendar' ? chat && <RecurringPlan key={id} question={reply.question} profile={chat.profile} />
+      : reply.type === 'repeat' ? chat && <RepeatPlan key={id} reply={reply} chat={chat} />
       : chat && <Proposal key={id} chat={chat} reply={reply} />)}
   </>
 }

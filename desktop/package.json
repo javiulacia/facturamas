@@ -1,6 +1,6 @@
 {
   "name": "facturamas-desktop",
-  "version": "2.9.0",
+  "version": "3.0.0",
   "config": {
     "appBundleId": "com.deepcom.facturamas",
     "macMongoVersion": "8.2.12"

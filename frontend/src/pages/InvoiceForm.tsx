@@ -36,9 +36,9 @@ function getDefaultInvoice(settings: Profile | null, draft?: AssistantDraft): In
     issueDate,
     dueDate: deadline(issueDate, draft?.vencimientoDias),
     status: 'issued',
-    billingUnit: draft?.precioFijo ? 'service' : 'hours',
-    lines: [initialLine(settings, draft)],
-    currency: settings?.defaultCurrency || 'EUR',
+    billingUnit: draft?.repeat?.billingUnit ?? (draft?.precioFijo ? 'service' : 'hours'),
+    lines: draft?.repeat?.lines.map(line => ({ ...line })) ?? [initialLine(settings, draft)],
+    currency: draft?.repeat?.currency || settings?.defaultCurrency || 'EUR',
     client: clientSnapshot(),
     notes: '',
   }

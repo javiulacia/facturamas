@@ -1,3 +1,4 @@
+import type { InvoiceLine, BillingUnit } from '../types'
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { z } from 'zod'
 import type { ScheduleRule } from './schedule'
@@ -16,6 +17,7 @@ export type AssistantDraft = z.infer<typeof draftSchema> & {
   schedule?: ScheduleRule
   // Set only from an explicitly selected local record, never by the model.
   sourceTaxId?: string
+  repeat?: { number: string; lines: InvoiceLine[]; billingUnit: BillingUnit; currency: string }
 }
 export type DraftKind = 'invoices' | 'budgets' | 'invoice-schedules'
 export type Task = 'status' | 'route' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'

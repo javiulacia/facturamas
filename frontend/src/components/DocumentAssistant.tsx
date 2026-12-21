@@ -80,8 +80,9 @@ export function DocumentAssistant({ aiDraft, onAssistant }: DocumentAssistantPro
           Borrador con IA
         </p>
         {aiDraft.sourceTaxId !== undefined && <p>Datos del historial · Comprueba el cliente y el NIF {aiDraft.sourceTaxId}.</p>}
-        {!aiDraft.schedule && aiDraft.precioFijo && <p>He interpretado el importe como precio fijo del servicio sin IVA.</p>}
-        {!aiDraft.schedule && !!missing.length && <p>Faltan datos en la propuesta de IA ({missing.join(', ')}).</p>}
+        {aiDraft.repeat && <p>Basada en {aiDraft.repeat.number}. Revisa las líneas y sus impuestos. Se asignará un número nuevo al emitir.</p>}
+        {!aiDraft.repeat && !aiDraft.schedule && aiDraft.precioFijo && <p>He interpretado el importe como precio fijo del servicio sin IVA.</p>}
+        {!aiDraft.repeat && !aiDraft.schedule && !!missing.length && <p>Faltan datos en la propuesta de IA ({missing.join(', ')}).</p>}
         <p>Revisa el cliente, las fechas, los importes y los impuestos antes de guardar.</p>
         <details className="mt-1">
           <summary className="cursor-pointer text-blue-600">Ver petición original</summary>

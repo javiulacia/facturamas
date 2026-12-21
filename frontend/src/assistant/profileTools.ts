@@ -12,7 +12,7 @@ type Lookup =
   | { name: 'Programaciones' }
 
 type Row = { label: string; value: string; to?: string }
-type Result = { title: string; detail: string; rows: Row[] }
+type Result = { customerTaxId?: string; title: string; detail: string; rows: Row[] }
 const objectId = /^[a-f0-9]{24}$/
 const limit = 20
 
@@ -90,10 +90,12 @@ function clients(records: Client[], term: string) {
   const matches = records.filter(client =>
     normalize(client.name).includes(term) || (client.email && normalize(client.email).includes(term))
     || (taxId && compact(client.taxId) === taxId))
-  return response('Clientes', 'Coincidencias por nombre, NIF o correo.', matches.map(client => ({
+  const result = response('Clientes', 'Coincidencias por nombre, NIF o correo.', matches.map(client => ({
     label: client.name, value: [client.taxId, client.email].filter(Boolean).join(' · '),
     to: link('clients', client.id, true),
   })))
+  if (matches.length === 1) result.customerTaxId = matches[0].taxId
+  return result
 }
 
 function invoices(records: ReportItem[], number: string) {

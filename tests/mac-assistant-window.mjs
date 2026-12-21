@@ -10,12 +10,30 @@ import { createAssistant, runAssistant } from '../desktop/mac/assistant.mjs'
 // request, so even a running copy of Facturamas cannot receive our fixtures.
 const root = join(import.meta.dirname, '..', 'desktop')
 const origin = 'http://127.0.0.1:5174'
-const profile = { id: 'a'.repeat(24), name: 'Perfil de prueba', type: 'company', defaultCurrency: 'EUR',
+const profile = { id: 'a'.repeat(24), name: 'Perfil de prueba', taxId: 'B00000001', type: 'company', defaultCurrency: 'EUR',
   defaultVat: 21, defaultWithholding: 0, defaultSeries: 'SIM', isDefault: true }
 const client = { id: 'b'.repeat(24), profileId: profile.id, name: 'Taller Norte', taxId: 'DEMO',
   address: 'Calle de prueba', city: 'Madrid', postalCode: '28001', country: 'España' }
+function localDay(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+}
+const now = new Date()
+const previous = localDay(new Date(now.getFullYear(), now.getMonth() - 1, 15))
+const source = {
+  id: 'd'.repeat(24), number: 'SIM-00028', profileId: profile.id, client, currency: 'EUR',
+  emitter: { profileId: profile.id, profileType: profile.type, taxId: profile.taxId },
+  issueDate: previous, dueDate: previous, status: 'paid', notes: 'Solo en el original', billingUnit: 'days',
+  lines: [
+    { description: 'Diseño', quantity: 2, unitPrice: 50, vat: 21, withholding: 0,
+      subtotal: 100, vatAmount: 21, withholdingAmount: 0, lineTotal: 121 },
+    { description: 'Maquetación', quantity: 1.5, unitPrice: 80, vat: 10, withholding: 0,
+      subtotal: 120, vatAmount: 12, withholdingAmount: 0, lineTotal: 132 },
+  ],
+  subtotal: 220, vatAmount: 33, withholdingAmount: 0, grandTotal: 253,
+}
 const writes = []
 const reports = []
+const sourceReads = []
 const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS' }
 async function fixture(request) {
@@ -32,6 +50,10 @@ async function fixture(request) {
     const item = { id: 'c'.repeat(24), number: 'PRUEBA-1', profileId: profile.id, client, currency: 'EUR',
       status: 'paid', issueDate: url.searchParams.get('from'), subtotal: 100, vatAmount: 21, grandTotal: 121 }
     return Response.json({ items: [item], totals: [{ currency: 'EUR', count: 1, amount: 100 }], ranking: [] }, { headers })
+  }
+  if (url.pathname === '/api/invoices') {
+    sourceReads.push(request.headers.get('X-Profile-Id'))
+    return Response.json([source], { headers })
   }
   const data = url.pathname === '/api/profiles' ? [profile] : url.pathname === '/api/clients' ? [client] : []
   return Response.json(data, { headers })
@@ -84,6 +106,12 @@ app.whenReady().then(async () => {
     await until('!!' + button)
     await evaluate(button + '.click()')
   }
+  async function clickVisible(label) {
+    const button = `Array.from(document.querySelectorAll('.fm-assistant button:enabled'))
+      .find(el => el.offsetWidth && el.textContent.trim() === ${JSON.stringify(label)})`
+    await until('!!' + button)
+    await evaluate(button + '.click()')
+  }
   try {
     await win.loadURL(origin + '/assistant')
     await until("document.body.innerText.includes('Equipo incompatible')")
@@ -102,15 +130,45 @@ app.whenReady().then(async () => {
     app.emit('open-url', { preventDefault() {} }, 'facturamas://assistant/query')
     await until("location.pathname === '/assistant' && document.body.innerText.includes('Comparar años')")
     await submit('¿Cuánto facturé sin IVA en octubre de 2025?')
-    await until("document.querySelector('.ai-answer b')?.textContent.includes('100,00')")
+    await until("Array.from(document.querySelectorAll('.ai-answer b')).some(el => el.offsetWidth && el.textContent.includes('100,00'))")
     await submit('¿Y en noviembre?')
     await until("Array.from(document.querySelectorAll('.ai-answer')).filter(el => el.offsetWidth).length === 2")
     assert.deepEqual(reports, [
       { profile: profile.id, from: '2025-10-01', to: '2025-10-31', metric: 'base' },
       { profile: profile.id, from: '2025-11-01', to: '2025-11-30', metric: 'base' },
     ])
+    // Both the original Chat and the first invoice draft remain mounted in hidden tabs.
+    await clickVisible('Chat')
+    await until("Array.from(document.querySelectorAll('.ai-modes button[aria-pressed=true]')).some(el => el.offsetWidth && el.textContent === 'Chat')")
+    await submit('Busca al cliente Taller Norte')
+    await until(`Array.from(document.querySelectorAll('.ai-answer a')).some(el =>
+      el.offsetWidth && el.pathname === '/clients/${client.id}/edit' && el.textContent.includes('Taller Norte'))`)
+    const beforeRepeat = sourceReads.length
+    await submit('Hazle a este cliente la misma factura que el mes pasado')
+    await clickVisible('Elegir ' + source.number)
+    await clickVisible('Revisar nueva factura')
+    const form = "Array.from(document.forms).find(el => el.offsetWidth && el.elements.namedItem('client.id'))"
+    await until(`location.pathname === '/invoices/new' && ${form}?.elements.namedItem('client.id').value === '${client.id}'`)
+    const values = await evaluate(`Object.fromEntries(new FormData(${form}))`)
+    assert.equal(values['client.name'], client.name)
+    assert.equal(values['client.taxId'], client.taxId)
+    assert.equal(values.billingUnit, 'days')
+    assert.equal(values.status, 'issued')
+    assert.equal(values.issueDate, localDay(new Date()))
+    assert.equal(values.dueDate, values.issueDate)
+    assert.equal(values.notes, '')
+    assert.equal(Object.keys(values).filter(key => key.endsWith('.description')).length, 2)
+    for (const [index, line] of source.lines.entries()) {
+      for (const key of ['description', 'quantity', 'unitPrice', 'vat', 'withholding']) {
+        const field = 'lines.' + index + '.' + key
+        assert.equal(values[field], String(line[key]), field)
+      }
+    }
+    assert.equal(await evaluate(form + ".innerText.includes('253,00')"), true)
+    assert.ok(sourceReads.length > beforeRepeat)
+    assert.ok(sourceReads.slice(beforeRepeat).every(id => id === profile.id))
     assert.deepEqual(writes, [])
-    console.log('PASS disponibilidad, borrador, base sin IVA y seguimiento por mes sin escrituras')
+    console.log('PASS disponibilidad, borrador, base sin IVA, seguimiento y repetición de dos líneas sin escrituras')
     app.exit(0)
   } catch (error) {
     console.error(error.message, await evaluate('document.body.innerText.slice(0, 900)'))

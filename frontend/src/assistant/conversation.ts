@@ -1,8 +1,10 @@
+import { invoiceSources, isRepeat } from './repeatInvoice'
+import { isRecurringPlan } from './RecurringPlan'
 import { accountingTool, runAccountingTool } from './accountingTools'
 import type { Lookup } from './LookupAnswer'
 import { profileTool, runProfileTool } from './profileTools'
 import { z } from 'zod'
-import type { Profile } from '../types'
+import type { Profile, Invoice } from '../types'
 import { checkCurrency, draftSchema, request, type AssistantDraft, type DraftKind } from './model'
 import { scheduleDraft, scheduleRule } from './schedule'
 import { consult, followUp, type Intent } from './reports'
@@ -10,6 +12,8 @@ import { consult, followUp, type Intent } from './reports'
 export type Chat = { profile: Profile; review: (kind: DraftKind, draft: AssistantDraft) => void }
 export type ReportAnswer = Awaited<ReturnType<typeof consult>>
 export type Reply =
+  | { type: 'calendar'; question: string }
+  | { type: 'repeat'; question: string; sources: Invoice[] }
   | { type: 'lookup'; question: string; result: Lookup }
   | { type: 'report'; report: ReportAnswer }
   | { type: 'proposal'; kind: DraftKind; draft: AssistantDraft }
@@ -53,12 +57,16 @@ export async function prepareDraft(profile: Profile, kind: DraftKind, prompt: st
 }
 
 export async function respond(id: string, question: string, signal: AbortSignal,
-  previous?: Intent, profile?: Profile): Promise<Reply> {
+  previous?: Intent, profile?: Profile, previousTaxId?: string): Promise<Reply> {
   if (profile && profile.id !== id) throw Error('Vuelve a elegir tu perfil.')
   if (profileTool(question)) {
     return { type: 'lookup', question, result: await runProfileTool(id, question, signal) }
   }
   if (profile) {
+    if (isRepeat(question)) {
+      return { type: 'repeat', question, sources: await invoiceSources(profile, question, signal, previousTaxId) }
+    }
+    if (isRecurringPlan(question)) return { type: 'calendar', question }
     // An invoice follow-up such as «¿Y el IVA?» keeps its client and dates.
     // A standalone quarterly question uses the ledger for the entire profile.
     const salesFollowUp = previous && /^[¿\s]*(?:y |ahora )?(?:el |solo el )?iva[?.!]*$/i.test(question) && followUp(question)
