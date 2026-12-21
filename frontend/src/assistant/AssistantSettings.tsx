@@ -1,3 +1,4 @@
+import { MemorySettings } from './MemorySettings'
 import { ShieldCheck, Sparkles } from 'lucide-react'
 import type { Profile } from '../types'
 import { setEnabled, useAvailability, useEnabled } from './model'
@@ -13,6 +14,7 @@ export function AssistantSettings({ profile }: { profile: Profile }) {
       <label className="flex items-center gap-2"><input type="checkbox" disabled={!status?.available || (status.stale && !enabled)} checked={enabled}
         onChange={event => setEnabled(id, event.target.checked)} />Usar el asistente en {profile.name}</label>
       <Availability status={status} refresh={refresh} />
+      <MemorySettings key={id} profile={profile} enabled={enabled} />
     </> : <p>Disponible en Facturamas para macOS con Apple Intelligence.</p>}
     <p>Requiere macOS 26 o posterior, Apple Intelligence activado y el modelo local descargado. Puedes seguir utilizando los formularios manuales.</p>
   </section>

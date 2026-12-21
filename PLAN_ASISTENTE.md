@@ -175,3 +175,11 @@ Busca en once categorías del perfil desde el chat. Las coincidencias aproximada
 Pulsa **Buscar**, escribe parte del nombre, el NIF, un número de documento o un concepto y filtra por categoría. Abre el resultado o elige un cliente para el borrador. Puedes recorrer los resultados con las flechas y cerrar con Escape sin perder el mensaje que estabas escribiendo.
 
 La búsqueda tiene en cuenta acentos, formas jurídicas y errores tipográficos. Las sugerencias ambiguas se muestran para elegir. Banco, gastos y proveedores abren el listado correspondiente. Si una fuente no responde, el panel lo indica y permite reintentar. El índice temporal se descarta al cerrar el buscador.
+
+## 3.7.0 · Memoria opcional por perfil
+
+Guarda alias, conceptos, tarifas, plazos y una despedida para los recordatorios. Cada perfil controla sus preferencias en este Mac.
+
+Activa **Configuración → Apple Intelligence → Memoria** y pulsa **Elegir cliente** para crear o editar una preferencia. En el chat, tras verificar la ficha, puedes usar **Recordar alias**. Una coincidencia por alias siempre requiere elegir la ficha. Para utilizar los valores propuestos, pulsa **Aplicar preferencia**. Se respetan los precios ya indicados, las unidades y la moneda. El plazo de pago solo se propone en facturas.
+
+**Olvidar** elimina una preferencia y **Borrar memoria del perfil** elimina todas las del perfil actual. Desactivar la memoria conserva los datos. Se guardan en el almacenamiento local de la aplicación, fuera de las copias JSON. Una restauración desde la interfaz borra las preferencias afectadas. No se guarda la conversación ni se entrena el modelo de Apple.

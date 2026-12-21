@@ -8,7 +8,7 @@ Facturamas mantiene el trabajo verificado en cada pestaña. Apple Intelligence i
 
 El ejecutable usa [SystemLanguageModel.default de Apple](https://developer.apple.com/documentation/FoundationModels/SystemLanguageModel?language=_8), el modelo del dispositivo. El proyecto no envía las consultas a un proveedor remoto ni dispone de una operación para reentrenar este modelo al guardar una factura. Apple ha [confirmado el fin del soporte para adaptadores personalizados desde la versión 27](https://developer.apple.com/forums/thread/829108). En el SDK de macOS 27.3, la interfaz pública de Foundation Models marca `SystemLanguageModel.Adapter` como obsoleto desde 27.0 tras su retirada gradual en 26.4.
 
-La vía recomendada es recuperar hechos actuales del perfil y recordar decisiones confirmadas. Permite corregir una tarifa, olvidar un alias y comprobar el origen de una sugerencia. El modelo base de Apple ya viene entrenado. Solo la personalización propuesta se alimentaría exclusivamente de Facturamas.
+La vía recomendada es recuperar hechos actuales del perfil y recordar decisiones confirmadas. Permite corregir una tarifa, olvidar un alias y comprobar el origen de una sugerencia. El modelo base de Apple ya viene entrenado. Las preferencias y el historial proceden del perfil local.
 
 ## Qué viaja en un turno
 
@@ -56,7 +56,7 @@ Los tipos generales pertenecen a [Facturamas](frontend/src/types/index.ts) y [Co
 | Digitalización | [Expense.swift](desktop/native/Expense.swift) usa PDFKit y Vision. El modelo recibe texto extraído, limitado a 4.000 caracteres, del justificante escogido. | Se admiten PDF de hasta tres páginas, JPEG o PNG, con límite de 6 MiB. Se contrastan valores y el usuario revisa el gasto antes de guardarlo. |
 | Siri y Atajos | Las cuatro acciones de [App Intents](desktop/native/intents/FacturamasIntents.swift) abren destinos fijos. | [assistant-links](desktop/mac/assistant-links.mjs) comprueba el destino. Abrir la vista no ejecuta consultas ni expone registros a Spotlight. |
 
-## Memoria local disponible en desarrollo
+## Sugerencias basadas en el historial
 
 Al pulsar **Consultar historial**, la aplicación lee las facturas del perfil. Si ya hay ficha elegida se usa su NIF, incluso con una razón social anterior. Sin ficha, un nombre propuesto requiere coincidencia exacta. Solo se admite búsqueda parcial introducida manualmente. Se excluyen identidades ambiguas y monedas o unidades incompatibles.
 
@@ -96,3 +96,9 @@ Mantén un borrador, una búsqueda y consultas abiertas en la misma conversació
 ### 3.6.0 · Buscador local y selección de clientes
 
 Busca en once categorías del perfil desde el chat. Las coincidencias aproximadas requieren que confirmes la ficha antes de usarla.
+
+### 3.7.0 · Memoria opcional por perfil
+
+Guarda alias, conceptos, tarifas, plazos y una despedida para los recordatorios. Cada perfil controla sus preferencias en este Mac.
+
+[Preferencias](frontend/src/assistant/preferences.ts) utiliza una clave local por perfil y versión de esquema. El almacenamiento de Electron es local y no añade cifrado propio. Evita introducir secretos. Se limita a cien fichas por perfil y se valida cada lectura. La coincidencia de alias tiene menor prioridad que el nombre y exige elegir. Al aceptar un concepto se releen las fichas y se comprueba la identidad antes de completar campos vacíos. Cada corrección guardada es explícita. Los plazos no se aplican a presupuestos. No se almacenan ejemplos de conversación ni se ajustan pesos del modelo.

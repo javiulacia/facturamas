@@ -78,7 +78,7 @@ export function uniqueCustomerKeys(records: Client[]) {
   return new Set([...counts].filter(([key, n]) => n === 1 && /^[\p{L}\p{N}]+$/u.test(key)).map(([key]) => key))
 }
 
-export function customerEntities(records: Client[]) {
+export function customerEntities(records: Client[], aliases = new Map<string, string>()) {
   const unique = uniqueCustomerKeys(records)
   const entities: IndexedEntity[] = []
   for (const client of records) {
@@ -92,7 +92,7 @@ export function customerEntities(records: Client[]) {
       kind: 'clients', name, detail: [taxId, email].filter(Boolean).join(' · '),
       to: /^[a-f0-9]{24}$/.test(id) ? '/clients/' + id + '/edit' : undefined,
       customerTaxId: unique.has(key) ? taxId : undefined,
-    }, { taxId, email }))
+    }, { taxId, email, aliases: unique.has(key) && aliases.has(id) ? [aliases.get(id)!] : [] }))
   }
   return entities
 }

@@ -1,3 +1,4 @@
+import { confirmedAliases } from './preferences'
 import { customerEntities, rankEntities, searchTerm } from './domain/entitySearch'
 import { currencyOf, documentDay } from '../pages/dashboardForecast'
 import { readList, readInvoiceReport } from './profileReader'
@@ -88,7 +89,7 @@ export async function findCustomers(profileId: string, term: string, signal: Abo
     return { title: 'Clientes', detail: 'Escribe al menos tres letras o cifras del nombre, el NIF o el correo completo.', rows: [] }
   }
   const records = await readList(profileId, '/clients', signal)
-  const matches = rankEntities(customerEntities(records), query)
+  const matches = rankEntities(customerEntities(records, confirmedAliases(profileId, records)), query)
   const rows = matches.map(({ entity }) => ({ label: entity.name, value: entity.detail, to: entity.to }))
   const result = response('Clientes', 'Coincidencias por nombre, NIF o correo.', rows)
   const visible = matches.slice(0, limit)

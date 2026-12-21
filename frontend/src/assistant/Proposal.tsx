@@ -1,3 +1,4 @@
+import { PreferenceSuggestion, RememberAlias } from './PreferenceSuggestion'
 import { useEffect, useRef, useState } from 'react'
 import { Undo2 } from 'lucide-react'
 import DraftMemory from './DraftMemory'
@@ -88,7 +89,11 @@ export default function Proposal(props: Props) {
       <button className="prefs-btn primary" onClick={() => chat.review(kind, draft)}>Revisar {labels[kind]}</button>
       {previous && undo && <button className="prefs-btn" onClick={undo}><Undo2 size={15} /> Deshacer último cambio</button>}
       {!schedule && <IdentifyClient {...props} />}
+      {draft.sourceTaxId && <RememberAlias key={draft.sourceTaxId}
+        profileId={chat.profile.id!} currency={currency} draft={draft} />}
     </div>
+    {draft.sourceTaxId && props.useHistory && <PreferenceSuggestion key={draft.sourceTaxId}
+      profileId={chat.profile.id!} currency={currency} proposal={props.reply} apply={props.useHistory} />}
     {!schedule && !draft.lines && !draft.repeat && <DraftMemory profile={chat.profile} draft={draft}
       onApply={draft.sourceTaxId ? props.useHistory : undefined} onReview={proposal => chat.review(kind, proposal)} />}
   </section>

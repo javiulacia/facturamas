@@ -1,3 +1,4 @@
+import { confirmedAliases } from './preferences'
 import { asSnapshot, eur, isPurchase } from '../accounting/model'
 import { currencyOf, documentDay } from '../pages/dashboardForecast'
 import { formatDate } from '../utils'
@@ -84,7 +85,7 @@ async function accountingIndex(profileId: string, signal: AbortSignal) {
 export async function loadEntityIndex(profileId: string, signal: AbortSignal) {
   signal.throwIfAborted()
   const sources: [string, Promise<IndexedEntity[]>][] = [
-    ['clientes', readList(profileId, '/clients', signal).then(customerEntities)],
+    ['clientes', readList(profileId, '/clients', signal).then(rows => customerEntities(rows, confirmedAliases(profileId, rows)))],
     ['contactos', readList(profileId, '/contacts', signal).then(items => items.map(item =>
       indexEntity({
         kind: 'contacts', name: field(item.name), detail: join(item.company, item.role, item.email),

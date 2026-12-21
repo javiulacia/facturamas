@@ -1,3 +1,4 @@
+import { reminderClosing } from './preferences'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { verifyWriting, writingSchema } from './domain/writing'
@@ -76,7 +77,7 @@ function Writing({ profileId, line, invoice }: { profileId: string; line?: LineP
         line ? line.description : 'Cortesía', writingSchema, controller.signal)
       if (controller.signal.aborted) return
       verifyWriting(text, line?.description)
-      setSuggestion(line ? text : intro + '\n\n' + text + '\n\nUn saludo.')
+      setSuggestion(line ? text : intro + '\n\n' + text + '\n\n' + reminderClosing(profileId))
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'No se pudo redactar el texto.')
     } finally {

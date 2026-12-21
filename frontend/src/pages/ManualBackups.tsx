@@ -1,3 +1,4 @@
+import { clearMemory } from '../assistant/preferences'
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Download, FileDown, FileUp, RotateCcw } from 'lucide-react'
 import { isAxiosError } from 'axios'
@@ -85,12 +86,13 @@ export default function ManualBackups({ profile, onBack }: Props) {
       ].map(([key, label]) => (backup[key]?.length ?? 0) + ' ' + label).join(' · ')
       const warning = pause ? 'Las facturas programadas se importarán en pausa.' : 'Las programaciones activas pueden emitir facturas pendientes.'
       const version = backup.version === 5 ? 'Copia v5' : 'Copia antigua v' + backup.version + ' sin historial contable'
-      if (!input.current || !window.confirm([file.name, version, action, counts, warning, 'Se recargará la aplicación y se perderán los cambios sin guardar. ¿Restaurar?'].join('\n\n'))) return
+      if (!input.current || !window.confirm([file.name, version, action, counts, warning, 'Se borrarán las preferencias del asistente de los perfiles restaurados.', 'Se recargará la aplicación y se perderán los cambios sin guardar. ¿Restaurar?'].join('\n\n'))) return
       if (pause && Array.isArray(backup.schedules)) {
         backup.schedules.forEach((schedule: { active: boolean }) => { schedule.active = false })
       }
       await settingsAPI.importBackup(backup, target)
-      window.alert('Copia restaurada. ' + counts)
+      const cleared = clearMemory(target)
+      window.alert('Copia restaurada. ' + counts + (cleared ? '' : ' Revisa la memoria del asistente. No se pudo borrar.'))
       window.location.reload()
     } catch (reason) { setError(failure(reason)) } finally { setBusy('') }
   }
