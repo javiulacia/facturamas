@@ -3,6 +3,7 @@ import { apiClient } from '../services/api'
 import { consult, dates, followUp, refineQuestion, reportContinuation, singleCustomer, type Intent, type ReportItem } from './reports'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   delete window.invoicesDesktop
 })
@@ -42,7 +43,12 @@ const empty = { data: { items: [], totals: [], ranking: [] } }
 
 test.each([
   ['en noviembre', { mes: 11 }],
+  ['Lo de noviembre', { mes: 11 }],
+  ['Las de noviembre, por favor', { mes: 11 }],
   ['las pendientes', { estado: 'issued' }],
+  ['Solo los que me deben', { estado: 'issued' }],
+  ['¿Y cuáles están vencidas?', { estado: 'overdue' }],
+  ['¿Y el IVA?', { metrica: 'vat' }],
   ['sin IVA', { metrica: 'base' }],
   ['de Taller Norte', { cliente: 'Taller Norte' }],
   ['del cliente Peña', { cliente: 'Peña' }],
@@ -53,8 +59,10 @@ test.each([
   ['en febrero de 2024', { mes: 2, anio: 2024 }],
   ['solo cobradas', { estado: 'paid' }],
   ['de todos los clientes', { cliente: '' }],
+  ['Ahora las de todos los clientes', { cliente: '' }],
   ['todos los estados', { estado: 'all' }],
   ['todas las fechas', { mes: null, anio: null }],
+  ['¿Y sin el filtro de fechas?', { mes: null, anio: null }],
 ] as const)('a short reply changes just the selected filters: %s', async (question, changes) => {
   const get = vi.spyOn(apiClient, 'get').mockResolvedValue(empty)
   const signal = new AbortController().signal
@@ -64,6 +72,35 @@ test.each([
   expect(get).toHaveBeenCalledExactlyOnceWith('/reports/invoices', expect.objectContaining({
     headers: { 'X-Profile-Id': profile }, signal,
   }))
+})
+
+test('an explicit fragment cannot acquire unrelated filters from the model', async () => {
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue(empty)
+  const assistant = vi.fn(async () => ({ ...prior, cliente: 'Otro', estado: 'overdue', mes: 9, minimo: 1, accion: 'zip' }))
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  const signal = new AbortController().signal
+  const answer = await consult(profile, '¿Y el IVA?', signal, prior)
+  expect(answer.query).toEqual({ ...prior, metrica: 'vat' })
+  expect(get).toHaveBeenCalledExactlyOnceWith('/reports/invoices', expect.objectContaining({
+    params: { client: 'Taller Sur', status: 'paid', metric: 'vat', min: 125, from: '2025-10-01', to: '2025-10-31' },
+  }))
+})
+
+test('the verified reference anchors follow-up dates across a change of year and profile', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(2026, 11, 31))
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue(empty)
+  const signal = new AbortController().signal
+  const result = await consult(profile, 'este trimestre', signal, prior)
+  vi.setSystemTime(new Date(2027, 0, 1))
+  const next = await consult(profile, 'solo las pendientes', signal, result.reference)
+  expect(next.reference.resolved).toEqual({ profileId: profile, from: '2026-10-01', to: '2026-12-31' })
+  const month = await consult(profile, '¿Y en noviembre?', signal, next.reference)
+  expect(month.reference.resolved.from).toBe('2026-11-01')
+  const earlier = await consult(profile, 'del trimestre anterior', signal, next.reference)
+  expect(earlier.reference.resolved.from).toBe('2026-07-01')
+  await expect(consult('b'.repeat(24), 'sin IVA', signal, month.reference)).rejects.toThrow('Perfil')
+  expect(get).toHaveBeenCalledTimes(4)
 })
 
 test('preserves the client and metric through several filter changes and an explicit follow-up', async () => {
@@ -108,4 +145,27 @@ test('keeps cancelled fragments and invalid native replies away from the reports
   await expect(consult(profile, '¿Y en noviembre y diciembre?', new AbortController().signal, prior))
     .rejects.toThrow('Indica un solo periodo.')
   expect(get).not.toHaveBeenCalled()
+})
+
+test('unsupported line filters never become client names or silently broaden the sales report', async () => {
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue(empty)
+  const signal = new AbortController().signal
+  for (const text of ['Suma las facturas de mantenimiento que pasen de 200 €', 'de soporte', 'Ventas por concepto',
+    'Busca facturas que incluyan «proyecto» en la descripción']) {
+    await expect(consult(profile, text, signal, prior)).rejects.toThrow('concepto')
+  }
+  expect(get).not.toHaveBeenCalled()
+  const result = await consult(profile, 'de «Soporte»', signal, prior)
+  expect(result.query.cliente).toBe('Soporte')
+})
+
+test('cross-checks ranking totals by currency against the invoices', async () => {
+  const client = { name: 'Taller Sur', taxId: 'DEMO' }
+  const total = { currency: 'EUR', amount: 150, count: 1 }
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: {
+    items: [{ profileId: profile, client, currency: 'EUR', status: 'paid', grandTotal: 150, issueDate: '2025-11-05' }],
+    totals: [total], ranking: [{ ...total, client, amount: 149.99 }],
+  } })
+  await expect(consult(profile, 'en noviembre', new AbortController().signal, { ...prior, accion: 'ranking' }))
+    .rejects.toThrow('no coincide')
 })

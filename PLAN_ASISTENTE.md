@@ -132,3 +132,4 @@ Cada fila usa el grupo de esa fase del [banco de conversaciones](tests/fixtures/
 | Entrega | Primera petición | Seguimientos | Conversaciones | Reservadas | Mediana / p95 en ms |
 |---|---:|---:|---:|---:|---:|
 | 3.2.0 | 60/60 | 30/30 | 60/60 | 18/18 | 2237 / 4018 |
+| 3.3.0 | 123/135 | 33/51 | 108/135 | 33/42 | 1028 / 1712 |

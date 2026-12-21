@@ -5,9 +5,9 @@ import ChatWelcome from './ChatWelcome'
 import CompareYears from './CompareYears'
 import { comparisonYears, type ComparisonYears } from './comparison'
 import { followUp, reportContinuation, singleCustomer } from './reports'
-import { respond, type Chat, type Reply, type ReportAnswer } from './conversation'
-import { draftQuestion, type Proposal as DraftReply } from './draftTurns'
-import { closeChat, type Exchange, type Focus } from './dialogue'
+import { respond, type Chat, type Reply, type ReportAnswer, type Thread } from './conversation'
+import { draftQuestion } from './draftTurns'
+import { closeChat } from './dialogue'
 import Proposal from './Proposal'
 import SalesAnswer from './SalesAnswer'
 import LookupAnswer from './LookupAnswer'
@@ -15,7 +15,7 @@ import RepeatPlan from './RepeatPlan'
 import RecurringPlan from './RecurringPlan'
 
 type Entry = { id: number; question: string; reply: Reply | { type: 'error'; text: string } | { type: 'compare'; years?: ComparisonYears } }
-type Context = { focus?: Focus; report?: ReportAnswer; proposal?: DraftReply; taxId?: string; recent?: Exchange[] }
+type Context = Thread & { report?: ReportAnswer; taxId?: string }
 type Props = { profileId: string; profileName?: string; currency?: string; chat?: Chat }
 
 function nextContext(previous: Context, question: string, reply: Reply): Context {
@@ -24,19 +24,25 @@ function nextContext(previous: Context, question: string, reply: Reply): Context
       if (reply.reset) return {}
       return { ...previous, recent: [...(previous.recent ?? []).slice(-3), { user: question, assistant: reply.text }] }
     case 'report': return { focus: 'query', report: reply.report, taxId: singleCustomer(reply.report.data.items)?.taxId }
-    case 'lookup': return { focus: 'lookup', taxId: reply.result.customerTaxId }
+    case 'lookup':
+      if (reply.retainReport) return previous
+      return { focus: reply.quarter || reply.pendingList === 'expense' || reply.pendingList === 'bank' ? 'accounting' : 'lookup',
+        quarter: reply.quarter, pendingList: reply.pendingList, taxId: reply.result.customerTaxId }
     case 'proposal': return { focus: reply.kind, proposal: reply }
     default: return {}
   }
 }
 
-function Answer({ reply, profileId, chat, active }: { reply: Entry['reply']; profileId: string; chat?: Chat; active: boolean }) {
+type Selection = { taxId?: string; choose: (taxId: string) => void }
+function Answer({ reply, profileId, chat, active, selection }: {
+  reply: Entry['reply']; profileId: string; chat?: Chat; active: boolean; selection?: Selection
+}) {
   switch (reply.type) {
     case 'error': return <p role="alert">{reply.text}</p>
     case 'message': return <p className="ai-text">{reply.text}</p>
     case 'compare': return <CompareYears profileId={profileId} initial={reply.years} />
     case 'report': return <SalesAnswer answer={reply.report} />
-    case 'lookup': return <LookupAnswer result={reply.result} />
+    case 'lookup': return <LookupAnswer result={reply.result} selection={selection} />
     case 'calendar': return chat && <RecurringPlan question={reply.question} profile={chat.profile} />
     case 'repeat': return chat && <RepeatPlan reply={reply} chat={chat} />
     case 'proposal': return <>
@@ -144,7 +150,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
     compose('')
     try {
       if (chat) session.current ??= crypto.randomUUID()
-      const reply = await respond(profileId, text, controller.signal, report?.query, chat?.profile, context.taxId,
+      const reply = await respond(profileId, text, controller.signal, report?.reference, chat?.profile, context.taxId,
         { ...context, session: session.current, onPartial: setPartial })
       if (controller.signal.aborted) return
       setContext(nextContext(context, text, reply))
@@ -180,7 +186,13 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
           <span className="ai-avatar"><Sparkles size={17} /></span>
           <div>
             <b className="ai-speaker">Facturamas</b>
-            <Answer reply={reply} chat={chat} profileId={profileId} active={reply === context.proposal} />
+            <Answer reply={reply} chat={chat} profileId={profileId} active={reply === context.proposal}
+              selection={chat && id === latest.id && !pending ? {
+                taxId: context.taxId, choose: taxId => {
+                  setContext(current => ({ ...current, taxId }))
+                  field.current?.focus()
+                },
+              } : undefined} />
             {reply.type === 'error' && <button className="ai-retry" disabled={!!pending}
               onClick={() => compose(message)}>Reformular mensaje</button>}
           </div>
@@ -200,6 +212,8 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
       </div>}
       {chat && context.taxId && /\b(?:este|ese|dicho|mismo) cliente\b/i.test(question) &&
         <p className="ai-context">Cliente de la última consulta · NIF {context.taxId}</p>}
+      {context.quarter && question.trim() && <p className="ai-context">
+        Última consulta · {context.quarter.period} · {context.quarter.currency}</p>}
       {report && (followUp(question) || reportContinuation(question)) &&
         <p className="ai-context">Última consulta · {report.metric.label} · {report.filters}</p>}
       <form className="ai-composer" onSubmit={event => { event.preventDefault(); void ask() }}>

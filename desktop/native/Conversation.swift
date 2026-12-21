@@ -108,19 +108,63 @@ private final class Dialogue {
         // Decide whether a tool is needed before exposing the list of tools.
         // Mixing help text and a long list of destinations biases short requests.
         struct Purpose: Decodable { let intent: String }
-        let purpose: Purpose = try await extract(turn.prompt, model: model, instructions: """
-            Distingue pedir información general de pedir una operación concreta en Facturamas.
-            ayuda: saludo, conversación, despedida, aprendizaje, definiciones, preguntas de uso, ubicación de funciones, explicaciones o dudas.
-            Pertenecen a ayuda las preguntas sobre cómo, dónde o para qué se hace algo aunque mencionen documentos o cifras.
-            operacion: petición directa para consultar datos personales del negocio, resumir un periodo, buscar una ficha o preparar un documento.
-            Una descripción de trabajo con horas o precio también es operacion. Si saluda y pide algo concreto, prima la petición.
-            aclarar: intención de cobrar un trabajo sin saber si quiere crear factura o registrar el pago.
-            Contexto de la tarea anterior: \(context). Una respuesta a un campo pendiente es operacion.
-            """, schema: .init(name: "Necesidad", properties: [
-                .init(name: "intent", description: "ayuda, salvo petición concreta sobre datos propios o documentos",
-                      schema: .init(name: "Intencion", anyOf: ["ayuda", "operacion", "aclarar"]))
-            ]))
+        // A period, fiscal field or pending filter gives the model a reason
+        // to consider a report as well as general help. This signal never
+        // selects or executes a tool. Its arguments still require validation.
+        let words = turn.prompt.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_ES"))
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        let fields: Set<String> = [
+            "zip", "iva", "irpf", "mes", "trimestre", "ano", "periodo", "importe", "facturado", "facture",
+            "retenciones", "retenido", "contable", "gastos", "banco", "movimientos", "conciliar",
+            "programaciones", "presupuestos", "numero", "vencidas", "debe", "deben", "pendiente", "pendientes",
+        ]
+        let financial = ["query", "accounting", "compare", "lookup"].contains(context)
+            || words.contains { fields.contains($0) || Int($0) != nil }
+            || (words.contains("facturas") && words.contains("cobrar"))
+        let purpose: Purpose
+        if financial {
+            purpose = try await extract(turn.prompt, model: model, instructions: """
+                Interpreta el último mensaje del usuario de Facturamas.
+                ayuda: saludo, conversación, despedida, aprendizaje, definiciones, preguntas de uso, ubicación de funciones, explicaciones o dudas.
+                Pertenecen a ayuda las preguntas sobre cómo, dónde o para qué se hace algo aunque mencionen documentos o cifras.
+                consulta: petición de datos propios o de revisar documentos existentes. Incluye importes, impuestos de un periodo, situación del negocio, listas, búsqueda de fichas, filtros de una consulta o comparaciones.
+                operacion: preparar un documento nuevo, copiarlo o cambiar una propuesta sin guardar. Una descripción de trabajo con horas o precio también es operacion.
+                aclarar: intención de cobrar un trabajo sin saber si quiere crear factura o registrar el pago.
+                Contexto anterior: \(context). Una respuesta a un campo pendiente es operacion. Si saluda y pide algo concreto, prima la petición.
+                """, schema: .init(name: "Necesidad", properties: [
+                    .init(name: "intent", description: "ayuda, salvo petición concreta sobre datos propios o documentos",
+                          schema: .init(name: "Intencion", anyOf: ["ayuda", "consulta", "operacion", "aclarar"]))
+                ]))
+        } else {
+            purpose = try await extract(turn.prompt, model: model, instructions: """
+                Distingue pedir información general de pedir una operación concreta en Facturamas.
+                ayuda: saludo, conversación, despedida, aprendizaje, definiciones, preguntas de uso, ubicación de funciones, explicaciones o dudas.
+                Pertenecen a ayuda las preguntas sobre cómo, dónde o para qué se hace algo aunque mencionen documentos o cifras.
+                operacion: petición directa para consultar datos personales del negocio, resumir un periodo, buscar una ficha o preparar un documento.
+                Una descripción de trabajo con horas o precio también es operacion. Si saluda y pide algo concreto, prima la petición.
+                aclarar: intención de cobrar un trabajo sin saber si quiere crear factura o registrar el pago.
+                Contexto de la tarea anterior: \(context). Una respuesta a un campo pendiente es operacion.
+                """, schema: .init(name: "Necesidad", properties: [
+                    .init(name: "intent", description: "ayuda, salvo petición concreta sobre datos propios o documentos",
+                          schema: .init(name: "Intencion", anyOf: ["ayuda", "operacion", "aclarar"]))
+                ]))
+        }
         if purpose.intent == "ayuda" { return "chat" }
+        if purpose.intent == "consulta" {
+            let category: Choice = try await extract(turn.prompt, model: model, instructions: """
+                Selecciona la fuente para una consulta en español. Contexto anterior: \(context).
+                query: ventas o facturas, facturación con o sin IVA, cobros, deudas, retenciones, clasificación de clientes, ZIP y filtros.
+                lookup: ficha de cliente o factura por número, presupuestos y programaciones.
+                accounting: resumen o evolución del negocio en un periodo, IVA trimestral, resultado, gastos, banco, asientos y conciliación.
+                compare: contraste, variación o diferencia entre dos periodos. Cambiar solo el periodo o filtro mantiene la fuente anterior.
+                repeat: nueva copia de un documento anterior. calendar: previsión de emisiones.
+                Para una continuación breve, conserva la fuente anterior. El IVA de una consulta de ventas pertenece a query.
+                """, schema: .init(name: "Datos", properties: [
+                    .init(name: "mode", description: "Fuente de los datos solicitados",
+                          schema: .init(name: "Modo", anyOf: ["query", "lookup", "accounting", "compare", "repeat", "calendar"]))
+                ]))
+            return category.mode
+        }
         if purpose.intent != "operacion" { return "clarify" }
         let choice: Choice = try await extract(turn.prompt, model: model, instructions: """
             Clasifica solo la intención actual en español. Operación anterior: \(context).

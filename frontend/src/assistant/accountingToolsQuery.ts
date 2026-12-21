@@ -32,7 +32,7 @@ const language = new Set((
   'lista listado muestra muestrame mostrar ver puedes podrias quiero quisiera saber necesito resumen revisa ' +
   'tengo tenemos tuvimos tuve da va llevo llevamos total van sale salio sido fue saberlo gustaria ' +
   'explicarme mostrarme dar decirme desglosar desglosarme hazme haces darme hacer indicame cuentame quedado donde viene ha han ' +
-  'calcula calculame calcular haber tener voy puedo podemos verlos'
+  'calcula calculame calcular haber tener voy puedo podemos verlos tienen tiene queda quedan'
 ).split(' '))
 const pendingWords = 'pendientes pendiente falta faltan queda quedan sigo siguen '
 const subjects = {

@@ -11,7 +11,7 @@ type Lookup =
   | { name: 'Presupuestos'; state: BudgetFilter }
   | { name: 'Programaciones' }
 
-type Row = { label: string; value: string; to?: string }
+type Row = { customerTaxId?: string; label: string; value: string; to?: string }
 type Result = { customerTaxId?: string; title: string; detail: string; rows: Row[] }
 const objectId = /^[a-f0-9]{24}$/
 const limit = 20
@@ -44,6 +44,9 @@ function lookup(question: string): Lookup | null {
     if (term && /[\p{L}\d]/u.test(term)) return { name: 'Clientes', term }
   }
 
+  if (/^presupuesto(?:s)? (?:que )?(?:tengo |tienes |estan? )?pendientes? de (?:aceptacion|respuesta)$/.test(subject)) {
+    return { name: 'Presupuestos', state: 'enviados' }
+  }
   const list = subject.replace(/^que /, '').replace(/ (?:tengo|hay)$/, '')
   if (list === 'borradores de presupuesto') return { name: 'Presupuestos', state: 'borradores' }
   const state = list.match(/^presupuestos (?:(?:que )?(?:tengo|hay|estan|siguen|(?:me )?quedan) )?(.+)$/)?.[1]
@@ -89,12 +92,19 @@ function clients(records: Client[], term: string) {
   const taxId = compact(term)
   const matches = records.filter(client =>
     normalize(client.name).includes(term) || (client.email && normalize(client.email).includes(term))
-    || (taxId && compact(client.taxId) === taxId))
+    || (taxId && compact(client.taxId || '') === taxId))
   const result = response('Clientes', 'Coincidencias por nombre, NIF o correo.', matches.map(client => ({
     label: client.name, value: [client.taxId, client.email].filter(Boolean).join(' · '),
     to: link('clients', client.id, true),
   })))
   if (matches.length === 1) result.customerTaxId = matches[0].taxId
+  if (matches.length > 1) {
+    result.detail += ' Elige el cliente antes de continuar.'
+    result.rows.forEach((row, i) => {
+      const taxId = matches[i].taxId?.trim()
+      if (taxId && matches.filter(item => compact(item.taxId || '') === compact(taxId)).length === 1) row.customerTaxId = taxId
+    })
+  }
   return result
 }
 

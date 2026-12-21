@@ -45,3 +45,10 @@ test.each([
 ])('leaves ambiguous periods and unsupported filters to the caller for "%s"', question => {
   expect(comparisonYears(question, 2026)).toBeNull()
 })
+
+test('accepts a direct comparison without dropping extra constraints', () => {
+  for (const phrase of ['Compara mi facturación de 2025 con la de 2024', '¿Cómo cambió la facturación de 2024 a 2025?']) {
+    expect(comparisonYears(phrase, 2026)).toEqual({ baseYear: 2024, comparedYear: 2025 })
+    expect(comparisonYears(phrase + ' de Taller Sur', 2026)).toBeNull()
+  }
+})

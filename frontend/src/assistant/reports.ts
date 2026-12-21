@@ -19,7 +19,9 @@ const intent = z.object({
 }).refine(q => !(q.mes && q.trimestre) && (!q.hastaMes || (q.mes && q.hastaMes > q.mes))
   && (!q.anio || q.periodo === 'all')
   && (!(q.mes || q.trimestre) || ['all', 'year', 'lastYear'].includes(q.periodo)))
-export type Intent = z.infer<typeof intent>
+// Only Facturamas attaches a resolved period. The native schema strips
+// unknown fields, so a model cannot choose the active profile or raw dates.
+export type Intent = z.infer<typeof intent> & { resolved?: { profileId: string; from?: string; to?: string } }
 type Customer = { name: string; taxId: string }
 type Total = { currency: string; count: number; amount: number }
 export interface ReportItem {
@@ -41,6 +43,7 @@ export const metrics = {
 } as const
 
 export function dates(query: Intent, now = new Date()) {
+  if (query.resolved) return { from: query.resolved.from, to: query.resolved.to }
   const { periodo, mes, anio, trimestre, hastaMes } = query
   if (periodo === 'all' && !mes && !trimestre && !anio) return {}
   const year = anio ?? now.getFullYear() - (periodo === 'lastYear' ? 1 : 0)
@@ -60,25 +63,36 @@ export function singleCustomer(items: ReportItem[]) {
     first.taxId === client.taxId && first.name === client.name) ? first : null
 }
 
-const states = { all: 'Todos los estados', issued: 'Pendientes', paid: 'Cobradas', overdue: 'Vencidas sin cobrar' }
+export const states = { all: 'Todos los estados', issued: 'Pendientes', paid: 'Cobradas', overdue: 'Vencidas sin cobrar' }
 const normalize = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim()
 const months = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ')
+
+// The report endpoint only searches a customer name or tax ID. Never turn
+// a line-item filter into an unrestricted report or a guessed customer.
+function checkScope(question: string) {
+  const text = normalize(question).replace(/["«“][^"»”]+["»”]/g, ' ').replace(/\s+/g, ' ')
+  if (/\b(?:conceptos?|descripcion(?:es)?|lineas? de factura|que (?:contengan|incluyan|mencionen))\b/.test(text)
+    || /\b(?:de|por|con) (?:los |el |las |la )?(?:servicios?|articulos?|productos?|mantenimiento|soporte|consultoria|diseno|programacion|alquiler|formacion|reparacion(?:es)?)\b/.test(text)) {
+    throw Error('No puedo filtrar ventas por concepto. Si se trata de un cliente, escribe su nombre entre comillas.')
+  }
+}
 
 // A terse reply may have no invoice-related words at all. Only match the
 // entire fragment; a new request with one of these words must start afresh.
 function fragment(question: string): Partial<Intent> | null {
   const phrase = question.trim().replace(/\s+/g, ' ').replace(/^[¿¡ ]+|[?!. ]+$/g, '')
     .replace(/^(?:y |de esas,? )?(?:ahora,? )?(?:s[oó]lo )?/i, '').replace(/,? por favor$/i, '')
+    .replace(/^(?:lo|las) (?=de[l ]|en )/i, '')
   const text = normalize(phrase)
-  const status = text.replace(/^las /, '')
-  if (/^(?:pendientes(?: de cobro)?|impagadas|sin cobrar|sin pagar)$/.test(status)) return { estado: 'issued' }
+  const status = text.replace(/^(?:las |cuales estan )/, '')
+  if (/^(?:pendientes(?: de cobro)?|impagadas|sin cobrar|sin pagar|(?:los )?que me deben)$/.test(status)) return { estado: 'issued' }
   if (/^(?:cobradas|pagadas)$/.test(status)) return { estado: 'paid' }
   if (status === 'vencidas') return { estado: 'overdue' }
   if (/^(?:sin (?:el )?iva|(?:la )?base(?: imponible)?)$/.test(text)) return { metrica: 'base' }
   if (/^(?:con (?:el )?iva|(?:el )?total final)$/.test(text)) return { metrica: 'total' }
   if (/^(?:el )?iva$/.test(text)) return { metrica: 'vat' }
   if (/^(?:(?:las )?retenciones|(?:el )?irpf)$/.test(text)) return { metrica: 'withholding' }
-  if (/^(?:de )?(?:todos los (?:clientes|estados)|todas las fechas|todo el historial)$/.test(text)) return {}
+  if (/^(?:de )?(?:todos los (?:clientes|estados)|todas las fechas|todo el historial|sin (?:el )?filtro de fechas)$/.test(text)) return {}
 
   const date = text.replace(/^(?:en |de |del |durante )?(?:el )?/, '')
   if (/^(?:19|20)\d{2}$/.test(date)) return { anio: Number(date) }
@@ -131,11 +145,12 @@ export function refineQuestion(question: string, next: Intent, previous?: Intent
     throw Error('Empieza con una consulta completa para poder concretar después.')
   }
   const text = normalize(question).replace(/["«“][^"»”]+["»”]/g, '')
-  const allDates = /\b(?:todas las fechas|siempre|todo el historial)\b/.test(text)
+  const allDates = /\b(?:todas las fechas|siempre|todo el historial|sin (?:el )?filtro de fechas)\b/.test(text)
   const allClients = /\btodos los clientes\b/.test(text)
   const allStates = /\btodos los estados\b/.test(text)
   const periodChange = allDates || next.periodo !== 'all' || !!(next.mes || next.trimestre || next.anio)
   const useYear = (next.mes || next.trimestre) && !next.anio && next.periodo === 'all'
+  const resolvedYear = previous.resolved?.from?.slice(0, 4)
   const filters = {
     ...next,
     cliente: allClients ? '' : next.cliente || previous.cliente,
@@ -146,41 +161,117 @@ export function refineQuestion(question: string, next: Intent, previous?: Intent
     accion: next.accion === 'list' && previous.accion === 'ranking' && !next.cliente ? 'ranking' : next.accion,
     ...(periodChange ? {} : { periodo: previous.periodo, mes: previous.mes, hastaMes: previous.hastaMes,
       anio: previous.anio, trimestre: previous.trimestre }),
-    ...(useYear ? { anio: previous.anio, periodo: previous.periodo === 'lastYear' ? 'lastYear' as const : 'all' as const } : {}),
+    ...(useYear ? { anio: resolvedYear ? Number(resolvedYear) : previous.anio,
+      periodo: !resolvedYear && previous.periodo === 'lastYear' ? 'lastYear' as const : 'all' as const } : {}),
   }
   if (!periodChange && !allClients && !allStates && !next.cliente && next.estado === 'all'
       && !next.metrica && !next.moneda && next.minimo === null && next.accion !== 'zip') {
     throw Error('¿Qué quieres cambiar de la última consulta? Puedes concretar el periodo, el cliente, el estado o el importe.')
   }
-  return intent.parse(filters)
+  const result = intent.parse(filters)
+  if (!periodChange && previous.resolved) return { ...result, resolved: previous.resolved }
+  if (previous.resolved?.from && /\banterior\b/.test(text) && next.periodo.startsWith('last')) {
+    const anchor = new Date(previous.resolved.from + 'T12:00:00')
+    return { ...result, resolved: { profileId: previous.resolved.profileId, ...dates(result, anchor) } }
+  }
+  return result
 }
 
-export async function consult(id: string, question: string, signal: AbortSignal, previous?: Intent) {
+export function reportCents(value?: number) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw Error('Faltan importes para esta consulta.')
+  const cents = Math.round(value * 100)
+  if (Math.abs(cents) >= 2 ** 52 || cents / 100 !== value) throw Error('Importe de ventas fuera de rango o con precisión incorrecta.')
+  return cents
+}
+
+// Verify the API totals against the saved metric of every invoice before
+// filtering currencies. Invalid or incomplete results must never appear as zero.
+function verifyReport(report: Report, id: string, query: Intent) {
+  const invalid = 'El informe no coincide con sus facturas. Revisa los datos de ventas.'
+  if (!Array.isArray(report?.items)) throw Error(invalid)
+  const field = metrics[query.metrica ?? 'total'].field
+  const { from, to } = dates(query)
+  const sums = new Map<string, { count: number; cents: number }>()
+  for (const item of report.items) {
+    if (item?.profileId !== id) throw Error('Perfil incorrecto.')
+    const cents = reportCents(item[field])
+    if (!/^[A-Z]{3}$/.test(item.currency) || (from && item.issueDate < from) || (to && item.issueDate > to)
+      || (query.minimo != null && item[field]! <= query.minimo)
+      || (query.estado !== 'all' && item.status !== (query.estado === 'paid' ? 'paid' : 'issued'))) throw Error(invalid)
+    const sum = sums.get(item.currency) ?? { count: 0, cents: 0 }
+    sum.count++
+    sum.cents += cents
+    if (Math.abs(sum.cents) >= 2 ** 52) throw Error(invalid)
+    sums.set(item.currency, sum)
+  }
+  if (!Array.isArray(report.totals) || !Array.isArray(report.ranking)) throw Error(invalid)
+  if (query.accion === 'ranking') {
+    const ranked = new Map<string, { count: number; cents: number }>()
+    for (const row of report.ranking) {
+      if (!sums.has(row.currency) || !Number.isSafeInteger(row.count) || row.count < 1 || !row.client) throw Error(invalid)
+      const sum = ranked.get(row.currency) ?? { count: 0, cents: 0 }
+      sum.count += row.count
+      sum.cents += reportCents(row.amount)
+      if (!Number.isSafeInteger(sum.cents)) throw Error(invalid)
+      ranked.set(row.currency, sum)
+    }
+    for (const [currency, sum] of sums) {
+      const rank = ranked.get(currency)
+      if (!rank || rank.count !== sum.count || rank.cents !== sum.cents) throw Error(invalid)
+    }
+  }
+  for (const total of report.totals) {
+    const sum = sums.get(total.currency)
+    if (!sum || total.count !== sum.count || reportCents(total.amount) !== sum.cents) throw Error(invalid)
+    sums.delete(total.currency)
+  }
+  if (sums.size) throw Error(invalid)
+}
+
+export async function readSales(id: string, query: Intent, signal: AbortSignal) {
   signal.throwIfAborted()
-  const change = previous && !followUp(question) ? fragment(question) : null
-  const parsed = change ? intent.parse({ accion: previous?.accion === 'total' ? 'total' : 'list', cliente: '', estado: 'all', periodo: 'all',
-    mes: null, anio: null, minimo: null, ...change }) : await request(id, 'query', question, intent, signal)
-  const currencies = change?.cliente ? [] : mentionedCurrencies(question)
-  if (currencies.length > 1) throw Error('Consulta una moneda o deja el importe sin moneda para ver los totales por separado.')
-  const query = refineQuestion(question, { ...parsed, moneda: currencies[0] }, previous)
+  if (!id || (query.resolved && query.resolved.profileId !== id)) throw Error('Perfil incorrecto.')
   const { from, to } = dates(query)
   const { estado, cliente, minimo, metrica = 'total' } = query
-  const metric = metrics[metrica]
   const { data: report } = await apiClient.get<Report>('/reports/invoices', {
     headers: { 'X-Profile-Id': id }, signal,
     params: { from, to, status: estado === 'all' ? undefined : estado, client: cliente || undefined,
       min: minimo ?? undefined, metric: metrica },
   })
   signal.throwIfAborted()
-  if (report.items.some(item => item.profileId !== id)) throw Error('Perfil incorrecto.')
+  verifyReport(report, id, query)
   // The API already groups by currency, including the customer ranking.
   const matches = (row: { currency: string }) => row.currency === query.moneda
-  const data = query.moneda ? {
+  return query.moneda ? {
     items: report.items.filter(matches), totals: report.totals.filter(matches), ranking: report.ranking.filter(matches),
   } : report
-  if (data.items.some(item => !Number.isFinite(item[metric.field]))) throw Error('Faltan importes para esta consulta.')
+}
+
+export async function consult(id: string, question: string, signal: AbortSignal, previous?: Intent) {
+  signal.throwIfAborted()
+  if (previous?.resolved && previous.resolved.profileId !== id) throw Error('Perfil incorrecto.')
+  checkScope(question)
+  const change = previous ? fragment(question) : null
+  // Keep the native validation for explicit follow-ups, but a recognised
+  // fragment may only update the field named by the user.
+  let parsed: Intent
+  if (change) {
+    if (Object.keys(change).length && followUp(question) && window.invoicesDesktop?.assistant) {
+      await request(id, 'query', question, intent, signal)
+    }
+    parsed = intent.parse({ accion: previous?.accion === 'total' ? 'total' : 'list', cliente: '', estado: 'all', periodo: 'all',
+      mes: null, anio: null, minimo: null, ...change })
+  } else parsed = await request(id, 'query', question, intent, signal)
+  const currencies = change?.cliente ? [] : mentionedCurrencies(question)
+  if (currencies.length > 1) throw Error('Consulta una moneda o deja el importe sin moneda para ver los totales por separado.')
+  const query = refineQuestion(question, { ...parsed, moneda: currencies[0] }, previous)
+  const { from, to } = dates(query)
+  const reference = { ...query, resolved: { profileId: id, from, to } }
+  const data = await readSales(id, reference, signal)
+  const { estado, cliente, minimo, metrica = 'total' } = query
+  const metric = metrics[metrica]
   const filters = [states[estado], cliente || 'Todos los clientes', query.moneda,
     from && to ? 'Emisión del ' + formatDate(from) + ' al ' + formatDate(to) : 'Todas las fechas de emisión',
     minimo !== null ? 'Importe superior a ' + minimo.toLocaleString('es-ES') : ''].filter(Boolean).join(' · ')
-  return { data, question, filters, query, metric }
+  return { data, question, filters, query, reference, metric }
 }

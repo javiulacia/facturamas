@@ -143,3 +143,10 @@
   .ai-welcome p { margin: 4px 0 16px; }
   .ai-emblem { margin-bottom: 8px; }
 }
+
+.ai-answer .ai-customer {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  border-top: 1px solid var(--doc-line); padding-top: 10px;
+}
+.ai-answer .ai-customer > :first-child { flex: 1 1 240px; display: grid; gap: 5px; }
+.ai-answer .ai-customer button[aria-pressed=true] { color: var(--accent-text); background: var(--accent-tint); }

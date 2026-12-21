@@ -5,7 +5,7 @@ import { apiClient } from '../services/api'
 import { formatCurrency, formatDate } from '../utils'
 import { accountingIntent, accountingPeriod, type Tool } from './accountingToolsQuery'
 
-type Row = { label: string; value: string; to?: string }
+type Row = { label: string; value: string; to?: string; amount?: number }
 type Answer = { title: string; detail: string; rows: Row[] }
 const names = {
   vat: 'IVA trimestral', result: 'Resultado contable',
@@ -38,7 +38,13 @@ function pendingRows(list: Source[], detail: string[]): Row[] {
   return rows
 }
 
-function ledgerRows(books: Snapshot, tool: Tool, dates: Dates, detail: string[]): Row[] {
+// Preserve integer cents for comparisons. Never parse formatted currency strings.
+function bookAmount(label: string, amount: number, to?: string): Row {
+  if (!Number.isSafeInteger(amount) || Math.abs(amount) >= 2 ** 52) throw Error('Importe contable fuera de rango.')
+  return { label, amount, value: eur(amount), to }
+}
+
+export function ledgerRows(books: Snapshot, tool: Tool, dates: Dates, detail: string[]): Row[] {
   for (const entry of books.entries) {
     if (!dated(entry.date) || !entry.lines.length ||
         entry.lines.some(l => !books.accounts[l.account] || !Number.isSafeInteger(l.debit) || !Number.isSafeInteger(l.credit)) ||
@@ -61,9 +67,9 @@ function ledgerRows(books: Snapshot, tool: Tool, dates: Dates, detail: string[])
     else {
       detail.push('Ingresos del grupo 7 menos gastos del grupo 6, antes de los asientos de regularización y cierre.')
       rows.unshift(
-        { label: 'Ingresos', value: eur(income) },
-        { label: 'Gastos', value: eur(expense) },
-        { label: 'Resultado contable', value: eur(result) },
+        bookAmount('Ingresos', income, target),
+        bookAmount('Gastos', expense, target),
+        bookAmount('Resultado contable', result, target),
       )
     }
     rows.push({ label: 'Diario', value: 'Consultar', to: target })
@@ -75,19 +81,31 @@ function ledgerRows(books: Snapshot, tool: Tool, dates: Dates, detail: string[])
   else {
     detail.push('El IVA devengado suma las cuotas de ventas y el IVA autorrepercutido. Al restar el deducible se obtiene la diferencia de cuotas. La cantidad a pagar puede variar por compensaciones y otros ajustes.')
     rows.unshift(
-      { label: 'IVA de ventas contabilizadas', value: eur(output - assessed), to: '/registers' },
-      { label: 'IVA autorrepercutido', value: eur(assessed) },
-      { label: 'IVA devengado', value: eur(output) },
-      { label: 'IVA deducible', value: eur(input) },
+      bookAmount('IVA de ventas contabilizadas', output - assessed, '/registers'),
+      bookAmount('IVA autorrepercutido', assessed, target),
+      bookAmount('IVA devengado', output, target),
+      bookAmount('IVA deducible', input, target),
     )
     if (manualVAT(books)) detail.push('Este perfil requiere revisión manual del IVA.')
     else if (differs) detail.push('Las cuotas difieren del Mayor. Revisa las cuentas 472 y 477.')
     else if (debit !== credit || !Number.isSafeInteger(debit)) detail.push('Revisa el debe y el haber del trimestre.')
-    else rows.splice(4, 0, { label: 'Diferencia de cuotas', value: eur(output - input) })
+    else rows.splice(4, 0, bookAmount('Diferencia de cuotas', output - input, target))
     if (settled) detail.push('La liquidación ya figura en el Diario.')
   }
   rows.push({ label: 'Cierre trimestral', value: books.closed.includes(period) ? 'Cerrado' : 'Abierto', to: target })
   return rows
+}
+
+// A GET reads this profile without generating any scheduled invoices.
+export async function readBooks(profileId: string, signal: AbortSignal) {
+  const response = await apiClient.get<Snapshot>('/accounting', { signal, headers: { 'X-Profile-Id': profileId } })
+  signal.throwIfAborted()
+  const books = asSnapshot(response.data)
+  if (response.data.pending === undefined || response.data.entries === undefined || !Array.isArray(books.pending)) {
+    throw Error('La respuesta de Contabilidad está incompleta. Inténtalo de nuevo.')
+  }
+  if (books.config && !dated(books.config.start)) throw Error('Revisa la fecha de inicio de la contabilidad.')
+  return books
 }
 
 export async function runAccountingTool(profileId: string, question: string, signal: AbortSignal): Promise<Answer> {
@@ -104,19 +122,12 @@ export async function runAccountingTool(profileId: string, question: string, sig
       : 'Puedo consultar el perfil completo por mes, trimestre o año natural. Indica un solo periodo sin filtros adicionales.',
   }
 
-  // readDashboard also generates due invoices. The accounting GET only reads the selected profile.
-  const response = await apiClient.get<Snapshot>('/accounting', { signal, headers: { 'X-Profile-Id': profileId } })
-  signal.throwIfAborted()
-  const books = asSnapshot(response.data)
-  if (response.data.pending === undefined || response.data.entries === undefined || !Array.isArray(books.pending)) {
-    throw Error('La respuesta de Contabilidad está incompleta. Inténtalo de nuevo.')
-  }
+  const books = await readBooks(profileId, signal)
   if (!books.config) return {
     title, detail: 'Activa la contabilidad de este perfil para consultar los libros.',
     rows: [{ label: 'Configuración contable', value: 'Abrir', to: '/accounting-setup' }],
   }
   const { start } = books.config
-  if (!dated(start)) throw Error('Revisa la fecha de inicio de la contabilidad.')
   const detail = [dates ? formatDate(dates.from) + ' – ' + formatDate(dates.to) + '.' : 'Desde el inicio de los libros el ' + formatDate(start) + '.']
   if (dates && dates.to < start) return { title, rows: [], detail: detail[0] + ' Los libros empiezan el ' + formatDate(start) + '.' }
   if (dates && dates.from < start) detail.push('Periodo parcial. Los libros empiezan el ' + formatDate(start) + '.')

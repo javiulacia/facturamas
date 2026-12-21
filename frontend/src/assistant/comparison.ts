@@ -19,9 +19,12 @@ export function comparisonYears(question: string, current = new Date().getFullYe
   const text = question.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
     .trim().replace(/^[¿¡]|[.?!]+$/g, '').replace(/\s+/g, ' ').trim()
     .replace(/^por favor,? |,? por favor$/g, '')
+  const pair = text.match(/^como cambio (?:la |mi )?facturacion de (\d{4}) a (\d{4})$/)
+  if (pair) return comparisonYears('compara ' + pair[1] + ' y ' + pair[2], current)
   const command = text.match(request) ?? text.match(comparison)
   const body = text.slice(command?.[0].length ?? 0).replace(/^entre /, '')
-  const [left, link, right, extra] = body.replace(subject, '').replace(/^entre /, '').split(separator)
+  const [left, link, right, extra] = body.replace(subject, '').replace(/^entre /, '')
+    .replace(/ (con|y|vs) la de (?=\d{4}$)/, ' $1 ').split(separator)
   if (!right || extra) return null
   if (!command && (!subject.test(body) || link === 'y' || link === 'con')) return null
 

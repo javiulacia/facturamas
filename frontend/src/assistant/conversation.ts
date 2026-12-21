@@ -1,5 +1,8 @@
 import { invoiceSources, isRepeat } from './repeatInvoice'
 import { isRecurringPlan } from './RecurringPlan'
+import { quarterTool, type QuarterContext } from './quarterTools'
+import { compareSales } from './salesCompare'
+import { accountingIntent } from './accountingToolsQuery'
 import { accountingTool, runAccountingTool } from './accountingTools'
 import type { Lookup } from './LookupAnswer'
 import { profileTool, runProfileTool } from './profileTools'
@@ -12,12 +15,16 @@ import { consult, followUp, reportContinuation, type Intent } from './reports'
 
 export type Chat = { profile: Profile; review: (kind: DraftKind, draft: AssistantDraft) => void }
 export type ReportAnswer = Awaited<ReturnType<typeof consult>>
-export type Thread = Dialogue & { proposal?: Proposal }
+export type Thread = Dialogue & {
+  proposal?: Proposal
+  quarter?: QuarterContext
+  pendingList?: 'bank' | 'expense' | 'budgets'
+}
 export type Reply =
   | { type: 'message'; text: string; reset?: boolean }
   | { type: 'calendar'; question: string }
   | { type: 'repeat'; question: string; sources: Invoice[] }
-  | { type: 'lookup'; question: string; result: Lookup }
+  | { type: 'lookup'; question: string; result: Lookup; quarter?: QuarterContext; pendingList?: Thread['pendingList']; retainReport?: boolean }
   | { type: 'report'; report: ReportAnswer }
   | { type: 'proposal'; kind: DraftKind; draft: AssistantDraft }
 
@@ -49,22 +56,42 @@ export async function respond(id: string, question: string, signal: AbortSignal,
     return { type: 'report', report: await consult(id, question, signal, previous) }
   }
   const decision = await converse(id, question, signal, thread)
-  if (decision.mode === 'chat') return { type: 'message', text: decision.text }
 
   // The model requests an operation. The local adapter must independently
   // validate its arguments before it is allowed to read any profile data.
   const text = question.trim()
   const continuation = previous && reportContinuation(text)
+  if (previous) {
+    const result = await compareSales(id, text, signal, previous, decision.mode)
+    if (result) return { type: 'lookup', question, result, retainReport: true }
+  }
   if (!continuation) {
-    if (profileTool(text) && !(thread.proposal && /^(?:el )?(?:cliente|nif)(?: es)?[: ]+/i.test(text))) {
-      return { type: 'lookup', question, result: await runProfileTool(id, text, signal) }
+    const specific = contextualList(text, thread.pendingList)
+    if (specific) return { type: 'lookup', question, pendingList: thread.pendingList,
+      result: thread.pendingList === 'budgets'
+        ? await runProfileTool(id, specific, signal) : await runAccountingTool(id, specific, signal) }
+    const quarterly = await quarterTool(profile, text, signal, thread.quarter, decision.mode)
+    if (quarterly) return { type: 'lookup', question, ...quarterly }
+    if (!thread.quarter && /^[¿ ]*y (?:el )?iva[?.! ]*$/i.test(text)) {
+      return { type: 'message', text: '¿Quieres consultar el IVA de las ventas o el desglose de los libros de un trimestre?' }
+    }
+    const lookup = profileTool(text)
+    if (lookup && !(thread.proposal && /^(?:el )?(?:cliente|nif)(?: es)?[: ]+/i.test(text))) {
+      return { type: 'lookup', question, result: await runProfileTool(id, text, signal),
+        pendingList: lookup === 'Presupuestos' ? 'budgets' : undefined }
     }
     if (isRepeat(text)) {
       return { type: 'repeat', question, sources: await invoiceSources(profile, text, signal, previousTaxId) }
     }
     if (isRecurringPlan(text)) return { type: 'calendar', question: text }
+    if (decision.mode === 'chat') return { type: 'message', text: decision.text }
     if (accountingTool(text)) {
-      return { type: 'lookup', question, result: await runAccountingTool(id, text, signal) }
+      const tool = accountingIntent(text)
+      return { type: 'lookup', question, result: await runAccountingTool(id, text, signal),
+        pendingList: tool === 'expense' || tool === 'bank' ? tool : undefined }
+    }
+    if (decision.mode === 'compare' || decision.mode === 'accounting' || decision.mode === 'lookup') {
+      throw Error('¿Qué dato quieres revisar? Indica el periodo o el nombre que falta para localizarlo.')
     }
     const change = thread.proposal && continueDraft(profile, thread.proposal, text, signal)
     if (change) return change
@@ -80,4 +107,19 @@ export async function respond(id: string, question: string, signal: AbortSignal,
     }
   }
   return { type: 'report', report: await consult(id, text, signal, previous) }
+}
+
+// Expand only a complete filter of the current list. An independent request
+// must never inherit the previous list or silently lose one of its filters.
+function contextualList(question: string, list: Thread['pendingList']) {
+  if (!list) return
+  const filter = question.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+    .replace(/^[¿¡ ]+|[?!. ]+$/g, '').replace(/^(?:y )?(?:ahora )?(?:solo )?(?:los |las )?/, '')
+  if (list === 'budgets') {
+    if (/^(?:enviados|aceptados|abiertos|borradores)$/.test(filter)) return 'Presupuestos ' + filter
+    return
+  }
+  if (/^(?:(?:de|del|en) )?(?:(?:este|el|ultimo) )?(?:trimestre|mes|ano)(?: pasado| anterior| actual)?$/.test(filter)) {
+    return (list === 'expense' ? 'Gastos sin contabilizar ' : 'Movimientos sin conciliar ') + filter
+  }
 }

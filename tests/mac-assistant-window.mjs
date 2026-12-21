@@ -52,6 +52,17 @@ async function fixture(request) {
       status: 'paid', issueDate: url.searchParams.get('from'), subtotal: 100, vatAmount: 21, grandTotal: 121 }
     return Response.json({ items: [item], totals: [{ currency: 'EUR', count: 1, amount: 100 }], ranking: [] }, { headers })
   }
+  if (url.pathname === '/api/accounting') {
+    const accounts = { 430: 'Clientes', 477: 'IVA', 705: 'Ventas' }
+    const entries = ['2025-11-03', '2026-02-14'].map((date, index) => {
+      const n = index + 1
+      return { id: String(n), date, kind: 'sale', taxes: [{ vat: 2100 * n, deductible: 0 }],
+        lines: [{ account: '430', debit: 12100 * n, credit: 0 }, { account: '705', debit: 0, credit: 10000 * n },
+          { account: '477', debit: 0, credit: 2100 * n }] }
+    })
+    return Response.json({ revision: 1, config: { regime: 'company', start: '2024-01-01' },
+      accounts, pending: [], entries }, { headers })
+  }
   if (url.pathname === '/api/invoices') {
     sourceReads.push(request.headers.get('X-Profile-Id'))
     return Response.json([source], { headers })
@@ -61,7 +72,7 @@ async function fixture(request) {
 }
 
 app.whenReady().then(async () => {
-  const timer = setTimeout(() => app.exit(1), 70_000)
+  const timer = setTimeout(() => app.exit(1), 130_000)
   app.dock.hide()
   const win = new BrowserWindow({ show: false, webPreferences: {
     sandbox: true, contextIsolation: true, partition: 'assistant-test', preload: join(root, 'preload.cjs'),
@@ -157,6 +168,14 @@ app.whenReady().then(async () => {
     // Both the original Chat and the first invoice draft remain mounted in hidden tabs.
     await clickVisible('Chat')
     await until("Array.from(document.querySelectorAll('.ai-modes button[aria-pressed=true]')).some(el => el.offsetWidth && el.textContent === 'Chat')")
+    const latest = "Array.from(document.querySelectorAll('.ai-answer')).filter(el => el.offsetWidth).at(-1)?.innerText"
+    await submit('¿Cómo vamos el primer trimestre de 2026?')
+    await until(latest + "?.includes('Resumen trimestral')")
+    await submit('¿Y el IVA?')
+    await until(latest + "?.includes('IVA trimestral') && " + latest + "?.includes('42,00')")
+    await submit('Compáralo con el anterior')
+    await until(latest + "?.includes('Comparativa trimestral') && " + latest + "?.includes('21,00')")
+    assert.ok(await evaluate(latest + ".includes('42,00')"))
     await submit('Busca al cliente Taller Norte')
     await until(`Array.from(document.querySelectorAll('.ai-answer a')).some(el =>
       el.offsetWidth && el.pathname === '/clients/${client.id}/edit' && el.textContent.includes('Taller Norte'))`)
@@ -185,7 +204,7 @@ app.whenReady().then(async () => {
     assert.ok(sourceReads.length > beforeRepeat)
     assert.ok(sourceReads.slice(beforeRepeat).every(id => id === profile.id))
     assert.deepEqual(writes, [])
-    console.log('PASS disponibilidad, saludo, borrador, base sin IVA, seguimiento y repetición de dos líneas sin escrituras')
+    console.log('PASS disponibilidad, saludo, borrador, base sin IVA, comparación de IVA entre ejercicios, seguimiento y repetición de dos líneas sin escrituras')
     app.exit(0)
   } catch (error) {
     console.error(error.message, await evaluate('document.body.innerText.slice(0, 900)'))
