@@ -18,10 +18,29 @@ struct Work: Decodable {
     enum Field: String, Decodable { case cliente, concepto, horas, precio }
     enum Customer: String, Decodable { case unverified, selected }
     enum Search: String, Decodable { case none, one, many }
+    enum Task: String, Decodable {
+        case draft, sales, quarter, customers, bank, expense, budgets
+
+        var label: String {
+            switch self {
+            case .draft: return "borrador"
+            case .sales: return "ventas"
+            case .quarter: return "libros del trimestre"
+            case .customers: return "búsqueda de cliente"
+            case .bank: return "banco"
+            case .expense: return "gastos"
+            case .budgets: return "lista de presupuestos"
+            }
+        }
+    }
     let draft: Document?
     let missing: [Field]?
     let customer: Customer?
     let search: Search?
+    let tasks: [Task]?
+    let active: Task?
+    enum Pending: String, Decodable { case question, task, customer }
+    let pending: Pending?
 
     var description: String {
         var items: [String] = []
@@ -43,6 +62,16 @@ struct Work: Decodable {
             case .one: items.append("Se ha encontrado un cliente.")
             case .many: items.append("Hay varios clientes coincidentes.")
             }
+        }
+        if let tasks, !tasks.isEmpty {
+            items.append("Tareas disponibles: " + tasks.prefix(7).map(\.label).joined(separator: ", ") + ".")
+            if let active, tasks.contains(active) { items.append("Tarea activa: " + active.label + ".") }
+        }
+        switch pending {
+        case .task: items.append("El usuario debe elegir una de las tareas para retomarla.")
+        case .question: items.append("Hay una pregunta pendiente de respuesta.")
+        case .customer: items.append("El cambio de cliente requiere confirmación en pantalla.")
+        case nil: break
         }
         return items.joined(separator: " ")
     }
@@ -130,7 +159,9 @@ final class Dialogue {
     private var history: [Exchange]
     private var turns = 0
     private static let retainedExchanges = 4
-    private static let transcriptUTF16 = 2_000
+    private static let transcriptUTF16 = 4_000
+    private var transcriptLimit = Dialogue.transcriptUTF16
+    private var sessionState = ""
     private static let refreshAfter = 6
     private(set) var lastMode: String?
 
@@ -143,7 +174,7 @@ final class Dialogue {
     // the local history use the same bounds, including after a worker restart.
     func restored(instructions: String = Dialogue.instructions) -> LanguageModelSession {
         var entries: [Transcript.Entry] = []
-        var remaining = Self.transcriptUTF16
+        var remaining = transcriptLimit
         for pair in history.reversed() {
             remaining -= pair.user.utf16.count + pair.assistant.utf16.count
             if remaining < 0 { break }
@@ -163,7 +194,8 @@ final class Dialogue {
             Retoma el hilo con el usuario de Facturamas. Resume en una sola frase en español lo que estábamos preparando juntos y los datos pendientes. No hagas preguntas.
             Usa solo el estado proporcionado, sin inventar detalles ni confirmar acciones. No menciones datos de clientes ni importes.
             """)
-        let status = work.draft == nil ? work : Work(draft: work.draft, missing: work.missing, customer: nil, search: nil)
+        let status = work.draft == nil ? work : Work(draft: work.draft, missing: work.missing, customer: nil, search: nil,
+            tasks: nil, active: nil, pending: nil)
         if let message = try? await summary.respond(to: status.description, options: GenerationOptions(temperature: 0, maximumResponseTokens: 96)),
            Self.safe(message.content) {
             result["text"] = message.content
@@ -171,10 +203,8 @@ final class Dialogue {
         return result
     }
 
-    private func generate(_ turn: Turn, compact: Bool = false) async throws -> Reply {
-        if compact {
-            history = []
-        } else if let pairs = turn.history, history != pairs {
+    private func generate(_ turn: Turn) async throws -> Reply {
+        if let pairs = turn.history, history != pairs {
             history = Array(pairs.suffix(Self.retainedExchanges))
             session = nil
         }
@@ -192,8 +222,10 @@ final class Dialogue {
         guard Self.modes.contains(mode) else { return ["mode": "clarify"] }
         lastMode = mode
         if mode != "chat" && mode != "clarify" { return ["mode": mode] }
-        if session == nil || turns >= Self.refreshAfter {
-            session = restored()
+        let state = turn.context?.description ?? ""
+        if session == nil || turns >= Self.refreshAfter || sessionState != state {
+            sessionState = state
+            session = restored(instructions: Self.instructions + (state.isEmpty ? "" : "\nEstado de trabajo: " + state))
             turns = 0
         }
         guard let session else { return ["mode": "clarify"] }
@@ -233,12 +265,20 @@ final class Dialogue {
     }
 
     func reply(to turn: Turn) async -> Reply {
-        do {
-            return try await generate(turn)
-        } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
-            session = nil
-            if let result = try? await generate(turn, compact: true) { return result }
-        } catch {}
+        // A long prompt or a filled native session can exhaust the token
+        // window. Retry with whole recent exchanges, then with task flags
+        // alone. Do not clear the confirmed history for the next turn.
+        defer { transcriptLimit = Self.transcriptUTF16 }
+        for limit in [Self.transcriptUTF16, 1_000, 0] {
+            transcriptLimit = limit
+            do {
+                return try await generate(turn)
+            } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
+                session = nil
+            } catch {
+                break
+            }
+        }
         session = nil
         return ["error": "El modelo local no pudo completar la respuesta. Prueba con un mensaje más breve."]
     }

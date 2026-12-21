@@ -11,7 +11,7 @@ import type { Work, Reply } from './domain/conversation'
 import { scheduleDraft, scheduleRule } from './schedule'
 import { converse, request } from './native'
 import { customerTool } from './customerTool'
-import { recap, taskContext } from './workContext'
+import { recap, resume, taskContext } from './workContext'
 import { editProposal } from './editProposal'
 import { consult, followUp, reportContinuation, salesFilter } from './reports'
 
@@ -44,7 +44,8 @@ export async function prepareDraft(profile: Profile, kind: DraftKind, prompt: st
 
 export async function respond(id: string, question: string, signal: AbortSignal,
   { profile, work = {}, session, onPartial }: TurnOptions = {}): Promise<Reply> {
-  const previous = work.report?.reference
+  const previous = work.active === 'sales' ? work.report?.reference : undefined
+  const quarter = work.active === 'quarter' ? work.quarter : undefined
   signal.throwIfAborted()
   if (profile && profile.id !== id) throw Error('Vuelve a elegir tu perfil.')
   if (!profile) {
@@ -60,6 +61,7 @@ export async function respond(id: string, question: string, signal: AbortSignal,
     const change = work.proposal && await editProposal(profile, work.proposal, question.trim(), signal, decision.mode)
     return change || { type: 'message', text: decision.text }
   }
+  if (decision.mode === 'resume') return resume(work, decision.target)
   if (decision.mode === 'recap') return recap(work, decision.text)
 
   // The model requests an operation. The local adapter must independently
@@ -80,9 +82,10 @@ export async function respond(id: string, question: string, signal: AbortSignal,
     if (specific) return { type: 'lookup', question, pendingList: work.pendingList,
       result: work.pendingList === 'budgets'
         ? await runProfileTool(id, specific, signal) : await runAccountingTool(id, specific, signal) }
-    const quarterly = await quarterTool(profile, text, signal, work.quarter, decision.mode)
+    const quarterly = await quarterTool(profile, text, signal, quarter, decision.mode)
     if (quarterly) return { type: 'lookup', question, ...quarterly }
-    if (!work.quarter && /^[¿ ]*y (?:el )?iva[?.! ]*$/i.test(text)) {
+    if (!quarter && /^[¿ ]*y (?:el )?iva[?.! ]*$/i.test(text)) {
+      if (work.report || work.quarter) return resume(work)
       return { type: 'message', text: '¿Quieres consultar el IVA de las ventas o el desglose de los libros de un trimestre?' }
     }
     const lookup = profileTool(text)

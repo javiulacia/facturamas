@@ -82,3 +82,14 @@ test('session resolves customer searches, refinements and resumptions using boun
   assert.equal(results[3].mode, 'recap')
   assert.doesNotMatch(results[3].text || '', /Soluciones|Costa|[0-9€]/)
 })
+
+test('a replaced worker can reactivate an available task without old turns or account details', live, () => {
+  const context = { draft: 'budgets', missing: ['concepto'], customer: 'unverified',
+    tasks: ['draft', 'sales', 'quarter'], active: 'quarter' }
+  const { results } = conversation([
+    { prompt: 'Retoma la consulta de ventas', focus: 'accounting', history: [], context },
+    { prompt: 'Quiero volver al presupuesto que estábamos preparando', focus: 'query',
+      history: [], context: { ...context, active: 'sales' } },
+  ])
+  assert.deepEqual(results, [{ mode: 'resume', target: 'sales' }, { mode: 'resume', target: 'draft' }])
+})

@@ -27,7 +27,8 @@ export function selectCustomer(proposal: Proposal, cliente: string, sourceTaxId:
 
 export async function customerTool(id: string, question: string, request: CustomerRequest, thread: Work,
   signal: AbortSignal): Promise<Reply> {
-  const { proposal, search: prior } = thread
+  const { proposal } = thread
+  const prior = thread.active === 'customers' ? thread.search : undefined
   // The model cannot invent an identifier, choose the profile or query all
   // customers. References without a literal can reuse only this tab's term.
   if (request.term && !mentions(question, request.term)) {

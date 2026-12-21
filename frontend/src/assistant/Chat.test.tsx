@@ -216,3 +216,28 @@ it('accepts a model request to undo only the last local change', async () => {
   expect(review).not.toHaveBeenCalled()
   expect(api).not.toHaveBeenCalled()
 })
+
+it('keeps bounded undo through help, a mode change and a reopened worker without another read', async () => {
+  const { assistant, assistantTurn, assistantClose, api, review } = openChat(async (_id, _session, _key, text) =>
+    text === 'hola' ? { mode: 'chat', text: 'Buenas' } : { mode: 'invoices' })
+  assistant.mockResolvedValueOnce({ cliente: 'Estudio Sur', concepto: 'Soporte', precioHora: 50, horas: 2, vencimientoDias: null })
+  await say('Prepara una factura de soporte para Estudio Sur por 2 h a 50 €/h')
+  await say('3 horas')
+  await say('4 horas')
+  type('Pregunta en curso')
+  fireEvent.click(screen.getByRole('button', { name: 'Presupuesto' }))
+  expect(assistantClose).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: 'Chat' }))
+  expect(field().value).toBe('Pregunta en curso')
+  await say('hola')
+  expect(assistantTurn.mock.calls[3][1]).not.toBe(assistantTurn.mock.calls[0][1])
+  expect(assistantTurn.mock.calls[3][4].slice(-1)[0]?.user).toBe('4 horas')
+  for (const n of [3, 2]) {
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer último cambio' }))
+    expect(screen.getByLabelText('Borrador actual').textContent).toContain(n + ' h')
+  }
+  expect(screen.queryByRole('button', { name: 'Deshacer último cambio' })).toBeNull()
+  expect(assistant).toHaveBeenCalledOnce()
+  expect(review).not.toHaveBeenCalled()
+  expect(api).not.toHaveBeenCalled()
+})

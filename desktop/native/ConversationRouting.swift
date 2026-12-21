@@ -9,9 +9,9 @@ extension Dialogue {
     static let modes = ["chat", "invoices", "budgets", "invoice-schedules", "lookup", "repeat",
                         "calendar", "query", "accounting", "compare", "clarify"]
 
-    func operation(_ turn: Turn) async throws -> String {
+    func operation(_ turn: Turn, consulting: Bool = false) async throws -> String {
         struct Choice: Decodable { let mode: String }
-        let focus = turn.context?.draft?.rawValue ?? turn.focus ?? lastMode ?? "ninguna"
+        let focus = (consulting ? nil : turn.context?.draft?.rawValue) ?? turn.focus ?? lastMode ?? "ninguna"
         let context = Self.modes.contains(focus) ? focus : "ninguna"
         if ["invoices", "budgets", "invoice-schedules"].contains(context) {
             // A short answer may fill or correct a field. Do not mix pending
@@ -121,6 +121,51 @@ extension Dialogue {
         return choice.mode
     }
 
+    // Restoring a reference never retrieves or changes profile data. The
+    // renderer owns the actual filters and validates that the target exists.
+    private func resume(_ prompt: String, tasks: [Work.Task], work: Work) async throws -> Reply? {
+        struct Purpose: Decodable { let kind: String }
+        let purpose: Purpose = try await extract(prompt, model: model, instructions: """
+            Clasifica la intención del mensaje en español.
+            volver: solicita expresamente retomar una tarea anterior, pide recordar en qué se estaba trabajando o se queja de pérdida de contexto.
+            otro: saludo, explicación, consulta de datos, buscar clientes, comparar periodos, ajustar filtros, respuesta breve, rectificación o aportar un dato.
+            Una pregunta de seguimiento o de importes va en otro.
+            """, schema: .init(name: "Continuidad", properties: [
+                .init(name: "kind", description: "otro salvo petición explícita de volver a una tarea o recordar el hilo",
+                      schema: .init(name: "Clase", anyOf: ["otro", "volver"]))
+            ]))
+        let choosing = work.pending == .task
+        guard choosing || purpose.kind == "volver" else { return nil }
+        struct Target: Decodable { let task: String }
+        let options = tasks.map { task in
+            var label = task.label
+            if task == .draft {
+                switch work.draft {
+                case .budgets: label += " de presupuesto"
+                case .invoices: label += " de factura"
+                case .schedules: label += " de programación"
+                case nil: break
+                }
+            }
+            return task.rawValue + " = " + label
+        }.joined(separator: ", ")
+        let selected: Target = try await extract(prompt, model: model, instructions: """
+            Clasifica el mensaje actual. Elige una tarea solo si el usuario pide volver a trabajar en ella, retomar su consulta o recordar el hilo que llevaba.
+            Tareas anteriores: \(options).
+            \(choosing ? "Responde a una pregunta de selección. Si indica solo el nombre de una tarea, selecciónala." : "")
+            pendiente: quiere volver a algo sin aclarar a qué tarea se refiere.
+            nueva: cualquier petición nueva, ayuda, saludo, buscar una ficha, pedir datos, cambiar un filtro, aportar un valor o corregir un documento, incluso si alude a lo anterior.
+            No confundas una pregunta de seguimiento o de importes con volver a una tarea.
+            """, schema: .init(name: "Retomar", properties: [
+                .init(name: "task", description: "nueva salvo petición de retomar el hilo",
+                      schema: .init(name: "Tarea", anyOf: ["nueva", "pendiente"] + tasks.map(\.rawValue)))
+            ]))
+        if selected.task == "nueva" { return nil }
+        if selected.task == "pendiente" { return ["mode": "resume"] }
+        guard tasks.contains(where: { $0.rawValue == selected.task }) else { return nil }
+        return ["mode": "resume", "target": selected.task]
+    }
+
     // Session-local inference uses only recent user exchanges and summaries
     // approved by the app. A model cannot select a client identifier or write.
     func contextual(_ turn: Turn) async throws -> Reply? {
@@ -142,6 +187,13 @@ extension Dialogue {
         let result = try await routing.respond(to: turn.prompt, schema: schema,
                                               options: GenerationOptions(temperature: 0, maximumResponseTokens: 120))
         let action = try result.content.value(String.self, forProperty: "action")
+        if let work, let tasks = work.tasks, !tasks.isEmpty,
+           let resume = try await resume(turn.prompt, tasks: tasks, work: work) {
+            if resume["target"] == nil, work.draft != nil, tasks.allSatisfy({ $0 == .draft || $0 == .customers }) {
+                return await recap(work)
+            }
+            return resume
+        }
         if action == "retomar", work?.draft != nil || work?.search != nil {
             // In a correction, an apology can sound like an interruption. Only
             // summarise when the current request actually asks about context.
@@ -155,10 +207,28 @@ extension Dialogue {
                 ]))
             return intent.action == "recordar" ? await recap(work) : nil
         }
-        if action == "ayuda", work?.draft != nil { return ["mode": "chat"] }
-        guard action == "cliente" else { return nil }
-
-        return try await customerRequest(turn)
+        if action == "ayuda", work?.draft != nil, work?.active == nil || work?.active == .draft { return ["mode": "chat"] }
+        if action == "cliente" { return try await customerRequest(turn) }
+        if work?.active == .draft, let draft = work?.draft, let missing = work?.missing, !missing.isEmpty {
+            struct Answer: Decodable { let kind: String }
+            let answer: Answer = try await extract(turn.prompt, model: model, instructions: """
+                El usuario está preparando un documento. Campos pendientes: \(missing.prefix(4).map(\.rawValue).joined(separator: ", ")).
+                dato: proporciona un campo pendiente mediante un nombre propio, un servicio o trabajo, una cantidad o una tarifa.
+                ayuda: pregunta de uso o explicación de la aplicación.
+                otro: saludo, deshacer, cambiar de tarea, preguntar por cifras u otra petición distinta.
+                """, schema: .init(name: "Respuesta", properties: [
+                    .init(name: "kind", schema: .init(name: "Clase", anyOf: ["dato", "ayuda", "otro"]))
+                ]))
+            if answer.kind == "dato" { return ["mode": draft.rawValue] }
+            if answer.kind == "ayuda" { return ["mode": "chat"] }
+        }
+        if action != "documento", let active = work?.active, [.sales, .quarter, .bank, .expense, .budgets].contains(active) {
+            let mode = try await operation(turn, consulting: true)
+            if ["query", "accounting", "compare", "lookup", "repeat", "calendar"].contains(mode) {
+                return ["mode": mode]
+            }
+        }
+        return nil
     }
 }
 #endif

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Exchange, Focus, TaskContext } from './domain/conversation'
+import { references, type Exchange, type Focus, type TaskContext } from './domain/conversation'
 
 export type Task = 'status' | 'route' | 'chat' | 'amend' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
 export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
@@ -32,6 +32,7 @@ export type Dialogue = { context?: TaskContext; focus?: Focus; session?: string;
 
 const answer = z.string().trim().min(1).max(1600)
 const decision = z.union([
+  z.object({ mode: z.literal('resume'), target: z.enum(references).optional() }),
   z.object({ mode: z.literal('customer'), term: z.string().trim().max(250), assign: z.boolean() }),
   z.object({ mode: z.literal('recap'), text: answer.optional() }),
   z.object({ mode: z.literal('chat'), text: answer }),
@@ -47,9 +48,14 @@ function restore(recent: Exchange[] = []) {
   const history: Exchange[] = []
   let space = 4000
   for (const pair of recent.slice(-4).reverse()) {
-    space -= pair.user.length + pair.assistant.length
-    if (space < 0 || !answer.safeParse(pair.assistant).success) break
-    history.unshift({ user: pair.user, assistant: pair.assistant })
+    if (!answer.safeParse(pair.assistant).success || !pair.user.trim()) break
+    // Keep the approved answer to a very long turn. Never splice pieces of
+    // the original question together into a different name or amount.
+    const user = pair.user.length + pair.assistant.length <= space
+      ? pair.user : 'Mensaje anterior omitido por longitud.'
+    space -= user.length + pair.assistant.length
+    if (space < 0) break
+    history.unshift({ user, assistant: pair.assistant })
   }
   return history
 }

@@ -5,7 +5,13 @@ import type { ReportAnswer } from './sales'
 
 export type Exchange = { user: string; assistant: string }
 export type Focus = DraftKind | 'query' | 'accounting' | 'lookup'
+export const references = ['draft', 'sales', 'quarter', 'customers', 'bank', 'expense', 'budgets'] as const
+export type Reference = typeof references[number]
+type List = Extract<Reference, 'bank' | 'expense' | 'budgets'>
 export type TaskContext = {
+  tasks?: Reference[]
+  active?: Reference
+  pending?: 'task' | 'question' | 'customer'
   draft?: DraftKind
   missing?: ('cliente' | 'concepto' | 'horas' | 'precio')[]
   customer?: 'unverified' | 'selected'
@@ -16,16 +22,24 @@ export type Search = { term: string; outcome: NonNullable<TaskContext['search']>
 export type Work = {
   recent?: Exchange[]
   focus?: Focus
-  report?: ReportAnswer
+  // Only metadata survives a task switch. Never retain report rows for reuse.
+  report?: Pick<ReportAnswer, 'reference' | 'metric' | 'filters'> & { taxId?: string }
+  active?: Reference
+  lists?: List[]
+  pending?: TaskContext['pending']
+  selection?: string
+  change?: { cliente: string; sourceTaxId?: string }
   taxId?: string
   undo?: Proposal
+  older?: Proposal[]
   proposal?: Proposal
   search?: Search
   quarter?: QuarterContext
-  pendingList?: 'bank' | 'expense' | 'budgets'
+  pendingList?: List
 }
 export type Reply =
   | { type: 'message'; text: string; reset?: boolean }
+  | { type: 'resume'; target?: Reference; text: string }
   | { type: 'recap'; text: string }
   | { type: 'calendar'; question: string }
   | { type: 'repeat'; question: string; sources: Invoice[] }

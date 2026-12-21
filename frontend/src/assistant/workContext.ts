@@ -1,11 +1,33 @@
-import type { Reply, Work, TaskContext } from './domain/conversation'
+import type { Reply, Work, TaskContext, Reference } from './domain/conversation'
 import { draftQuestion } from './draftTurns'
 import { singleCustomer } from './domain/sales'
 
-export function taskContext({ proposal, search }: Work): TaskContext | undefined {
-  if (!proposal && !search) return
+export const taskNames: Record<Reference, string> = {
+  draft: 'Borrador', sales: 'Ventas', quarter: 'Trimestre', customers: 'Clientes',
+  expense: 'Gastos sin contabilizar', bank: 'Banco sin conciliar', budgets: 'Presupuestos',
+}
+
+export function availableTasks(work: Work) {
+  const tasks: Reference[] = []
+  if (work.proposal) tasks.push('draft')
+  if (work.report) tasks.push('sales')
+  if (work.quarter) tasks.push('quarter')
+  if (work.search) tasks.push('customers')
+  return [...tasks, ...(work.lists ?? [])]
+}
+
+export function taskContext(work: Work): TaskContext | undefined {
+  const { proposal, search } = work
+  const tasks = availableTasks(work)
+  if (!tasks.length && !work.pending) return
   const context: TaskContext = {}
-  if (search) context.search = search.outcome
+  if (work.change) context.pending = 'customer'
+  else if (work.pending) context.pending = work.pending
+  if (tasks.length > 1 || (tasks.length === 1 && !proposal && !search)) {
+    context.tasks = tasks
+    if (work.active && tasks.includes(work.active)) context.active = work.active
+  }
+  if (search && (work.active === 'customers' || work.active === 'draft')) context.search = search.outcome
   if (proposal) {
     const { kind, draft } = proposal
     const lines = draft.lines ?? [draft]
@@ -37,6 +59,21 @@ export function recap(thread: Work, text?: string): Reply {
     (customer ? ' para ' + customer : '') + '. ' + pending }
 }
 
+// Resuming a task only changes local focus. Display its filters, never
+// replay a read or attach a customer to a different document automatically.
+export function resume(work: Work, target?: Reference): Reply {
+  const tasks = availableTasks(work)
+  if (!target && tasks.length === 1) target = tasks[0]
+  if (!target || !tasks.includes(target)) {
+    return { type: 'resume', text: '¿Qué tarea quieres retomar?' }
+  }
+  const detail = target === 'sales' ? work.report?.filters
+    : target === 'quarter' ? work.quarter?.period
+    : target === 'customers' ? work.search?.term
+    : target === 'draft' && work.proposal ? draftQuestion(work.proposal) : undefined
+  return { type: 'resume', target, text: [taskNames[target], detail].filter(Boolean).join(' · ') }
+}
+
 // Keep user turns even when the answer was a card. Do not copy data from
 // customer records, document text, numbers from reports or backend errors.
 function summary(reply: Reply): string {
@@ -54,6 +91,7 @@ function summary(reply: Reply): string {
     case 'report': return 'Se consultaron las facturas de venta.'
     case 'repeat': return 'Falta elegir una factura original.'
     case 'calendar': return 'Se mostró una previsión de facturas recurrentes.'
+    case 'resume': return reply.target ? 'Tarea retomada. ' + taskNames[reply.target] : 'Falta elegir una tarea.'
     case 'recap': return 'Recordatorio del trabajo en curso.'
     case 'undo': return 'Se restauró el borrador anterior.'
   }
@@ -63,25 +101,62 @@ export function remember(previous: Work, user: string, assistant: string) {
   return [...(previous.recent ?? []).slice(-3), { user, assistant }]
 }
 
+const maxChanges = 10
+
+function focus(work: Work, active: Reference): Work {
+  const list = active === 'budgets' || active === 'expense' || active === 'bank' ? active : undefined
+  const target = active === 'draft' ? work.proposal?.kind : active === 'sales' ? 'query'
+    : active === 'customers' || active === 'budgets' ? 'lookup' : 'accounting'
+  const taxId = active === 'draft' ? work.proposal?.draft.sourceTaxId
+    : active === 'sales' ? work.report?.taxId : active === 'customers' ? work.selection : undefined
+  return { ...work, active, focus: target, pendingList: list, taxId }
+}
+
+function updateDraft(work: Work, proposal: Work['proposal'], undo = false): Work {
+  const stack = [...(work.older ?? [])]
+  let previous = work.undo
+  if (undo) previous = stack.pop()
+  else if (work.proposal && work.proposal !== proposal) {
+    if (previous) stack.push(previous)
+    previous = work.proposal
+  }
+  const sameCustomer = proposal?.draft.cliente === work.proposal?.draft.cliente &&
+    proposal?.draft.sourceTaxId === work.proposal?.draft.sourceTaxId
+  return focus({ ...work, proposal, change: undefined, undo: previous, older: stack.slice(1 - maxChanges),
+    // A request to assign a customer belongs to the original draft only.
+    search: sameCustomer && !undo ? work.search : work.search && { ...work.search, assign: false },
+  }, 'draft')
+}
+
 export function nextContext(previous: Work, question: string, reply: Reply): Work {
   const recent = remember(previous, question, summary(reply))
-  // Document work and the most recent read have separate lifetimes.
-  const work = { proposal: previous.proposal, undo: previous.undo, recent }
+  const work: Work = { ...previous, recent, pending: undefined }
   switch (reply.type) {
-    case 'message': return reply.reset ? {} : { ...previous, recent }
-    case 'recap': return { ...previous, recent, focus: previous.proposal?.kind ?? previous.focus }
-    case 'report': return { ...work, focus: 'query', report: reply.report, taxId: singleCustomer(reply.report.data.items)?.taxId }
-    case 'lookup':
-      if (reply.retainReport) return { ...previous, recent }
-      if (reply.search) return {
-        ...work, focus: previous.proposal?.kind ?? 'lookup', search: reply.search, taxId: reply.result.customerTaxId,
-        ...(reply.applied ? { proposal: reply.applied, undo: previous.proposal } : {}),
+    case 'message': return reply.reset ? {} : { ...work, pending: reply.text.endsWith('?') ? 'question' : undefined }
+    case 'resume': return reply.target && availableTasks(work).includes(reply.target)
+      ? focus(work, reply.target) : { ...work, pending: 'task' }
+    case 'recap': return work.proposal ? focus(work, 'draft') : work
+    case 'report': {
+      const { reference, metric, filters, data } = reply.report
+      return focus({ ...work, report: { reference, metric, filters, taxId: singleCustomer(data.items)?.taxId } }, 'sales')
+    }
+    case 'lookup': {
+      if (reply.retainReport) return focus(work, 'sales')
+      if (reply.search) {
+        const updated = reply.applied ? updateDraft(work, reply.applied) : work
+        return focus({ ...updated, change: undefined, search: reply.search, selection: reply.result.customerTaxId },
+          reply.applied ? 'draft' : 'customers')
       }
-      return { ...work, focus: reply.quarter || reply.pendingList === 'expense' || reply.pendingList === 'bank' ? 'accounting' : 'lookup',
-        quarter: reply.quarter, pendingList: reply.pendingList, taxId: reply.result.customerTaxId }
-    case 'client-change': return { ...previous, recent }
-    case 'proposal': return { recent, focus: reply.kind, proposal: reply, undo: previous.proposal, taxId: reply.draft.sourceTaxId }
-    case 'undo': return { recent, focus: previous.undo?.kind, proposal: previous.undo, taxId: previous.undo?.draft.sourceTaxId }
-    default: return work
+      if (reply.quarter) return focus({ ...work, quarter: reply.quarter }, 'quarter')
+      if (reply.pendingList) {
+        const lists = Array.from(new Set([...(work.lists ?? []), reply.pendingList]))
+        return focus({ ...work, lists }, reply.pendingList)
+      }
+      return { ...work, active: undefined, focus: 'lookup', pendingList: undefined, taxId: reply.result.customerTaxId }
+    }
+    case 'client-change': return { ...work, pending: 'customer', change: reply }
+    case 'proposal': return updateDraft(work, reply)
+    case 'undo': return work.undo ? updateDraft(work, work.undo, true) : previous
+    default: return { ...work, active: undefined, focus: undefined, pendingList: undefined, taxId: undefined }
   }
 }

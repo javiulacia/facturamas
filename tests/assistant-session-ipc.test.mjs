@@ -199,3 +199,21 @@ test('projects only task flags and validates customer suggestions for an existin
   worker.reply({ mode: 'customer', term: 'Faro', assign: 'true' })
   assert.ok((await next).error)
 })
+
+test('resuming a task only accepts references from this turn and ignores local records', async t => {
+  const { turn, children } = setup(t)
+  for (const context of [{ tasks: ['draft', 'draft'] }, { tasks: ['other'] },
+    { tasks: ['draft'], active: 'sales' }, { pending: 'private' }]) {
+    assert.ok((await turn({ context })).error)
+  }
+  assert.equal(children.length, 0)
+  const context = { tasks: ['sales', 'quarter'], active: 'quarter', pending: 'task' }
+  const first = turn({ context: { ...context, report: { total: 14 }, client: 'private' } })
+  const worker = children[0]
+  assert.deepEqual(worker.next().context, context)
+  worker.reply({ mode: 'resume', target: 'sales', record: 'private' })
+  assert.deepEqual(await first, { mode: 'resume', target: 'sales' })
+  const next = turn({ context: { tasks: ['quarter'] } })
+  worker.reply({ mode: 'resume', target: 'sales' })
+  assert.ok((await next).error)
+})

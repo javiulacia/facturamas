@@ -49,8 +49,9 @@ extension Dialogue {
                 .init(name: "intent", description: "completar cuando pide usar, poner un nombre o asignar, incluso si hay que buscar primero. consultar cuando solo se busca.", schema: .init(name: "Objetivo", anyOf: ["completar", "consultar"])),
                 .init(name: "term", description: "Nombre literal completo de la empresa o persona, desde la primera palabra del nombre. Vacío si no aparece.", schema: .init(type: String.self)),
             ]))
+        let followUp = work?.search != nil && (work?.active == nil || work?.active == .customers)
         let term: String
-        if work?.search != nil, client.term.isEmpty, client.intent == "consultar" {
+        if followUp, client.term.isEmpty, client.intent == "consultar" {
             struct Filter: Decodable { let action: String; let filter: String }
             let update: Filter = try await extract(turn.prompt, model: model, instructions: """
                 Se estaba buscando una ficha. Analiza el último mensaje del usuario.
@@ -74,10 +75,25 @@ extension Dialogue {
                   let range = turn.prompt.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]),
                   turn.prompt[..<range.lowerBound].last?.isLetter != true,
                   turn.prompt[range.upperBound...].first?.isLetter != true {
-            literal = work?.search != nil ? expanded(range, in: turn.prompt) : String(turn.prompt[range])
+            literal = followUp ? expanded(range, in: turn.prompt) : String(turn.prompt[range])
             guard literal.count >= 2, literal.utf16.count <= 250 else { return ["mode": "clarify"] }
         } else { return nil }
-        return ["mode": "customer", "term": literal, "assign": client.intent == "completar" && work?.draft != nil]
+        var assign = false
+        if client.intent == "completar", work?.draft != nil {
+            // Search and assignment are different operations. Require a second
+            // positive classification before asking the UI to bind an identity.
+            struct Assignment: Decodable { let action: String }
+            let edit: Assignment = try await extract(turn.prompt, model: model, instructions: """
+                Distingue buscar una ficha de usarla en una propuesta.
+                consultar: solo localizar, buscar, ver o cambiar el filtro de búsqueda de una empresa.
+                aplicar: pide explícitamente poner el nombre correcto, completar la identidad o elegir como destinatario.
+                Buscar no implica cambiar el destinatario. Si pide ambas acciones elige aplicar.
+                """, schema: .init(name: "Asignar", properties: [
+                    .init(name: "action", schema: .init(name: "Accion", anyOf: ["consultar", "aplicar"]))
+                ]))
+            assign = edit.action == "aplicar"
+        }
+        return ["mode": "customer", "term": literal, "assign": assign]
     }
 }
 #endif

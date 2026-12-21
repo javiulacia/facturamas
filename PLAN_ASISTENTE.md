@@ -159,3 +159,11 @@ El asistente distingue el saldo pendiente del total, conserva los borradores her
 En un recordatorio de cobro o en la revisión bancaria, comprueba el importe restante. Con contabilidad activa se contrasta con el diario y se descuentan los pagos parciales. Si el saldo no se puede verificar, se omite la propuesta. Sin libros se utiliza el total de la factura pendiente.
 
 Si modificas datos en otra pestaña, vuelve a consultar las tarjetas marcadas como desactualizadas. Se conserva el borrador en curso. Los registros antiguos con estado `draft` se conservan en las copias y se excluyen del listado operativo y de los informes de ventas.
+
+## 3.5.0 · Retomar tareas en el chat
+
+Mantén un borrador, una búsqueda y consultas abiertas en la misma conversación. Puedes volver a una tarea y deshacer hasta diez cambios del borrador.
+
+Prepara un presupuesto, busca una ficha y consulta tus ventas. Pulsa **Borrador** para recuperar el trabajo, **Ventas** para continuar con los mismos filtros o **Clientes** para precisar la búsqueda. Si hay varias referencias posibles, el asistente puede pedirte que elijas. Revisa las cifras con una consulta nueva.
+
+Al pasar a otro modo del asistente, el chat y la consulta de facturas conservan por separado su estado en la pestaña. **Limpiar conversación** vacía el modo actual. Al cerrar la pestaña o cambiar de perfil se descarta la conversación.

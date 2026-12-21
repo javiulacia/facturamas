@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.4.2, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.5.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.4.2 https://github.com/javiulacia/facturamas.git
+git clone --branch v3.5.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -135,7 +135,7 @@ Prueba «¿Cómo descargo las facturas de un cliente?» y continúa con «¿Y si
 
 El modelo de Apple genera los saludos y la ayuda. Las frases de una respuesta pueden aparecer progresivamente. Si una pregunta se interpreta mal, vuelve a editarla o utiliza el modo de la operación. Revisa cualquier propuesta antes de confirmarla.
 
-Cada conversación tiene su propia sesión local. La pestaña muestra hasta 20 intercambios en memoria. Al cambiar de modo o de perfil, cerrar la pestaña o pulsar **Limpiar conversación**, se descarta ese historial. Bloquear el Mac interrumpe la generación. Al volver, el asistente puede recuperar hasta cuatro intercambios recientes, con un resumen de cada operación. La aplicación mantiene las filas de informes y las fichas del perfil fuera del historial del modelo.
+Cada conversación tiene su propia sesión local. La pestaña muestra hasta 20 intercambios en memoria. Al cambiar de perfil, cerrar la pestaña o pulsar **Limpiar conversación**, se descarta ese historial. Bloquear el Mac interrumpe la generación. Al volver, el asistente puede recuperar hasta cuatro intercambios recientes, con un resumen de cada operación. La aplicación mantiene las filas de informes y las fichas del perfil fuera del historial del modelo.
 
 ## Repetir una factura en varios pasos
 
@@ -240,6 +240,12 @@ Los accesos solo abren una vista. Desbloquea Facturamas y comprueba el perfil an
 En un recordatorio de cobro o en la revisión bancaria, comprueba el importe restante. Con contabilidad activa se contrasta con el diario y se descuentan los pagos parciales. Si el saldo no se puede verificar, se omite la propuesta. Sin libros se utiliza el total de la factura pendiente.
 
 Si modificas datos en otra pestaña, vuelve a consultar las tarjetas marcadas como desactualizadas. Se conserva el borrador en curso. Los registros antiguos con estado `draft` se conservan en las copias y se excluyen del listado operativo y de los informes de ventas.
+
+### Retomar tareas en el chat (3.5.0)
+
+Prepara un presupuesto, busca una ficha y consulta tus ventas. Pulsa **Borrador** para recuperar el trabajo, **Ventas** para continuar con los mismos filtros o **Clientes** para precisar la búsqueda. Si hay varias referencias posibles, el asistente puede pedirte que elijas. Revisa las cifras con una consulta nueva.
+
+Al pasar a otro modo del asistente, el chat y la consulta de facturas conservan por separado su estado en la pestaña. **Limpiar conversación** vacía el modo actual. Al cerrar la pestaña o cambiar de perfil se descarta la conversación.
 
 ## Contabilidad por perfil
 

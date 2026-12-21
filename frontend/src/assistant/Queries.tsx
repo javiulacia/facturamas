@@ -6,13 +6,12 @@ import ChatWelcome from './ChatWelcome'
 import CompareYears from './CompareYears'
 import { comparisonYears, type ComparisonYears } from './comparison'
 import { followUp, reportContinuation } from './reports'
-import { nextContext, remember } from './workContext'
+import { availableTasks, nextContext, remember, resume, taskNames } from './workContext'
 import type { Work, Reply } from './domain/conversation'
 import { selectCustomer } from './customerTool'
 import { respond, type Chat } from './conversation'
 import { changeClient } from './editProposal'
 import { draftQuestion } from './draftTurns'
-import type { Proposal as DraftProposal } from './domain/documents'
 import { closeChat } from './native'
 import Proposal from './Proposal'
 import SalesAnswer from './SalesAnswer'
@@ -21,7 +20,10 @@ import RepeatPlan from './RepeatPlan'
 import RecurringPlan from './RecurringPlan'
 
 type Entry = { id: number; question: string; reply: Reply | { type: 'error'; text: string } | { type: 'compare'; years?: ComparisonYears } }
-type Props = { profileId: string; profileName?: string; currency?: string; chat?: Chat }
+// Owned by one profile's assistant workspace, in memory only. Unmounting
+// a mode always closes its native worker. Only confirmed turns can resume.
+export type ConversationMemory = { question: string; history: Entry[]; context: Work }
+type Props = { memory?: React.MutableRefObject<ConversationMemory | undefined>; profileId: string; profileName?: string; currency?: string; chat?: Chat }
 
 type Selection = { taxId?: string; choose: (taxId: string) => void }
 function Answer({ reply, profileId, chat, selection }: {
@@ -30,6 +32,7 @@ function Answer({ reply, profileId, chat, selection }: {
   switch (reply.type) {
     case 'undo': return null
     case 'error': return <p role="alert">{reply.text}</p>
+    case 'resume':
     case 'recap':
     case 'message': return <p className="ai-text">{reply.text}</p>
     case 'compare': return <CompareYears profileId={profileId} initial={reply.years} />
@@ -49,22 +52,48 @@ const examples = ['Busca al cliente Taller Norte', 'Factura número 28', 'Presup
 const ideas = [...examples, 'Resultado contable de este año', 'Gastos sin contabilizar', 'Movimientos sin conciliar',
   'Repite la última factura de Taller Norte', '¿Cómo descargo las facturas de un cliente?']
 
-export default function Queries({ profileId, profileName, currency, chat }: Props) {
-  const [question, setQuestion] = useState('')
-  const [history, setHistory] = useState<Entry[]>([])
+function invalidateCards(entries: Entry[]): Entry[] {
+  return entries.map(entry => {
+    switch (entry.reply.type) {
+      case 'report': case 'lookup': case 'calendar': case 'repeat': case 'compare': case 'client-change':
+        return { ...entry, reply: { type: 'message', text: 'Los datos del perfil han cambiado. Edita el mensaje para volver a consultar.' } }
+      default: return entry
+    }
+  })
+}
+
+function invalidateResults({ proposal, undo, older }: Work): Work {
+  return { proposal, undo, older, active: proposal ? 'draft' : undefined, focus: proposal?.kind }
+}
+
+export function invalidateMemory(memory?: ConversationMemory): ConversationMemory | undefined {
+  return memory && { ...memory, context: invalidateResults(memory.context), history: invalidateCards(memory.history) }
+}
+
+export default function Queries({ profileId, profileName, currency, chat, memory }: Props) {
+  const [question, setQuestion] = useState(() => memory?.current?.question ?? '')
+  const [history, setHistory] = useState<Entry[]>(() => memory?.current?.history ?? [])
   const [partial, setPartial] = useState('')
   const session = useRef<string>()
   const [pending, setPending] = useState('')
   const [examplesOpen, toggleExamples] = useState(false)
-  const [context, setContext] = useState<Work>({})
+  const [context, setContext] = useState<Work>(() => memory?.current?.context ?? {})
   const [revision, setRevision] = useState(0)
-  const counter = useRef(0)
+  const counter = useRef(history[history.length - 1]?.id ?? 0)
   const field = useRef<HTMLTextAreaElement>(null)
   const feed = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const job = useRef<AbortController>()
   const latest = history[history.length - 1]
-  const report = context.report
+  const change = latest?.reply.type === 'client-change' ? latest.reply : context.change
+  const tasks = availableTasks(context)
+  const report = context.active === 'sales' ? context.report : undefined
+  useLayoutEffect(() => {
+    // A year comparison loads on mount. Returning to the chat must never
+    // restart that read without a new request.
+    if (memory) memory.current = { question: pending || question, context,
+      history: history.filter(entry => entry.reply.type !== 'compare') }
+  }, [memory, pending, question, history, context])
   const comparing = latest?.reply.type === 'compare'
   useRefreshOnChange(() => {
     // Invalidate all old cards, including ZIP actions and customer choices.
@@ -73,14 +102,8 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
     if (session.current) closeChat(profileId, session.current)
     session.current = undefined
     setRevision(n => n + 1)
-    setContext(({ proposal, undo }) => ({ proposal, undo, focus: proposal?.kind }))
-    setHistory(entries => entries.map(entry => {
-      switch (entry.reply.type) {
-        case 'report': case 'lookup': case 'calendar': case 'repeat': case 'compare': case 'client-change':
-          return { ...entry, reply: { type: 'message', text: 'Los datos del perfil han cambiado. Edita el mensaje para volver a consultar.' } }
-        default: return entry
-      }
-    }))
+    setContext(invalidateResults)
+    setHistory(invalidateCards)
   })
   useEffect(() => () => {
     job.current?.abort()
@@ -133,25 +156,26 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
     setHistory(items => [...items.slice(-19), entry])
   }
 
-  function apply(label: string, proposal: DraftProposal, undo?: DraftProposal) {
+  function apply(label: string, reply: Reply) {
     if (job.current) return
     if (session.current) closeChat(profileId, session.current)
     session.current = undefined
-    setContext({ ...nextContext(context, label, proposal), undo })
-    add(label, proposal)
+    setContext(nextContext(context, label, reply))
+    add(label, reply.type === 'undo' && context.undo ? context.undo : reply)
     field.current?.focus()
   }
 
   function compare(text: string, years?: ComparisonYears) {
     if (comparing && !years) setHistory(items => items.slice(0, -1))
     else add(text, { type: 'compare', years })
-    setContext({ proposal: context.proposal, undo: context.undo, focus: context.proposal?.kind,
+    setContext({ ...context, active: undefined, focus: undefined, pendingList: undefined, taxId: undefined,
       recent: remember(context, text, 'Comparación de años.') })
     compose('')
   }
 
   function stop() {
     job.current?.abort()
+    session.current = undefined
     job.current = undefined
     setPartial('')
     compose(pending)
@@ -189,7 +213,8 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
       const message = reason instanceof Error && !isAxiosError(reason)
         ? reason.message : 'No se pudo completar la consulta. Vuelve a intentarlo.'
       if (session.current) closeChat(profileId, session.current)
-      setContext({ ...context, recent: remember(context, text, 'No se completó el turno. Se conserva el trabajo anterior.') })
+      session.current = undefined
+      // An interrupted or rejected prompt is never replayed as a completed task.
       add(text, { type: 'error', text: message })
     } finally {
       if (job.current === controller) {
@@ -223,25 +248,26 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
                   const picked = reply.type === 'lookup' && reply.search && reply.result.rows.find(row => row.customerTaxId === taxId)
                   if (context.proposal && picked) {
                     const chosen = selectCustomer(context.proposal, picked.label, taxId)
-                    if (chosen.type === 'proposal') apply('Elegir cliente', chosen, context.proposal)
-                    else add('Elegir cliente', chosen)
+                    if (chosen.type === 'proposal') apply('Elegir cliente', chosen)
+                    else apply('Elegir cliente', chosen)
                   } else {
-                    setContext(current => ({ ...current, taxId }))
+                    setContext(current => ({ ...current, taxId, selection: taxId }))
                     field.current?.focus()
                   }
                 },
               } : undefined} />
             {chat && context.proposal && id === latest.id && !pending && (
-              reply.type === 'client-change' ? <div className="ai-draft-actions">
+              change ? <div className="ai-draft-actions">
+                {reply.type !== 'client-change' && <p>Cambio pendiente a <strong>{change.cliente}</strong></p>}
                 <button className="prefs-btn" onClick={() => apply('Empezar sin conceptos',
-                  changeClient(context.proposal!, reply.cliente, false, reply.sourceTaxId), context.proposal)}>Empezar sin conceptos</button>
+                  changeClient(context.proposal!, change.cliente, false, change.sourceTaxId))}>Empezar sin conceptos</button>
                 <button className="prefs-btn" onClick={() => apply('Conservar conceptos y precios',
-                  changeClient(context.proposal!, reply.cliente, true, reply.sourceTaxId), context.proposal)}>Conservar conceptos y precios</button>
-                <button className="prefs-btn" onClick={() => apply('Mantener cliente actual', context.proposal!, context.undo)}>Mantener cliente actual</button>
+                  changeClient(context.proposal!, change.cliente, true, change.sourceTaxId))}>Conservar conceptos y precios</button>
+                <button className="prefs-btn" onClick={() => apply('Mantener cliente actual', context.proposal!)}>Mantener cliente actual</button>
               </div> : <Proposal key={revision} chat={chat} reply={context.proposal} previous={context.undo}
-                undo={() => apply('Deshacer último cambio', context.undo!)}
-                useHistory={draft => apply('Usar sugerencia del historial', { ...context.proposal!, draft }, context.proposal)}
-                select={draft => apply('Elegir cliente', { ...context.proposal!, draft }, context.proposal)} />
+                undo={() => apply('Deshacer último cambio', { type: 'undo' })}
+                useHistory={draft => apply('Usar sugerencia del historial', { ...context.proposal!, draft })}
+                select={draft => apply('Elegir cliente', { ...context.proposal!, draft })} />
             )}
             {reply.type === 'error' && <button className="ai-retry" disabled={!!pending}
               onClick={() => compose(message)}>Reformular mensaje</button>}
@@ -260,9 +286,16 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
       {examplesOpen && <div className="ai-examples" aria-label="Ejemplos de consulta">
         {(chat ? ideas : examples).map(example => <button key={example} type="button" onClick={() => compose(example)}>{example}</button>)}
       </div>}
+      {chat && tasks.length > 1 && <div className="ai-tools ai-context" role="group" aria-label="Retomar tarea">
+        <span>Retomar</span>
+        {tasks.map(target => <button key={target} type="button" disabled={!!pending}
+          aria-pressed={context.active === target} onClick={() => apply(taskNames[target], resume(context, target))}>
+          {taskNames[target]}
+        </button>)}
+      </div>}
       {chat && context.taxId && /\b(?:este|ese|dicho|mismo) cliente\b/i.test(question) &&
         <p className="ai-context">Cliente de la última consulta · NIF {context.taxId}</p>}
-      {context.quarter && question.trim() && <p className="ai-context">
+      {context.active === 'quarter' && context.quarter && question.trim() && <p className="ai-context">
         Última consulta · {context.quarter.period} · {context.quarter.currency}</p>}
       {report && (followUp(question) || reportContinuation(question)) &&
         <p className="ai-context">Última consulta · {report.metric.label} · {report.filters}</p>}

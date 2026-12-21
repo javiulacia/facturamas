@@ -125,7 +125,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.4.2-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.5.0-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -233,7 +233,7 @@ Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadat
 
 ## Libros locales por perfil
 
-La versión 3.4.2 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
+La versión 3.5.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
 
 ## Chat local desde 2.6.0
 
@@ -278,3 +278,7 @@ Prueba los diálogos de documentos con `--scope 3.4 --follow` en el evaluador. L
 Cada turno transporta como máximo cuatro pares de mensajes y 4000 caracteres de historial. Las respuestas de herramientas se reducen a un estado de la operación. El proceso Swift recibe el tipo de propuesta, los campos pendientes, el estado de selección y el resultado general de la última búsqueda. El renderer contrasta el término propuesto con texto escrito por el usuario o con una referencia anterior de la misma pestaña.
 
 La prueba de Electron con el modelo activado prepara un presupuesto, resuelve una búsqueda entre dos empresas, recupera el contexto y comprueba el importe al introducir el concepto. Usa un perfil ficticio en memoria. Las pruebas de React comprueban además las búsquedas vacías, la interrupción de la lectura y la separación de perfiles.
+
+### Retomar tareas desde 3.5.0
+
+El contexto estructurado admite referencias a borrador, ventas, trimestre, clientes y listados. El puente valida los valores antes de abrir la sesión de Swift. Los botones para retomar una tarea actúan en la pestaña. Al abandonar un modo se cancela su proceso nativo. Al reabrirlo se reconstruye el contexto desde los turnos confirmados. Un cambio de datos invalida los informes de ambos modos.

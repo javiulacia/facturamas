@@ -13,7 +13,7 @@ La vía recomendada es recuperar hechos actuales del perfil y recordar decisione
 ## Qué viaja en un turno
 
 1. [App](frontend/src/App.tsx), [Configuración](frontend/src/assistant/AssistantSettings.tsx) y [model.ts](frontend/src/assistant/model.ts) consultan la disponibilidad y la preferencia del perfil. El estado del sistema se comprueba incluso antes de activar la función. La activación es opcional. Swift comprueba macOS 26 o posterior, disponibilidad del modelo y español de España. El resto de la aplicación funciona sin el modelo.
-2. [Queries](frontend/src/assistant/Queries.tsx) mantiene hasta 20 intercambios visibles y un estado de trabajo separado. [workContext.ts](frontend/src/assistant/workContext.ts) proyecta el tipo de propuesta, campos pendientes, selección de cliente y resultado general de búsqueda. Conserva localmente la propuesta, un nivel de deshacer y referencias para continuar consultas.
+2. [Queries](frontend/src/assistant/Queries.tsx) mantiene hasta 20 intercambios visibles y un estado de trabajo separado. [workContext.ts](frontend/src/assistant/workContext.ts) proyecta el tipo de propuesta, campos pendientes, selección de cliente y resultado general de búsqueda. Conserva localmente la propuesta, hasta diez cambios para deshacer y referencias para continuar consultas.
 3. [native.ts](frontend/src/assistant/native.ts) prepara el mensaje y valida la respuesta. [preload.cjs](desktop/preload.cjs) y [assistant.mjs](desktop/mac/assistant.mjs) aíslan la ventana y el perfil. El identificador de perfil sirve en Electron para separar peticiones. El proceso Swift recibe el turno por entrada estándar, sin credenciales de MongoDB ni de la API local.
 4. [Conversation.swift](desktop/native/Conversation.swift) gestiona la sesión y las respuestas parciales. [ConversationRouting.swift](desktop/native/ConversationRouting.swift) clasifica la intención. [CustomerSearch.swift](desktop/native/CustomerSearch.swift) extrae el término literal o indica que se retome la búsqueda. [conversation.ts](frontend/src/assistant/conversation.ts) verifica cada operación. Una respuesta conversacional o una recapitulación no autoriza a leer datos. Una corrección explícita del borrador se puede validar en memoria.
 5. [profileReader.ts](frontend/src/assistant/profileReader.ts) concentra las lecturas de clientes, facturas, presupuestos, programaciones, informes y diario. Exige perfil explícito, envía `X-Profile-Id`, comprueba cancelación y rechaza listados o informes con filas de otro perfil antes de filtrar. El diario carece de perfil por fila y depende del alcance de la API. Se usan GET directos para evitar que la consulta genere facturas vencidas. La descarga de un ZIP requiere un clic y usa el perfil que originó el informe.
@@ -21,9 +21,9 @@ La vía recomendada es recuperar hechos actuales del perfil y recordar decisione
 
 ### Cuánto recuerda
 
-- El puente acepta como máximo cuatro pares recientes y 4.000 unidades UTF-16 de historial. Al reconstruir una sesión, Swift conserva pares completos empezando por el último hasta 2.000 unidades. Si el último par excede el presupuesto puede quedar fuera todo el historial. El texto generado se renueva tras seis respuestas de conversación o al cambiar el historial. Si se agota el contexto se reintenta sin historial.
+- El puente acepta como máximo cuatro pares recientes y 4.000 unidades UTF-16 de historial. Al reconstruir una sesión, Swift conserva pares completos empezando por el último hasta 2.000 unidades. Si el último par excede el presupuesto puede quedar fuera todo el historial. El texto generado se renueva tras seis respuestas de conversación o al cambiar el historial. Si se agota el contexto se reintenta con un límite de 1.000 unidades y después sin historial.
 - El usuario puede incluir datos personales en su propio mensaje. Los resultados de consultas se sustituyen por resúmenes de la operación. Las fichas, las líneas de facturas, los importes de informes y el NIF elegido no se copian al historial del modelo. El justificante y la descripción que el usuario decide procesar tienen canales independientes.
-- Una búsqueda conserva el borrador. Una consulta nueva puede reemplazar la referencia de lectura previa. La pestaña mantiene el trabajo mientras siga montada. Cambiar de modo, perfil o moneda, limpiar la conversación o cerrar la pestaña puede descartar ese estado. El bloqueo termina los procesos nativos. La ventana oculta puede conservar estado en memoria hasta su desmontaje.
+- Una búsqueda conserva el borrador. Una consulta nueva puede reemplazar la referencia de lectura previa. La pestaña mantiene el trabajo mientras siga montada. Cambiar de perfil o moneda, limpiar la conversación o cerrar la pestaña puede descartar ese estado. El bloqueo termina los procesos nativos. La ventana oculta puede conservar estado en memoria hasta su desmontaje.
 - El cierre, la recarga completa y la caída del proceso de interfaz cancelan tanto la sesión como las tareas puntuales. Un fallo transitorio al volver a enfocar conserva el chat previamente disponible del mismo perfil y ofrece reintentar. Una respuesta explícita de incompatibilidad desactiva la función.
 
 ## Entidades y responsables
@@ -88,3 +88,7 @@ La propuesta sigue la separación entre [sesiones y herramientas descrita por Ap
 ### 3.4.2 · Saldos verificados y contexto por perfil
 
 El asistente distingue el saldo pendiente del total, conserva los borradores heredados fuera de las ventas y permite reutilizar conceptos con su factura de origen.
+
+### 3.5.0 · Retomar tareas en el chat
+
+Mantén un borrador, una búsqueda y consultas abiertas en la misma conversación. Puedes volver a una tarea y deshacer hasta diez cambios del borrador.

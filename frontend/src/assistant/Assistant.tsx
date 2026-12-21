@@ -4,7 +4,8 @@ import type { Profile } from '../types'
 import { AssistantSettings } from './AssistantSettings'
 import { useAvailability, useEnabled } from './model'
 import type { AssistantDraft, DraftKind, AssistantMode } from './domain/documents'
-import Queries from './Queries'
+import { useRefreshOnChange } from '../workspace/refresh'
+import Queries, { invalidateMemory, type ConversationMemory } from './Queries'
 import { prepareDraft } from './conversation'
 import './assistant.css'
 
@@ -34,6 +35,13 @@ function Workspace({ profile, initial = 'chat', review }: Props) {
   const availability = useAvailability()
   const [kind, setKind] = useState(initial)
   const recurring = kind === 'invoice-schedules'
+  const chatMemory = useRef<ConversationMemory>()
+  const queryMemory = useRef<ConversationMemory>()
+  useRefreshOnChange(() => {
+    // The mounted mode also invalidates its own cards and cancels pending work.
+    if (kind !== 'chat') chatMemory.current = invalidateMemory(chatMemory.current)
+    if (kind !== 'query') queryMemory.current = invalidateMemory(queryMemory.current)
+  })
   const [prompts, setPrompts] = useState<Partial<Record<DraftKind, string>>>({})
   const conversational = kind === 'query' || kind === 'chat'
   const prompt = conversational ? '' : prompts[kind] || ''
@@ -72,7 +80,7 @@ function Workspace({ profile, initial = 'chat', review }: Props) {
         ? <button className="prefs-btn" onClick={availability.refresh}>Volver a comprobar el modelo</button>
         : <span className="ai-online" title="Apple Intelligence disponible en este Mac">En este Mac</span>}
     </header>
-    {conversational ? <Queries key={kind} profileId={id} profileName={profile.name} currency={profile.defaultCurrency}
+    {conversational ? <Queries key={kind} memory={kind === 'chat' ? chatMemory : queryMemory} profileId={id} profileName={profile.name} currency={profile.defaultCurrency}
       chat={kind === 'chat' ? { profile, review } : undefined} /> :
       <div className="ai-manual">
         <p>{profile.name} · {profile.defaultCurrency}</p>

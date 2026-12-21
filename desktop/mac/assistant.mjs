@@ -23,19 +23,24 @@ const profileId = value => typeof value === 'string' && /^[a-f0-9]{24}$/.test(va
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
 const text = (value, max) => typeof value === 'string' && value.length <= max && !!value.trim()
 const modes = new Set(['chat', 'query', 'invoices', 'budgets', 'invoice-schedules', 'lookup',
-  'accounting', 'repeat', 'calendar', 'compare', 'clarify', 'customer', 'recap'])
+  'accounting', 'repeat', 'calendar', 'compare', 'clarify', 'customer', 'recap', 'resume'])
+const tasks = new Set(['draft', 'sales', 'quarter', 'customers', 'bank', 'expense', 'budgets'])
 
 // A tool result is never a prompt. Only project the state flags understood
 // by the native planner, even if a renderer passes a larger object.
 function taskContext(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return
-  const { draft, missing, customer, search } = value
+  const { draft, missing, customer, search, tasks: available, active, pending } = value
   if (draft !== undefined && !['invoices', 'budgets', 'invoice-schedules'].includes(draft)) return
   if (customer !== undefined && !['unverified', 'selected'].includes(customer)) return
   if (search !== undefined && !['none', 'one', 'many'].includes(search)) return
   if (missing !== undefined && (!Array.isArray(missing) || missing.length > 4 ||
       !missing.every(key => ['cliente', 'concepto', 'horas', 'precio'].includes(key)))) return
-  return { draft, missing, customer, search }
+  if (available !== undefined && (!Array.isArray(available) || available.length > tasks.size ||
+      available.some(key => !tasks.has(key)) || available.length !== new Set(available).size)) return
+  if (active !== undefined && !available?.includes(active)) return
+  if (pending !== undefined && !['task', 'question', 'customer'].includes(pending)) return
+  return { draft, missing, customer, search, tasks: available, active, pending }
 }
 
 function validHistory(history) {
@@ -90,6 +95,10 @@ function conversation(child, remove) {
     const answer = { mode: result.mode }
     if (['chat', 'clarify', 'recap'].includes(result.mode) && text(result.text, 1600)) answer.text = result.text
     if (['invoices', 'budgets'].includes(result.mode) && result.edit === 'undo') answer.edit = 'undo'
+    if (result.mode === 'resume' && result.target !== undefined) {
+      if (!pending.tasks?.includes(result.target)) return close(failed)
+      answer.target = result.target
+    }
     if (result.mode === 'customer') {
       if (typeof result.term !== 'string' || result.term.length > 250 || typeof result.assign !== 'boolean') return close(failed)
       answer.term = result.term.trim()
@@ -127,7 +136,7 @@ function conversation(child, remove) {
     turn(request, authorized, partial) {
       if (closed || pending) return busy
       return new Promise(resolve => {
-        pending = { id: request.id, authorized, partial, resolve, size: 0, timer: setTimeout(fail, 60_000) }
+        pending = { id: request.id, tasks: request.context?.tasks, authorized, partial, resolve, size: 0, timer: setTimeout(fail, 60_000) }
         try { child.stdin.write(JSON.stringify(request) + '\n') } catch { fail() }
       })
     },
