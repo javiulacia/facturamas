@@ -3,7 +3,7 @@ import Foundation
 import FoundationModels
 #endif
 
-// Each request gets a new process and session. No shared transcript, tools or database access.
+// One-shot tasks stay independent of the conversation process.
 private struct Request: Decodable {
     enum Task: String, Decodable { case status, route, chat, draft, query, expense, rewrite, reminder }
     let task: Task
@@ -18,7 +18,7 @@ private func unavailable(_ task: Request.Task, _ reason: String) -> Reply {
 
 #if canImport(FoundationModels)
 @available(macOS 26, *)
-private func unavailableReason(_ model: SystemLanguageModel) -> String? {
+func unavailableReason(_ model: SystemLanguageModel) -> String? {
     switch model.availability {
     case .available:
         return model.supportsLocale(Locale(identifier: "es_ES"))
@@ -165,6 +165,10 @@ private func draft(_ prompt: String, model: SystemLanguageModel) async throws ->
 @main
 private struct Assistant {
     static func main() async {
+        if CommandLine.arguments.dropFirst().first == "--session" {
+            await runConversation()
+            return
+        }
         let reply = await process()
         if let data = try? JSONSerialization.data(withJSONObject: reply), data.count <= 32_768 {
             FileHandle.standardOutput.write(data)

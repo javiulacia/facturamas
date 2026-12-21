@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron/main'
+import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -72,6 +73,14 @@ app.whenReady().then(async () => {
   const service = createAssistant({
     origin, current: () => contents,
     executable: process.env.FACTURAMAS_TEST_ASSISTANT || join(root, 'bin', 'facturamas-assistant'),
+    spawnSession: process.env.FACTURAMAS_TEST_MODEL === '1' ? undefined : () => spawn(process.execPath, ['-e', `
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const {id, prompt} = JSON.parse(line)
+        const result = prompt === 'hola' ? { mode: 'chat', text: 'Buenas, ¿qué necesitas?' }
+          : { mode: prompt.startsWith('Busca') ? 'lookup' : prompt.startsWith('Hazle') ? 'repeat' : 'invoices' }
+        console.log(JSON.stringify({id, result}))
+      })
+    `], { env: { ELECTRON_RUN_AS_NODE: '1' } }),
     run: (path, request, signal) => {
       if (!compatible) return { available: false, reason: 'Equipo incompatible' }
       if (process.env.FACTURAMAS_TEST_MODEL === '1') return runAssistant(path, request, signal)
@@ -122,12 +131,13 @@ app.whenReady().then(async () => {
     await until("!!document.querySelector('.fm-assistant input:enabled')")
     await evaluate("document.querySelector('.fm-assistant input').click()")
     await submit('hola')
-    await until("document.body.innerText.includes('¡Hola!')")
+    await until("!!document.querySelector('.ai-response .ai-text') && !!document.querySelector('.fm-assistant button[type=submit]')")
+    assert.ok(await evaluate("document.querySelector('.ai-response .ai-text').innerText.trim().length > 2"))
     assert.equal(await evaluate("document.body.innerText.includes('No he podido determinar')"), false)
     assert.deepEqual(reports, [])
     assert.deepEqual(writes, [])
     await clickVisible('Limpiar conversación')
-    await until("!document.body.innerText.includes('¡Hola!')")
+    await until("!document.querySelector('.ai-turn')")
     await submit('Para Taller Norte, 8 horas de soporte a 65 euros la hora.')
     await until("!!document.querySelector('.ai-answer .primary')")
     assert.equal(await evaluate('location.pathname'), '/assistant')

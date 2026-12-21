@@ -60,8 +60,9 @@ it('prevents silently changing the currency of a price', () => {
 })
 
 it('routes free text locally and requires explicit review in chat', async () => {
-  const assistant = vi.fn(async (_id, _key, task) => task === 'route' ? { mode: 'budgets' } : draft)
-  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  const assistantTurn = vi.fn(async () => ({ mode: 'budgets' }))
+  const assistant = vi.fn(async (_id, _key, _task) => draft)
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant, assistantTurn }
   setEnabled(profile.id!, true)
   const review = vi.fn()
   render(<AvailabilityContext.Provider value={{ status: { available: true }, refresh: vi.fn() }}>
@@ -71,7 +72,8 @@ it('routes free text locally and requires explicit review in chat', async () => 
   fireEvent.change(screen.getByRole('textbox'), { target: { value: prompt } })
   fireEvent.click(screen.getByText('Enviar'))
   const next = await screen.findByText('Revisar presupuesto')
-  expect(assistant.mock.calls.map(args => args[2])).toEqual(['route', 'draft'])
+  expect(assistantTurn).toHaveBeenCalledOnce()
+  expect(assistant.mock.calls.map(args => args[2])).toEqual(['draft'])
   expect(review).not.toHaveBeenCalled()
   fireEvent.click(next)
   expect(review).toHaveBeenCalledWith('budgets', { ...draft, prompt })
@@ -83,7 +85,8 @@ it('routes free text locally and requires explicit review in chat', async () => 
 it('offers historical rates through the chat without sending records to the model', async () => {
   const { apiClient } = await import('../services/api')
   const assistant = vi.fn(async () => ({ ...draft, precioHora: null }))
-  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  const assistantTurn = vi.fn(async () => ({ mode: 'invoices' }))
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant, assistantTurn }
   setEnabled(profile.id!, true)
   const review = vi.fn()
   const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [{

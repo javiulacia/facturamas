@@ -141,7 +141,8 @@ it('loads an editable example then links to the record without sending it to the
 
 it('separates VAT on sales from quarterly VAT in the profile ledger', async () => {
   const assistant = vi.fn(async () => ({ ...common, metrica: 'vat' }))
-  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant,
+    assistantTurn: async () => ({ mode: 'query' }) }
   const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce(empty).mockResolvedValueOnce(empty)
     .mockResolvedValueOnce({ data: { revision: 1, entries: [], pending: [], config: { start: '2021-01-01' } } })
   render(<MemoryRouter><Queries profileId={id} chat={{

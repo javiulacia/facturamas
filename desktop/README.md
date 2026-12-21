@@ -125,7 +125,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.1.0-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.2.0-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -229,17 +229,17 @@ Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadat
 
 ## Libros locales por perfil
 
-La versión 3.1.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
+La versión 3.2.0 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
 
 ## Chat local desde 2.6.0
 
 El modo predeterminado combina peticiones de borrador e informes de ventas. La tarea nativa de clasificación recibe solo texto y devuelve un destino de una lista cerrada. La interfaz valida la respuesta y la moneda antes de solicitar el borrador. Los modos específicos y Atajos mantienen sus destinos. Usa las pruebas del asistente para comprobar la clasificación y la apertura manual del formulario.
 
-## Conversación local en 3.1.0
+## Conversación local desde 3.2.0
 
-La interfaz conserva hasta 20 intercambios por pestaña en memoria. Los saludos habituales, las respuestas a campos de un borrador y algunos filtros de seguimiento se interpretan en la interfaz. La tarea nativa `chat` abre una sesión local para responder dudas. La petición contiene la pregunta y, si caben, hasta cuatro intercambios recientes de conversación general en un máximo total de 4.000 caracteres. Las respuestas de texto se muestran sin ejecutar acciones.
+Cada conversación utiliza un proceso Swift con `--session` y una sesión de Foundation Models. Electron limita la concurrencia y conserva hasta cuatro procesos abiertos. El intercambio de mensajes JSON por entrada y salida estándar lleva un identificador de turno y otro de conversación en el puente de Electron. La interfaz reemplaza el texto parcial con la instantánea más reciente. Al cancelar, cerrar o bloquear, Electron termina el proceso correspondiente. La UI puede restaurar hasta cuatro intercambios recientes de ayuda, con un máximo conjunto de 4.000 caracteres.
 
-Cambiar de modo o perfil descarta el contexto. Al cancelar se ignoran respuestas tardías y se recupera el mensaje en el editor. Las búsquedas de clientes, los informes y la repetición de facturas usan lecturas con el identificador de perfil explícito. Para repetir, se valida la ficha por NIF y se recalculan los importes antes de abrir un alta. El modelo no selecciona identificadores de documentos ni recibe el historial de facturación. Las sugerencias y previsiones se descartan al cerrar el chat.
+El modelo sugiere una operación mediante generación guiada. Los módulos de Facturamas validan sus parámetros. Las búsquedas de clientes, los informes y la repetición de facturas usan lecturas con el identificador de perfil explícito. Para repetir, se valida la ficha por NIF y se recalculan los importes antes de abrir un alta. El modelo no selecciona identificadores de documentos ni recibe el historial de facturación. Las sugerencias y previsiones se descartan al cerrar el chat.
 
 La prueba de Electron comprueba la activación, el saludo «hola» sin consultar facturas, la consulta de base sin IVA con seguimiento y una repetición de dos líneas en pestañas independientes. Intercepta las peticiones y falla si detecta escrituras. Para probar con el modelo del sistema en un Mac compatible, ejecuta desde la raíz del proyecto los comandos siguientes.
 
@@ -247,3 +247,14 @@ La prueba de Electron comprueba la activación, el saludo «hola» sin consultar
 npm run build:desktop --prefix desktop
 FACTURAMAS_TEST_MODEL=1 FACTURAMAS_TEST_ASSISTANT="$PWD/desktop/bin/facturamas-assistant" npm run test:mac:assistant --prefix desktop
 ```
+
+
+### Evaluar el asistente
+
+El [plan y el seguimiento](../PLAN_ASISTENTE.md) describen las pruebas. Comprueba el banco de 100 conversaciones con `node scripts/assistant-eval.mjs --check`. Tras compilar el asistente en un Mac compatible, ejecuta desde la raíz en un entorno de prueba.
+
+```bash
+node scripts/assistant-eval.mjs --session "$PWD/desktop/bin/facturamas-assistant" --scope 3.2 --follow
+```
+
+El informe mide los destinos sugeridos por Swift y la latencia. Comprueba aparte las cifras, la selección de herramientas y la continuidad en Electron. Usa `--split regular` durante el ajuste y reserva `--split reserved` para la evaluación.

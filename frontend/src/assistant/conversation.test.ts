@@ -5,9 +5,10 @@ import { respond } from './conversation'
 const profile = { id: 'a'.repeat(24), defaultCurrency: 'EUR' } as Profile
 const signal = new AbortController().signal
 function bridge(mode = 'clarify') {
+  const assistantTurn = vi.fn(async () => ({ mode, text: 'Una respuesta generada' }))
   const assistant = vi.fn(async (_id, _key, task) => task === 'route' ? { mode } :
     { cliente: 'Taller Norte', concepto: 'Soporte', horas: null, precioHora: 80, vencimientoDias: null })
-  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant, assistantTurn }
   return assistant
 }
 afterEach(() => { delete window.invoicesDesktop })
@@ -17,14 +18,14 @@ it.each([
   ['Presupuesta 80 € por soporte para Taller Norte', 'budgets'],
   ['Prepara la factura de Taller Norte cada día 1 por 80 €', 'invoice-schedules'],
 ])('routes a single explicit request for %s', async (question, kind) => {
-  const assistant = bridge()
+  const assistant = bridge(kind)
   const answer = await respond(profile.id!, question, signal, undefined, profile)
   expect(answer).toMatchObject({ type: 'proposal', kind, draft: { prompt: question } })
   expect(assistant.mock.calls.map(args => args[2])).toEqual(['draft'])
 })
 it.each(['Borra todas las facturas', 'Envíale una factura', 'Prepara una factura y un presupuesto',
-  'Hazme una factura de 50 USD'])('blocks %s before invoking the model', async question => {
-  const assistant = bridge()
+  'Hazme una factura de 50 USD'])('blocks %s before reading data or preparing a draft', async question => {
+  const assistant = bridge('invoices')
   await expect(respond(profile.id!, question, signal, undefined, profile)).rejects.toThrow()
   expect(assistant).not.toHaveBeenCalled()
 })
@@ -33,11 +34,12 @@ it('rejects unclear or arbitrary routes and mismatching profiles', async () => {
     const assistant = bridge(mode)
     await expect(respond(profile.id!, 'Cosas', signal, undefined, profile)).rejects.toThrow()
     await expect(respond('b'.repeat(24), 'Cosas', signal, undefined, profile)).rejects.toThrow()
-    expect(assistant).toHaveBeenCalledTimes(1)
+    expect(assistant).not.toHaveBeenCalled()
+    expect(window.invoicesDesktop?.assistantTurn).toHaveBeenCalledTimes(1)
   }
 })
 
-it('handles profile lookups before classifying a chat draft', async () => {
+it('validates profile lookup parameters locally', async () => {
   const assistant = bridge('invoices')
   const { apiClient } = await import('../services/api')
   const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [] })
@@ -73,33 +75,33 @@ it('opens a monthly preview without generating invoices or submitting to the mod
 })
 
 it.each(['¡Hola!', 'Hola, ¿qué puedes hacer?', 'Buenas tardes', 'Muchas gracias', 'Hasta luego'])(
-  'answers %s directly even if the classifier would ask for invoices', async question => {
-    const assistant = bridge('query')
-    expect(await respond(profile.id!, question, signal, undefined, profile)).toMatchObject({ type: 'message' })
+  'uses the model for %s without requesting records', async question => {
+    const assistant = bridge('chat')
+    expect(await respond(profile.id!, question, signal, undefined, profile))
+      .toEqual({ type: 'message', text: 'Una respuesta generada' })
+    expect(window.invoicesDesktop?.assistantTurn).toHaveBeenCalledWith(
+      profile.id, expect.any(String), expect.any(String), question, [], expect.any(Function), undefined)
     expect(assistant).not.toHaveBeenCalled()
   })
 
-it('keeps a greeting and request together and starts a blank draft', async () => {
-  const assistant = bridge('query')
-  const answer = await respond(profile.id!, 'Hola, quiero hacer una factura paso a paso', signal, undefined, profile)
-  expect(answer).toMatchObject({ type: 'proposal', kind: 'invoices', draft: { cliente: '', precioHora: null } })
-  expect(assistant).not.toHaveBeenCalled()
+it('keeps greeting and request together', async () => {
+  bridge('invoices')
+  const question = 'Hola, quiero hacer una factura paso a paso'
+  const answer = await respond(profile.id!, question, signal, undefined, profile)
+  expect(answer).toMatchObject({ type: 'proposal', kind: 'invoices', draft: { prompt: question } })
+  expect(window.invoicesDesktop?.assistantTurn).toHaveBeenCalledWith(
+    profile.id, expect.any(String), expect.any(String), question, [], expect.any(Function), undefined)
 })
 
-it('answers follow-up help questions with bounded dialogue and no draft or profile information', async () => {
-  const assistant = vi.fn(async (_id, _key, _task, _prompt) => ({ text: 'Filtra por cliente.' }))
-  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
-  const user = '¿Cómo descargo las facturas?'
-  const result = await respond(profile.id!, user, signal, undefined, profile)
-  expect(result).toEqual({ type: 'message', text: 'Filtra por cliente.' })
-  const recent = [{ user: 'anterior', assistant: 'a'.repeat(3900) }, { user, assistant: 'Filtra por cliente.' }]
+it('only restores bounded conversational context without draft or profile information', async () => {
+  bridge('chat')
+  const recent = [{ user: 'anterior', assistant: 'a'.repeat(3900) },
+    { user: '¿Cómo descargo las facturas?', assistant: 'Filtra por cliente.' }]
   const proposal = { type: 'proposal' as const, kind: 'invoices' as const, draft: {
     cliente: 'Privado', concepto: 'Proyecto', precioHora: 65, horas: 8, vencimientoDias: null, prompt: 'Privado',
   } }
   const question = '¿Y si son varias?'
   await respond(profile.id!, question, signal, undefined, profile, 'NIF', { proposal, recent })
-  expect(assistant.mock.calls.map(args => args.slice(2))).toEqual([
-    ['chat', 'Usuario: ' + user],
-    ['chat', 'Usuario: ' + user + '\nAsistente: Filtra por cliente.\nUsuario: ' + question],
-  ])
+  expect(window.invoicesDesktop?.assistantTurn).toHaveBeenCalledWith(
+    profile.id, expect.any(String), expect.any(String), question, [recent[1]], expect.any(Function), undefined)
 })

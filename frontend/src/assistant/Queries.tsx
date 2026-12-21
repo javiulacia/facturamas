@@ -7,7 +7,7 @@ import { comparisonYears, type ComparisonYears } from './comparison'
 import { followUp, reportContinuation, singleCustomer } from './reports'
 import { respond, type Chat, type Reply, type ReportAnswer } from './conversation'
 import { draftQuestion, type Proposal as DraftReply } from './draftTurns'
-import type { Exchange } from './dialogue'
+import { closeChat, type Exchange, type Focus } from './dialogue'
 import Proposal from './Proposal'
 import SalesAnswer from './SalesAnswer'
 import LookupAnswer from './LookupAnswer'
@@ -15,7 +15,7 @@ import RepeatPlan from './RepeatPlan'
 import RecurringPlan from './RecurringPlan'
 
 type Entry = { id: number; question: string; reply: Reply | { type: 'error'; text: string } | { type: 'compare'; years?: ComparisonYears } }
-type Context = { report?: ReportAnswer; proposal?: DraftReply; taxId?: string; recent?: Exchange[] }
+type Context = { focus?: Focus; report?: ReportAnswer; proposal?: DraftReply; taxId?: string; recent?: Exchange[] }
 type Props = { profileId: string; profileName?: string; currency?: string; chat?: Chat }
 
 function nextContext(previous: Context, question: string, reply: Reply): Context {
@@ -23,9 +23,9 @@ function nextContext(previous: Context, question: string, reply: Reply): Context
     case 'message':
       if (reply.reset) return {}
       return { ...previous, recent: [...(previous.recent ?? []).slice(-3), { user: question, assistant: reply.text }] }
-    case 'report': return { report: reply.report, taxId: singleCustomer(reply.report.data.items)?.taxId }
-    case 'lookup': return { taxId: reply.result.customerTaxId }
-    case 'proposal': return { proposal: reply }
+    case 'report': return { focus: 'query', report: reply.report, taxId: singleCustomer(reply.report.data.items)?.taxId }
+    case 'lookup': return { focus: 'lookup', taxId: reply.result.customerTaxId }
+    case 'proposal': return { focus: reply.kind, proposal: reply }
     default: return {}
   }
 }
@@ -53,6 +53,8 @@ const ideas = [...examples, 'Resultado contable de este año', 'Gastos sin conta
 export default function Queries({ profileId, profileName, currency, chat }: Props) {
   const [question, setQuestion] = useState('')
   const [history, setHistory] = useState<Entry[]>([])
+  const [partial, setPartial] = useState('')
+  const session = useRef<string>()
   const [pending, setPending] = useState('')
   const [examplesOpen, toggleExamples] = useState(false)
   const [context, setContext] = useState<Context>({})
@@ -64,7 +66,19 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
   const latest = history[history.length - 1]
   const report = context.report
   const comparing = latest?.reply.type === 'compare'
-  useEffect(() => () => job.current?.abort(), [])
+  useEffect(() => () => {
+    job.current?.abort()
+    if (session.current) closeChat(profileId, session.current)
+    session.current = undefined
+  }, [profileId])
+
+  function reset() {
+    if (session.current) closeChat(profileId, session.current)
+    session.current = undefined
+    setContext({})
+    setHistory([])
+    compose('')
+  }
   useLayoutEffect(() => {
     const box = feed.current
     if (!box || typeof ResizeObserver === 'undefined') return
@@ -84,7 +98,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
       box.scrollTop += turn.getBoundingClientRect().top - box.getBoundingClientRect().top - 14
       atBottom.current = box.scrollHeight - box.clientHeight - box.scrollTop < 2
     }
-  }, [latest, pending])
+  }, [latest, pending, partial])
   useLayoutEffect(() => {
     const input = field.current
     if (!input) return
@@ -113,6 +127,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
   function stop() {
     job.current?.abort()
     job.current = undefined
+    setPartial('')
     compose(pending)
     setPending('')
   }
@@ -124,10 +139,13 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
     if (annual) return compare(text, annual)
     const controller = new AbortController()
     job.current = controller
+    setPartial('')
     setPending(text)
     compose('')
     try {
-      const reply = await respond(profileId, text, controller.signal, report?.query, chat?.profile, context.taxId, context)
+      if (chat) session.current ??= crypto.randomUUID()
+      const reply = await respond(profileId, text, controller.signal, report?.query, chat?.profile, context.taxId,
+        { ...context, session: session.current, onPartial: setPartial })
       if (controller.signal.aborted) return
       setContext(nextContext(context, text, reply))
       add(text, reply)
@@ -135,7 +153,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
       if (controller.signal.aborted) return
       const message = reason instanceof Error && !isAxiosError(reason)
         ? reason.message : 'No se pudo completar la consulta. Vuelve a intentarlo.'
-      setContext(current => ({ ...current, taxId: undefined }))
+      if (session.current) closeChat(profileId, session.current)
       add(text, { type: 'error', text: message })
     } finally {
       if (job.current === controller) {
@@ -171,7 +189,8 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
       {pending && <div className="ai-turn">
         <div className="ai-mine"><div>{pending}</div></div>
         <div className="ai-response"><span className="ai-avatar"><Sparkles size={17} /></span>
-          <span className="ai-thinking" role="status">Pensando en este Mac<span>…</span></span>
+          {partial ? <div><b className="ai-speaker">Facturamas</b><p className="ai-text">{partial}</p></div>
+            : <span className="ai-thinking" role="status">Pensando en este Mac<span>…</span></span>}
         </div>
       </div>}
     </div>
@@ -198,7 +217,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
           <button type="button" aria-expanded={comparing} disabled={!!pending}
             onClick={() => compare('Comparar años')}><ChartColumn size={15} />{comparing ? 'Cerrar comparación' : 'Comparar años'}</button>
           {!!history.length && <button type="button" disabled={!!pending}
-            onClick={() => { setHistory([]); setContext({}); compose('') }} title="Limpiar conversación">
+            onClick={reset} title="Limpiar conversación">
             <SquarePen size={15} /><span>Limpiar conversación</span>
           </button>}
           {pending ? <button className="ai-send" type="button" onClick={stop} title="Cancelar">

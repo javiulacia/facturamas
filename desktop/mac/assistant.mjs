@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 
 // Stdin keeps document text out of the process list. Never forward system
 // errors (which may contain input), environment secrets or the session token.
@@ -15,20 +15,167 @@ export function runAssistant(executable, request, signal) {
   })
 }
 
-export function createAssistant({ origin, current, executable, run = runAssistant }) {
+const cancelled = { error: 'Solicitud cancelada.' }
+const invalid = { error: 'Sesión no válida.' }
+const failed = { error: 'Se interrumpió el asistente local. Vuelve a intentarlo.' }
+const busy = { error: 'Espera a que termine la solicitud anterior.' }
+const profileId = value => typeof value === 'string' && /^[a-f0-9]{24}$/.test(value)
+const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
+const text = (value, max) => typeof value === 'string' && value.length <= max && !!value.trim()
+const modes = new Set(['chat', 'query', 'invoices', 'budgets', 'invoice-schedules', 'lookup',
+  'accounting', 'repeat', 'calendar', 'compare', 'clarify'])
+
+function validHistory(history) {
+  if (!Array.isArray(history) || history.length > 4) return false
+  let length = 0
+  for (const pair of history) {
+    if (!text(pair?.user, 4000) || !text(pair.assistant, 1600)) return false
+    length += pair.user.length + pair.assistant.length
+  }
+  return length <= 4000
+}
+
+function spawnConversation(executable) {
+  return spawn(executable, ['--session'], { stdio: ['pipe', 'pipe', 'ignore'], env: { LANG: 'es_ES.UTF-8' } })
+}
+
+// One process owns one transcript. A cancelled turn invalidates the process,
+// so the next request can only resume from previously confirmed exchanges.
+function conversation(child, remove) {
+  let pending
+  let closed = false
+  let buffer = ''
+
+  function finish(result) {
+    if (!pending) return
+    clearTimeout(pending.timer)
+    pending.resolve(result)
+    pending = undefined
+  }
+
+  function close(result = cancelled) {
+    if (closed) return
+    closed = true
+    remove()
+    finish(result)
+    child.stdin.destroy()
+    child.stdout.destroy()
+    if (child.exitCode == null && !child.signalCode) child.kill()
+  }
+
+  function receive(line) {
+    const message = JSON.parse(line)
+    if (!pending || message?.id !== pending.id) return close(failed)
+    if (!pending.authorized()) return close()
+    if (text(message.partial, 1600) && message.result === undefined) {
+      pending.partial(message.partial)
+      return
+    }
+    const result = message.result
+    if (text(result?.error, 1600)) return close({ error: result.error })
+    if (!modes.has(result?.mode) || (result.mode === 'chat' && !text(result.text, 1600))) return close(failed)
+    finish(result.mode === 'chat' ? { mode: result.mode, text: result.text } : { mode: result.mode })
+  }
+
+  function fail() { close(failed) }
+  child.on('error', fail)
+  child.once('close', fail)
+  child.stdin.on('error', fail)
+  child.stdout.on('error', fail)
+  child.stdout.setEncoding('utf8')
+  child.stdout.on('data', chunk => {
+    if (closed) return
+    if (!pending || (pending.size += chunk.length) > 2 * 1024 * 1024) return fail()
+    buffer += chunk
+    try {
+      let end
+      while ((end = buffer.indexOf('\n')) >= 0) {
+        if (end > 32768) return fail()
+        const line = buffer.slice(0, end)
+        buffer = buffer.slice(end + 1)
+        receive(line)
+        if (closed) return
+      }
+      if (buffer.length > 32768 || (!pending && buffer)) fail()
+    } catch { fail() }
+  })
+
+  return {
+    close,
+    get active() { return !!pending },
+    turn(request, authorized, partial) {
+      if (closed || pending) return busy
+      return new Promise(resolve => {
+        pending = { id: request.id, authorized, partial, resolve, size: 0, timer: setTimeout(fail, 60_000) }
+        try { child.stdin.write(JSON.stringify(request) + '\n') } catch { fail() }
+      })
+    },
+  }
+}
+
+export function createAssistant({ origin, current, executable, run = runAssistant, spawnSession = spawnConversation }) {
   const jobs = new Map()
+  const sessions = new Map()
+  const load = () => jobs.size + [...sessions.values()].filter(session => session.worker.active).length
   function stop() {
+    for (const { worker } of sessions.values()) worker.close()
     for (const controller of jobs.values()) controller.abort()
     jobs.clear()
   }
   function attach(contents) {
-    contents.ipc.handle('assistant:local', async (event, id, key, task, prompt) => {
-      function authorized() {
-        return current() === contents && !contents.isDestroyed() &&
+    function authorized(event) {
+      try {
+        return current() === contents && !contents.isDestroyed() && !!event.senderFrame &&
           event.senderFrame === contents.mainFrame && new URL(contents.getURL()).origin === origin
+      } catch { return false }
+    }
+    function detach() {
+      for (const item of sessions.values()) if (item.contents === contents) item.worker.close()
+    }
+    contents.once?.('destroyed', detach)
+    contents.on?.('did-start-navigation', details => {
+      if (details.isMainFrame && !details.isSameDocument) detach()
+    })
+    contents.ipc.on?.('assistant:close', (event, profile, session) => {
+      if (!authorized(event) || !profileId(profile) || !uuid(session)) return
+      const item = sessions.get(session)
+      if (item?.profile === profile && item.contents === contents) item.worker.close()
+    })
+    contents.ipc.handle('assistant:turn', async (event, profile, session, key, prompt, history, focus) => {
+      if (!authorized(event) || !profileId(profile) || !uuid(session) || !uuid(key)) return invalid
+      if (!text(prompt, 4000) || !validHistory(history)) return { error: 'Solicitud no válida.' }
+      let item = sessions.get(session)
+      if (item && (item.profile !== profile || item.contents !== contents)) return invalid
+      if (item?.worker.active || load() >= 3) return busy
+      const request = { id: key, prompt }
+      if (focus !== undefined) {
+        if (!['invoices', 'budgets', 'invoice-schedules', 'query', 'accounting', 'lookup'].includes(focus)) return invalid
+        request.focus = focus
       }
-      if (!authorized() || typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id) ||
-          typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key)) return { error: 'Sesión no válida.' }
+      if (!item) {
+        // Bound memory for inactive tabs. A returning tab can send its own
+        // short history again, never the contents of another conversation.
+        if (sessions.size >= 4) {
+          const idle = [...sessions.values()].find(entry => !entry.worker.active)
+          if (!idle) return busy
+          idle.worker.close()
+        }
+        try {
+          const worker = conversation(spawnSession(executable), () => sessions.delete(session))
+          item = { worker, contents, profile }
+          request.history = history.map(({ user, assistant }) => ({ user, assistant }))
+        } catch { return failed }
+      }
+      sessions.delete(session)
+      sessions.set(session, item)
+      const active = () => sessions.get(session) === item && authorized(event)
+      const result = await item.worker.turn(request, active, snapshot =>
+        contents.send('assistant:partial', profile, session, key, snapshot))
+      return authorized(event) && (result.error || active()) ? result : cancelled
+    })
+    contents.ipc.handle('assistant:local', async (event, id, key, task, prompt) => {
+      if (!authorized(event) || !profileId(id) ||
+          typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key)) return invalid
       const job = id + ':' + key
       if (task === 'cancel') {
         jobs.get(job)?.abort()
@@ -36,18 +183,18 @@ export function createAssistant({ origin, current, executable, run = runAssistan
       }
       if (!['status', 'route', 'chat', 'draft', 'query', 'expense', 'rewrite', 'reminder'].includes(task) || typeof prompt !== 'string' || prompt.length > (task === 'expense' ? 8 * 1024 * 1024 : 4000) ||
           (task !== 'status' && !prompt.trim())) return { error: 'Solicitud no válida.' }
-      if (jobs.has(job) || jobs.size >= (task === 'status' ? 4 : 3)) return { error: 'Espera a que termine la solicitud anterior.' }
+      if (jobs.has(job) || load() >= (task === 'status' ? 4 : 3)) return busy
       const controller = new AbortController()
       jobs.set(job, controller)
       try {
         const response = await run(executable, { task, prompt }, controller.signal)
-        if (authorized() && !controller.signal.aborted) return response
+        if (authorized(event) && !controller.signal.aborted) return response
       } catch {
         if (!controller.signal.aborted) return { error: 'El asistente local no pudo completar la solicitud. Vuelve a intentarlo.' }
       } finally {
         if (jobs.get(job) === controller) jobs.delete(job)
       }
-      return { error: 'Solicitud cancelada.' }
+      return cancelled
     })
   }
   return { attach, stop }

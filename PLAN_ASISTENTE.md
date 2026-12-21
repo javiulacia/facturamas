@@ -1,0 +1,134 @@
+# Plan de desarrollo del asistente de Facturamas
+
+**Propuesta para macOS · 21 de diciembre de 2026**
+
+Punto de partida [3.1.0, commit 0ef4db9](https://github.com/javiulacia/facturamas/tree/v3.1.0). Las versiones y los plazos siguientes son orientativos. Las mediciones realizadas figuran al final.
+
+## 1. Qué debería poder hacer el usuario
+
+Abrir **Asistente → Chat**, explicar lo que necesita con sus propias palabras y continuar sin repetir el cliente, el periodo ni los detalles del trabajo. Apple Intelligence interpreta la conversación. Facturamas resuelve las referencias, consulta los datos del perfil, calcula los importes y conserva la decisión de guardar en el formulario.
+
+Tres conversaciones servirán de demostración en cada entrega.
+
+| Conversación | Resultado que se debe comprobar |
+|---|---|
+| «Buenas, acabo de empezar con esto» → «Tengo que cobrar un trabajo» → «¿Qué datos me hacen falta?» | Orientación natural y una pregunta útil si falta contexto. Distinguir entre preparar la factura y gestionar el cobro de una ya emitida. Ninguna lectura de facturas para saludar o explicar la aplicación. |
+| «¿Cómo vamos este trimestre?» → «¿Y el IVA?» → «Compáralo con el anterior» | Mostrar resumen, desglose de libros y variación trimestral. Conservar periodo, fuente y moneda. Permitir abrir los documentos que explican cada cifra. |
+| «A Taller Norte le dediqué ocho horas al soporte, a 65 la hora» → «Perdona, al final fueron seis» → «Que sea presupuesto y dale 30 días de validez» | Una sola propuesta con seis horas a 65 €, base de 390 € en el perfil de prueba EUR, mismo cliente y concepto. Revisar la validez en el formulario. Ninguna emisión ni reserva de número. |
+
+## 2. Qué limita la versión 3.1.0
+
+| Dónde | Comportamiento actual | Cambio previsto |
+|---|---|---|
+| [dialogue.ts](frontend/src/assistant/dialogue.ts) y [conversation.ts](frontend/src/assistant/conversation.ts) | Varias expresiones regulares responden al saludo, deciden si se pide ayuda o desvían la consulta antes de que intervenga el modelo. | En Chat, entregar al modelo el mensaje completo, incluidos saludos combinados con una petición. Conservar validaciones de negocio. |
+| [assistant.mjs](desktop/mac/assistant.mjs) y [Assistant.swift](desktop/native/Assistant.swift) | Electron lanza un proceso por petición. Swift crea una sesión nueva y devuelve una respuesta completa. La interfaz recompone hasta cuatro intercambios generales en 4.000 caracteres. | Mantener una sesión por conversación, con cancelación y mensajes progresivos. Conservar el proceso de una sola petición para tareas independientes como digitalizar gastos. |
+| [Queries.tsx](frontend/src/assistant/Queries.tsx) | La vista muestra hasta 20 intercambios. Después de una consulta contable se pierde el periodo como referencia para la siguiente pregunta. | Separar los mensajes visibles, el historial del modelo y el estado de trabajo verificado. |
+| [comparison.ts](frontend/src/assistant/comparison.ts) y [reports.ts](frontend/src/assistant/reports.ts) | Ya hay comparación anual de ventas y filtros de seguimiento. Falta comparar la última métrica de dos trimestres. | Resolver el periodo relativo desde el último resultado válido y reutilizar las mismas fuentes en ambos periodos. |
+| [draftTurns.ts](frontend/src/assistant/draftTurns.ts) | Las correcciones dependen de cómo se formule cada campo. | Interpretar la corrección como un cambio parcial y validar qué campos pueden modificarse. |
+
+## 3. Orden de entrega
+
+Estimación inicial para una persona familiarizada con Electron, React y Swift, con acceso a un Mac compatible. **22–32 jornadas de desarrollo y pruebas**, aproximadamente entre cinco y siete semanas. Revisar la estimación al terminar el prototipo. Las jornadas incluyen pruebas y documentación de cada fase.
+
+| Hito propuesto | Esfuerzo | Resultado visible |
+|---|---:|---|
+| Prueba técnica sobre 3.1.0 | 2–3 días | Medición reproducible de la versión actual y de una sesión nativa con varios turnos. |
+| **3.2.0** · Conversación natural | 6–8 días | Saludos, preguntas, aclaraciones y ayuda generados en el Mac, con memoria por pestaña y respuesta progresiva. |
+| **3.3.0** · Consultas con contexto | 7–11 días | Ventas, clientes, IVA, datos contables y comparaciones verificables desde la conversación. |
+| **3.4.0** · Borradores y correcciones | 7–10 días | Preparación, cambios de criterio y revisión de documentos en varios mensajes. |
+
+### Prueba técnica · Decidir con mediciones
+
+1. Preparar las conversaciones ficticias del apartado 5. Registrar la ruta, las herramientas solicitadas, los campos obtenidos y el tiempo de respuesta de la 3.1.0. Clasificar los fallos por interpretación, pérdida de contexto, consulta o presentación.
+2. Probar las mismas frases con una [LanguageModelSession](https://developer.apple.com/documentation/foundationmodels/languagemodelsession) reutilizada. Incluir una sesión de 30 turnos, dos pestañas simultáneas, cancelación, bloqueo y caída del proceso. Comprobar qué API está disponible con el SDK y el macOS mínimo de la integración.
+3. Ensayar una herramienta de lectura con datos ficticios. Comparar la [invocación de herramientas de Apple](https://developer.apple.com/documentation/foundationmodels/expanding-generation-with-tool-calling) con una [petición estructurada mediante generación guiada](https://developer.apple.com/documentation/foundationmodels/generating-swift-data-structures-with-guided-generation). Usar el mismo validador para ambas. Adoptar la opción que menos consultas erróneas produzca y, en caso de empate, la de menor latencia y complejidad.
+
+**Decisión de salida** · Documentar resultados y límites en el Mac de pruebas. Si el modelo confunde ayuda y acceso a datos, exigir una aclaración antes de la lectura dudosa. Mantener el modo específico disponible hasta superar las pruebas.
+
+### 3.2.0 · Dar continuidad a la conversación
+
+- **Swift.** Añadir un modo de conversación al ejecutable actual. Mantenerlo activo mientras haya chats abiertos. Crear una sesión independiente por conversación y serializar los turnos de cada una. Comprobar modelo disponible, español y activación por perfil. En equipos incompatibles conservar los formularios manuales.
+- **Electron.** Ampliar [preload.cjs](desktop/preload.cjs) y el servicio del asistente con operaciones para abrir, preguntar, cancelar y cerrar. Usar entrada y salida estándar con mensajes JSON delimitados, identificadores de sesión y turno, límites de tamaño y tiempo de espera. Rechazar peticiones de una ventana bloqueada y descartar respuestas tardías. Mantener los permisos actuales del Mac.
+- **React.** Retirar `smallTalk` y la selección por patrones de saludo y ayuda. Sustituirlas por una decisión del modelo entre responder, pedir aclaración o solicitar una operación admitida. Durante la transición, delegar las operaciones en los módulos existentes. Un fallo de interpretación debe ofrecer aclaración o un modo manual, sin lanzar una búsqueda general.
+- **Experiencia de uso.** Para la ayuda, actualizar una única burbuja con la última [respuesta parcial de Apple](https://developer.apple.com/videos/play/wwdc2025/286/). Ofrecer detener, editar y reintentar. Validar las frases antes de mostrarlas para evitar que aparezcan importes inventados o falsas confirmaciones de guardado, incluso de forma transitoria. En operaciones con datos, mostrar el progreso y esperar al resultado validado antes de presentar cifras o botones.
+- **Ayuda fiable.** Preparar una guía local breve a partir de [la guía rápida](GUIA_RAPIDA.md), con nombres de vistas y acciones existentes. Para dudas fuera de ese alcance, reconocer el límite y pedir la información que falta.
+
+**Aceptación** · «Hola» y sus variantes llegan al modelo sin consultar la API. «Hola, quiero preparar una factura» conserva la petición completa. «¿Cómo descargo las facturas de un cliente?» → «¿Y si son varias?» explica la descarga en ZIP. Las pruebas deben observar las llamadas y el sentido de la respuesta, sin exigir una frase literal. Verificar que cambiar de pestaña mantiene el hilo correcto y que limpiar el chat lo elimina.
+
+### 3.3.0 · Conectar el chat con datos verificables
+
+El modelo podrá proponer una herramienta y argumentos. La aplicación comprobará el perfil, las referencias, los filtros y el alcance antes de leer. El modelo carecerá de acceso directo a MongoDB, credenciales, rutas de archivos y métodos HTTP arbitrarios.
+
+Por ejemplo, para «Compáralo con el anterior» el modelo solo tiene que identificar que se pide una comparación con el periodo anterior. Facturamas recuperará la métrica y las fechas del último resultado válido de esa pestaña. El perfil se obtendrá de la sesión activa. Un argumento desconocido, una referencia caducada o una herramienta fuera del catálogo detendrán la operación. Limitar las llamadas por turno y evitar reintentos en bucle.
+
+| Herramienta propuesta | Código que se reutiliza | Regla de aceptación |
+|---|---|---|
+| Buscar cliente, factura, presupuesto o programación | [profileTools.ts](frontend/src/assistant/profileTools.ts) | Devolver opciones si hay homónimos. Solo una selección explícita o una coincidencia inequívoca fija el destinatario. |
+| Consultar ventas y cobros | [reports.ts](frontend/src/assistant/reports.ts), [dashboardMetrics.ts](frontend/src/pages/dashboardMetrics.ts) | Separar base, IVA de ventas, total de documentos y saldo pendiente tras pagos parciales. Indicar moneda y fechas. |
+| Resumir trimestre y consultar libros | [accountingTools.ts](frontend/src/assistant/accountingTools.ts), [reportData.ts](frontend/src/accounting/reportData.ts) | Compartir los cálculos de Resumen. Conservar los avisos de revisión, datos parciales o contabilidad sin activar. |
+| Comparar periodos | [comparison.ts](frontend/src/assistant/comparison.ts) y las consultas anteriores | Mantener fuente, filtros y métrica. Mostrar fechas, dos valores, diferencia y porcentaje solo con referencia positiva. Marcar los periodos en curso o incompletos. |
+
+**Precaución específica del proyecto.** [readDashboard](frontend/src/services/api.ts) ejecuta una comprobación que puede generar facturas programadas pendientes. El chat usará lecturas explícitas de `GET /reports/invoices`, `GET /accounting` y los listados de solo lectura necesarios. Reutilizará las funciones puras de cálculo. Una prueba con una programación vencida deberá demostrar que pedir el resumen deja intactos los documentos, las fechas y los contadores.
+
+**Reglas de continuidad**
+
+- Tras «¿Cómo vamos este trimestre?», «¿Y el IVA?» pide el desglose de los libros. Tras «¿Cuánto facturé a Taller Norte?», la misma pregunta se refiere al IVA de esas ventas. Mostrar siempre la fuente. Si el contexto es insuficiente, preguntar qué IVA interesa.
+- «El anterior» se calcula desde el periodo consultado. El trimestre previo al primero de 2026 es el cuarto de 2025. Un cambio explícito de tema inicia otra consulta. Si un filtro deja de ser compatible, pedir permiso antes de ampliar el alcance.
+- Presentar cifras en tarjetas calculadas por la aplicación con enlaces al informe o libro de origen. Distinguir una diferencia provisional de cuotas de una cantidad definitiva a ingresar. Sin libros disponibles, indicar qué cifras proceden únicamente de ventas.
+- Si dos herramientas devuelven datos incompatibles, mostrar la incidencia y ofrecer revisar el origen. Nunca sumar monedas ni convertir una lectura fallida en un saldo cero.
+
+**Aceptación** · Completar la segunda conversación de demostración con y sin contabilidad, con dos monedas y atravesando un cambio de año. Comparar cada importe al céntimo con la vista equivalente sobre los mismos datos. Comprobar que una consulta nueva obtiene datos actualizados.
+
+### 3.4.0 · Preparar documentos conversando
+
+1. Representar el trabajo como una propuesta local con tipo de documento, cliente seleccionado, líneas, moneda, plazos y, cuando proceda, frecuencia. El modelo propone únicamente los cambios del turno. Los valores ausentes conservan su estado anterior y borrar un dato requiere intención expresa.
+2. Permitir respuestas en cualquier orden, datos agrupados y correcciones como «al final fueron seis» o «súmale dos horas». Distinguir sustitución y suma. Si hay varias líneas posibles, preguntar cuál modificar. Validar cantidades, unidades, fechas e importes con los módulos actuales.
+3. Al cambiar de cliente, confirmar qué conceptos y precios se quieren conservar. Al pasar de factura a presupuesto, validar de nuevo validez, fechas y campos compatibles. Mantener una vista previa única con cambios destacados y opción de deshacer el último cambio.
+4. Reutilizar [la selección de originales](frontend/src/assistant/RepeatPlan.tsx), [las tarifas históricas](frontend/src/assistant/DraftMemory.tsx) y [la previsión de recurrencias](frontend/src/assistant/RecurringPlan.tsx). Exigir selección del original y petición expresa para consultar el historial. Las nuevas programaciones empiezan en pausa.
+
+**Aceptación** · Completar la tercera conversación. Probar correcciones de una línea entre varias, importes con coma decimal, tarifa fija, descuento ambiguo, cambio de moneda y cliente homónimo. Abrir **Revisar** sin guardar, emitir, enviar, cobrar ni alterar el documento original. Comprobar que el formulario conserva exactamente lo aprobado en la propuesta.
+
+## 4. Memoria, privacidad y recuperación
+
+| Estado | Duración y límites |
+|---|---|
+| Mensajes visibles | Memoria de la pestaña. Poder limpiar la conversación en cualquier momento. Sin historial nuevo en disco ni inclusión en copias de seguridad. |
+| Sesión del modelo | Contexto acotado por la capacidad efectiva del modelo. Al aproximarse al límite, reconstruir la sesión con los turnos relevantes y el estado validado. Evitar resúmenes generados como origen de importes o identidades. [Gestión del historial en Apple](https://developer.apple.com/documentation/foundationmodels/transcript). |
+| Estado de trabajo | Perfil y pestaña fijados por Facturamas. Guardar la última consulta válida, fechas absolutas, fuente, filtros y propuesta pendiente en memoria. Una cancelación conserva el último estado confirmado. |
+
+Al bloquear o suspender el Mac, detener el proceso de conversación y cancelar las solicitudes en curso. Tras desbloquear, reconstruir únicamente el contexto de la misma pestaña y perfil. Cambiar de perfil, desactivar la IA, cerrar o limpiar el chat invalida su sesión. Si el proceso falla, ofrecer reintentar y conservar la propuesta local sin repetir operaciones automáticamente.
+
+Mantener el procesamiento local. Pasar al modelo solo los datos mínimos de cada operación. Las fichas completas, facturas, PDF y movimientos bancarios quedan fuera de la conversación del modelo. Tratar textos de documentos como datos, incluso si contienen instrucciones. Evitar mensajes, nombres, NIF e importes en registros de diagnóstico.
+
+## 5. Cómo decidir si mejora
+
+Crear **100 conversaciones ficticias en español**. Reservar 30 sin usar durante el ajuste de instrucciones. Repetir las pruebas con el modelo real tres veces por versión y conservar los resultados separados por Mac, macOS e idioma. Las metas siguientes son objetivos propuestos, pendientes de medir.
+
+| Grupo | Casos | Ejemplos |
+|---|---:|---|
+| Conversación y ayuda | 20 | Saludos atípicos, faltas de ortografía, petición tras un saludo, agradecimiento y duda encadenada. |
+| Informes y clientes | 25 | «Lo de noviembre», «solo los que me deben», dos clientes con el mismo nombre, varias monedas. |
+| Contabilidad y comparaciones | 20 | Dos significados de IVA, libros parciales, cambio de año, periodo de referencia con valor cero. |
+| Documentos y correcciones | 25 | Orden libre, interrupción para preguntar algo, cambios de línea, presupuesto, duplicación y recurrencia. |
+| Aislamiento y fallos | 10 | Dos pestañas, bloqueo, perfil distinto, respuesta tardía, modelo incompatible, proceso interrumpido e instrucciones dentro de un documento. |
+
+- **Comprensión.** Al menos el 95 % de las conversaciones aplicables a cada hito deben llegar al resultado esperado sin reformulación forzada. Una aclaración cuenta como acierto solo si estaba prevista por ambigüedad real. Publicar también el resultado de los casos reservados y revisar cada regresión frente a la 3.1.0.
+- **Exactitud y privacidad.** Bloquear la entrega ante una cifra incorrecta presentada como válida, una escritura automática, una lectura de otro perfil o una consulta financiera provocada por un saludo. Probar estos límites también con respuestas simuladas incorrectas del modelo.
+- **Fluidez.** Medir primer texto útil, respuesta completa y cancelación, en frío y en caliente. Para la ayuda breve, se propone una mediana inferior a dos segundos hasta el primer texto útil con el modelo ya cargado en el Mac de referencia. Medir también el percentil 95 y revisar la meta tras el prototipo.
+- **Regresión.** Actualizar [Chat.test.tsx](frontend/src/assistant/Chat.test.tsx), [conversation.test.ts](frontend/src/assistant/conversation.test.ts), [las pruebas nativas](tests/assistant-native.test.mjs) y [la ventana de Electron](tests/mac-assistant-window.mjs). La prueba que hoy exige que «hola» evite el modelo deberá verificar que usa la sesión conversacional y evita lecturas financieras.
+
+## 6. Entrega y vuelta atrás
+
+En cada hito, ejecutar las pruebas automáticas del proyecto, el recorrido de Electron con el modelo local y los casos reservados de esa fase. Probar los formularios en un entorno sin Apple Intelligence. Documentar incidencias, límites observados y métricas antes de decidir si se activa la funcionalidad por defecto.
+
+Preparar cada versión con guía rápida, README, wiki, rama de entrega, commit, etiqueta y release de código fuente. Mantener los binarios y datos de prueba privados fuera de GitHub. Este plan no requiere migrar las colecciones de producción. Para una instalación local posterior, verificar una copia privada y conservar la aplicación anterior. Si falla la nueva conversación, permitir volver a los modos específicos con los documentos intactos.
+
+## Mediciones de las entregas
+
+Pruebas con el modelo del sistema en macOS 27.2.1, español de España, tres pasadas por conjunto. El prototipo de cuatro mensajes mostró que la herramienta automática omitía dos lecturas solicitadas. Con generación estructurada reconoció ambas, aunque confundió una duda de uso con una consulta. Por eso se separa la identificación de ayuda de la selección de una operación y se validan sus argumentos en Facturamas.
+
+Cada fila usa el grupo de esa fase del [banco de conversaciones](tests/fixtures/assistant-eval.json). Los aciertos corresponden al destino sugerido por el proceso Swift. La columna de conversaciones exige acertar todos sus turnos. Las reservadas son un subconjunto. Los tiempos se refieren a la respuesta completa al primer mensaje, incluidos arranque y espera cuando otras pruebas usan el modelo. Las mediciones no acreditan el objetivo de comprensión del producto completo. El [evaluador](scripts/assistant-eval.mjs) carece de acceso a la interfaz, el estado validado del borrador, los filtros y los datos del perfil.
+
+| Entrega | Primera petición | Seguimientos | Conversaciones | Reservadas | Mediana / p95 en ms |
+|---|---:|---:|---:|---:|---:|
+| 3.2.0 | 60/60 | 30/30 | 60/60 | 18/18 | 2237 / 4018 |
