@@ -79,3 +79,30 @@ it('routes free text locally and requires explicit review in chat', async () => 
   expect(screen.queryByText(prompt)).toBeNull()
   expect(JSON.stringify(localStorage)).not.toContain('Taller Norte')
 })
+
+it('offers historical rates through the chat without sending records to the model', async () => {
+  const { apiClient } = await import('../services/api')
+  const assistant = vi.fn(async () => ({ ...draft, precioHora: null }))
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
+  setEnabled(profile.id!, true)
+  const review = vi.fn()
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [{
+    number: 'TN-1', profileId: profile.id, issueDate: '2025-01-03', currency: 'EUR', billingUnit: 'hours',
+    status: 'paid', client: { name: draft.cliente, taxId: 'DEMO' },
+    lines: [{ description: 'Soporte', quantity: 3, unitPrice: 65 }],
+  }] })
+  try {
+    render(<AvailabilityContext.Provider value={{ status: { available: true }, refresh: vi.fn() }}>
+      <Assistant profile={profile} review={review} />
+    </AvailabilityContext.Provider>)
+    const prompt = 'Factura las ocho horas de soporte para Taller Norte a mi tarifa habitual'
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: prompt } })
+    fireEvent.click(screen.getByText('Enviar'))
+    const button = await screen.findByText('Consultar historial')
+    expect(get).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    fireEvent.click(await screen.findByText(/Revisar con 65/))
+    expect(assistant).toHaveBeenCalledOnce()
+    expect(review).toHaveBeenCalledWith('invoices', { ...draft, prompt, sourceTaxId: 'DEMO' })
+  } finally { get.mockRestore() }
+})

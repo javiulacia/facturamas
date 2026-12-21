@@ -52,9 +52,11 @@ export function useDocumentClients(
     // Resolve only the first successful read. Never replace a manual choice
     // when the tab refreshes or when a slow client list arrives after typing.
     pending.current = false
-    const key = normalize(draft.cliente)
+    const fromHistory = draft.sourceTaxId !== undefined
+    const key = normalize(draft.sourceTaxId ?? draft.cliente)
     if (!key) return
-    const matches = clients.filter(client => normalize(client.name) === key || normalize(client.taxId) === key)
+    const matches = clients.filter(client => normalize(client.taxId) === key ||
+      (!fromHistory && normalize(client.name) === key))
     if (matches.length === 1 && matches[0].id) {
       setValue('client', clientSnapshot(matches[0]))
       setSearch(matches[0].name)
@@ -77,6 +79,7 @@ export function DocumentAssistant({ aiDraft, onAssistant }: DocumentAssistantPro
           <Sparkles size={16} aria-hidden="true" />
           Borrador con IA
         </p>
+        {aiDraft.sourceTaxId !== undefined && <p>Datos del historial · Comprueba el cliente y el NIF {aiDraft.sourceTaxId}.</p>}
         {!aiDraft.schedule && aiDraft.precioFijo && <p>He interpretado el importe como precio fijo del servicio sin IVA.</p>}
         {!aiDraft.schedule && !!missing.length && <p>Faltan datos en la propuesta de IA ({missing.join(', ')}).</p>}
         <p>Revisa el cliente, las fechas, los importes y los impuestos antes de guardar.</p>

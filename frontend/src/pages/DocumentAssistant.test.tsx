@@ -150,3 +150,18 @@ test('la carga de clientes respeta cambios manuales en la búsqueda', async () =
   expect(field('client.id').value).toBe('')
   expect(screen.getByDisplayValue('Norte')).toBeTruthy()
 })
+
+test.each(['', 'B00000001'])('el historial exige verificar el NIF de origen aunque el nombre coincida (%s)', async sourceTaxId => {
+  const { write } = openForm(InvoiceForm, { ...draft, sourceTaxId })
+  fireEvent.click(screen.getByRole('button', { name: 'Crear factura' }))
+  await screen.findByRole('alert')
+  expect(field('client.id').value).toBe('')
+  expect(write).not.toHaveBeenCalled()
+})
+
+test('el historial identifica por NIF aunque el nombre haya cambiado', async () => {
+  const { write } = openForm(BudgetForm, { ...draft, sourceTaxId: client.taxId, cliente: 'Nombre anterior' })
+  await screen.findByText(client.taxId)
+  expect(field('client.id').value).toBe(client.id)
+  expect(write).not.toHaveBeenCalled()
+})

@@ -11,7 +11,12 @@ export const draftSchema = z.object({
   precioFijo: z.boolean().optional(),
   vencimientoDias: z.number().int().min(0).max(3650).nullable(),
 }).refine(data => !data.precioFijo || (data.horas == null && data.precioHora != null))
-export type AssistantDraft = z.infer<typeof draftSchema> & { prompt: string; schedule?: ScheduleRule }
+export type AssistantDraft = z.infer<typeof draftSchema> & {
+  prompt: string
+  schedule?: ScheduleRule
+  // Set only from an explicitly selected local record, never by the model.
+  sourceTaxId?: string
+}
 export type DraftKind = 'invoices' | 'budgets' | 'invoice-schedules'
 export type Task = 'status' | 'route' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
 export type AssistantMode = DraftKind | 'query' | 'chat'

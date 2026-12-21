@@ -32,6 +32,7 @@ async function route(id: string, question: string, signal: AbortSignal) {
   if (budget && (recurring || /\bfactura\b/.test(text))) throw Error(clarify)
   if (budget && (create || /^presupuesto\b/.test(text))) return 'budgets'
   if (recurring && (create || /\bcada (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|dia|mes|semana|\d+ meses)\b/.test(text))) return 'invoice-schedules'
+  if (/^factura (?:las |los |a |para |unas? |\d)/.test(text)) return 'invoices'
   if (create && /\b(?:factura(?:le|me|r)?|horas?|euros?)\b|€/.test(text)) return 'invoices'
   if (followUp(question) || /\b(?:facturas|facturado|facture|cobros|deben|pendientes|facturacion)\b/.test(text)) return 'query'
   // Only free text goes to the classifier. Its answer cannot select an API,

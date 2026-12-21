@@ -27,3 +27,6 @@
 .ai-examples { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .ai-examples button { font-size: 13px; padding: 4px 8px; border: 1px solid var(--doc-line); border-radius: 6px; }
 .ai-examples button:hover { color: var(--accent-text); background: var(--accent-tint); }
+.ai-answer .ai-answer { padding: 14px; border: 1px solid var(--doc-line); background: var(--doc-panel); border-radius: 8px; }
+.ai-answer label { display: grid; gap: 6px; justify-items: start; }
+.ai-answer label input { max-width: 100%; }

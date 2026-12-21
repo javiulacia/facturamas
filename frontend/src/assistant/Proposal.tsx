@@ -1,3 +1,4 @@
+import DraftMemory from './DraftMemory'
 import type { Chat, Reply } from './conversation'
 import { formatCurrency } from '../utils'
 
@@ -19,5 +20,7 @@ export default function Proposal({ chat, reply }: { chat: Chat; reply: Extract<R
     {schedule && <p>En pausa · Cada {schedule.interval} {schedule.frequency === 'weekly' ? 'semana' : 'mes'}{schedule.interval > 1
       ? schedule.frequency === 'weekly' ? 's' : 'es' : ''} · {schedule.startDate || 'Inicio por definir'}</p>}
     <button className="prefs-btn primary" onClick={() => chat.review(kind, draft)}>Revisar {labels[kind]}</button>
+    {kind !== 'invoice-schedules' && <DraftMemory profile={chat.profile} draft={draft}
+      onReview={proposal => chat.review(kind, proposal)} />}
   </section>
 }
