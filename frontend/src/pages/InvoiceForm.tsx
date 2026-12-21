@@ -1,6 +1,6 @@
 import { LineWriting, PaymentReminder } from '../assistant/Writing'
 import { useTabStatus } from '../workspace/refresh'
-import type { AssistantDraft } from '../assistant/model'
+import type { AssistantDraft } from '../assistant/domain/documents'
 import { deadline, DocumentAssistant, draftLineError, initialBilling, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
 import { useDocument } from '../hooks/useDocument'
 import LoadError from '../components/LoadError'
@@ -69,6 +69,7 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
   const autoDueDate = useRef(true)
   const issuanceKey = useRef<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [legacyDraft, setLegacyDraft] = useState(false)
   const [pdfUrl, setPdfUrl] = useState('')
   const [showClientResults, setShowClientResults] = useState(false)
   const [clientSelectionError, setClientSelectionError] = useState('')
@@ -120,9 +121,13 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
   }, [clients, clientSearch])
 
   const applyDocument = useCallback((invoice: Invoice) => {
+    // Historical records may be drafts even though new invoices can only
+    // be issued or paid. Never turn a deep link into an implicit issuance.
+    const unsupported = invoice.status !== 'issued' && invoice.status !== 'paid'
+    setLegacyDraft(unsupported)
+    if (unsupported) return
     reset({
       ...invoice,
-      status: invoice.status === 'paid' ? 'paid' : 'issued',
       issueDate: dateInput(invoice.issueDate),
       dueDate: dateInput(invoice.dueDate),
       notes: invoice.notes || '',
@@ -197,6 +202,7 @@ export default function InvoiceForm({ activeProfile, settings, mode, aiDraft, on
 
   if (draftError) return <p role="alert">{draftError}</p>
   if (status === 'failed') return <LoadError name="la factura" retry={reload} />
+  if (legacyDraft && id) return <p role="alert">Este documento no consta como emitido. Se conserva en los datos del perfil y no se puede editar como factura emitida.</p>
   if (status === 'loading') {
     return <div className="text-center text-gray-500">Cargando factura...</div>
   }

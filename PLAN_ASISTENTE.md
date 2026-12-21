@@ -4,6 +4,8 @@
 
 Punto de partida [3.1.0, commit 0ef4db9](https://github.com/javiulacia/facturamas/tree/v3.1.0). Se entregaron las tres iteraciones en la serie 3.x. El calendario conserva la estimación original. Las mediciones y sus límites figuran al final.
 
+El [inventario de componentes y plan de personalización local](ARQUITECTURA_IA.md) recoge los cambios de desarrollo posteriores a 3.4.1. Las mediciones de este documento corresponden a las entregas indicadas.
+
 ## 1. Qué debería poder hacer el usuario
 
 Abrir **Asistente → Chat**, explicar lo que necesita con sus propias palabras y continuar sin repetir el cliente, el periodo ni los detalles del trabajo. Apple Intelligence interpreta la conversación. Facturamas resuelve las referencias, consulta los datos del perfil, calcula los importes y conserva la decisión de guardar en el formulario.
@@ -20,7 +22,7 @@ Tres conversaciones servirán de demostración en cada entrega.
 
 | Dónde | Comportamiento actual | Cambio previsto |
 |---|---|---|
-| [dialogue.ts](frontend/src/assistant/dialogue.ts) y [conversation.ts](frontend/src/assistant/conversation.ts) | Varias expresiones regulares responden al saludo, deciden si se pide ayuda o desvían la consulta antes de que intervenga el modelo. | En Chat, entregar al modelo el mensaje completo, incluidos saludos combinados con una petición. Conservar validaciones de negocio. |
+| [dialogue.ts en 3.1.0](https://github.com/javiulacia/facturamas/blob/v3.1.0/frontend/src/assistant/dialogue.ts) y [conversation.ts](frontend/src/assistant/conversation.ts) | Varias expresiones regulares responden al saludo, deciden si se pide ayuda o desvían la consulta antes de que intervenga el modelo. | En Chat, entregar al modelo el mensaje completo, incluidos saludos combinados con una petición. Conservar validaciones de negocio. |
 | [assistant.mjs](desktop/mac/assistant.mjs) y [Assistant.swift](desktop/native/Assistant.swift) | Electron lanza un proceso por petición. Swift crea una sesión nueva y devuelve una respuesta completa. La interfaz recompone hasta cuatro intercambios generales en 4.000 caracteres. | Mantener una sesión por conversación, con cancelación y mensajes progresivos. Conservar el proceso de una sola petición para tareas independientes como digitalizar gastos. |
 | [Queries.tsx](frontend/src/assistant/Queries.tsx) | La vista muestra hasta 20 intercambios. Después de una consulta contable se pierde el periodo como referencia para la siguiente pregunta. | Separar los mensajes visibles, el historial del modelo y el estado de trabajo verificado. |
 | [comparison.ts](frontend/src/assistant/comparison.ts) y [reports.ts](frontend/src/assistant/reports.ts) | Ya hay comparación anual de ventas y filtros de seguimiento. Falta comparar la última métrica de dos trimestres. | Resolver el periodo relativo desde el último resultado válido y reutilizar las mismas fuentes en ambos periodos. |
@@ -149,3 +151,11 @@ La 3.4.0 podía incluir instrucciones en el nombre buscado y sustituía la propu
 El modelo distingue buscar, completar el destinatario y retomar el trabajo. Devuelve un término que se comprueba contra el mensaje del usuario. Si hay varias coincidencias, el usuario puede precisar el nombre o elegir una ficha. Para sustituir un destinatario ya verificado se requiere confirmación. La memoria se limita a la pestaña y al perfil.
 
 La [prueba en Electron](tests/mac-assistant-window.mjs) combina una petición de presupuesto, nombres parecidos, una búsqueda de seguimiento, una pregunta de contexto y la descripción del servicio. [Las pruebas de interfaz](frontend/src/assistant/ContextChat.test.tsx) cubren también búsquedas vacías y errores del directorio. La prueba nativa mide la interpretación y las pruebas de interfaz verifican el resultado. Estas pruebas de regresión no establecen una tasa general de comprensión. La nueva ruta de fichas de clientes se denomina `customer` en el evaluador. Para reproducir las mediciones de versiones anteriores usa el banco de su etiqueta.
+
+## 3.4.2 · Saldos verificados y contexto por perfil
+
+El asistente distingue el saldo pendiente del total, conserva los borradores heredados fuera de las ventas y permite reutilizar conceptos con su factura de origen.
+
+En un recordatorio de cobro o en la revisión bancaria, comprueba el importe restante. Con contabilidad activa se contrasta con el diario y se descuentan los pagos parciales. Si el saldo no se puede verificar, se omite la propuesta. Sin libros se utiliza el total de la factura pendiente.
+
+Si modificas datos en otra pestaña, vuelve a consultar las tarjetas marcadas como desactualizadas. Se conserva el borrador en curso. Los registros antiguos con estado `draft` se conservan en las copias y se excluyen del listado operativo y de los informes de ventas.

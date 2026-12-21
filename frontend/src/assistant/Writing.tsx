@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
-import { z } from 'zod'
+import { verifyWriting, writingSchema } from './domain/writing'
 import type { Invoice } from '../types'
 import { formatCurrency, formatDate } from '../utils'
-import { request, useEnabled } from './model'
+import { request } from './native'
+import { useEnabled } from './model'
+import { readReceivables } from './receivables'
 
-const result = z.object({ text: z.string().trim().min(1).max(2000).regex(/^[^\r\n]+$/) })
-const figures = (text: string) => text.match(/[+−-]?[0-9]+(?:[.,:/-][0-9]+)*%?/g)?.join('|') ?? ''
 const action = 'inline-flex items-center gap-1 rounded-md py-1 text-sm font-medium text-blue-600 hover:text-blue-700'
 
 interface LineProps {
@@ -24,18 +24,29 @@ export function LineWriting({ profileId, ...line }: LineProps & { profileId?: st
 
 export function PaymentReminder({ profileId, invoice }: { profileId?: string; invoice: Invoice }) {
   const enabled = useEnabled(profileId ?? '')
-  if (!enabled || !profileId || invoice.status !== 'issued' || !invoice.number || !invoice.client?.name ||
-      !invoice.grandTotal || invoice.grandTotal < 0 || (invoice.profileId && invoice.profileId !== profileId)) return null
+  if (!enabled || !profileId || !invoice.id || invoice.status !== 'issued' || !invoice.number || !invoice.client?.name ||
+      !invoice.grandTotal || invoice.grandTotal < 0 || invoice.profileId !== profileId) return null
 
   // Only the courtesy sentence comes from the model. The invoice stays in this component.
-  const due = invoice.dueDate ? ' Su fecha de vencimiento es el ' + formatDate(invoice.dueDate) + '.' : ''
-  const amount = formatCurrency(invoice.grandTotal, invoice.currency)
-  const intro = 'Hola, ' + invoice.client.name + '\n\nLa factura ' + invoice.number + ' por un importe de ' +
-    amount + ' figura pendiente de pago.' + due
-  return <Writing key={profileId + intro} profileId={profileId} intro={intro} />
+  const identity = [profileId, invoice.id, invoice.number, invoice.client.name, invoice.client.taxId,
+    invoice.grandTotal, invoice.currency, invoice.dueDate]
+  return <Writing key={JSON.stringify(identity)} profileId={profileId} invoice={invoice} />
 }
 
-function Writing({ profileId, line, intro }: { profileId: string; line?: LineProps; intro?: string }) {
+const checkBalance = 'No se pudo confirmar el saldo pendiente. Actualiza la factura y revisa los cobros.'
+
+async function reminder(profileId: string, invoice: Invoice, signal: AbortSignal) {
+  const balances = await readReceivables(profileId, signal).catch(() => { throw Error(checkBalance) })
+  const item = balances.invoices.find(row => row.id === invoice.id)
+  if (!item || item.number !== invoice.number || item.client.name !== invoice.client.name ||
+      item.client.taxId !== invoice.client.taxId || item.grandTotal !== invoice.grandTotal ||
+      item.currency !== invoice.currency?.trim().toUpperCase()) throw Error(checkBalance)
+  const due = item.dueDate ? ' Su fecha de vencimiento es el ' + formatDate(item.dueDate) + '.' : ''
+  const amount = formatCurrency(item.remainingCents / 100, item.currency)
+  return 'Hola, ' + item.client.name + '\n\nLa factura ' + item.number + ' tiene un saldo pendiente de ' + amount + '.' + due
+}
+
+function Writing({ profileId, line, invoice }: { profileId: string; line?: LineProps; invoice?: Invoice }) {
   const job = useRef<AbortController>()
   const [busy, setBusy] = useState(false)
   const [suggestion, setSuggestion] = useState('')
@@ -59,11 +70,12 @@ function Writing({ profileId, line, intro }: { profileId: string; line?: LinePro
     setBusy(true)
     setError('')
     try {
-      const { text } = await request(profileId, line ? 'rewrite' : 'reminder',
-        line ? line.description : 'Cortesía', result, controller.signal)
+      const intro = invoice ? await reminder(profileId, invoice, controller.signal) : ''
       if (controller.signal.aborted) return
-      if (line && figures(text) !== figures(line.description)) throw Error('Se ha descartado una propuesta que cambiaba cifras.')
-      if (!line && !/^Si [\p{Ll} ,]{12,320}\.$/u.test(text)) throw Error('La frase de cortesía no es válida.')
+      const { text } = await request(profileId, line ? 'rewrite' : 'reminder',
+        line ? line.description : 'Cortesía', writingSchema, controller.signal)
+      if (controller.signal.aborted) return
+      verifyWriting(text, line?.description)
       setSuggestion(line ? text : intro + '\n\n' + text + '\n\nUn saludo.')
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'No se pudo redactar el texto.')
@@ -76,12 +88,27 @@ function Writing({ profileId, line, intro }: { profileId: string; line?: LinePro
   }
 
   async function copy() {
+    if (!invoice || job.current) return
+    const controller = new AbortController()
+    job.current = controller
     try {
-      await navigator.clipboard.writeText(suggestion)
-      setCopied(true)
-      setError('')
+      const current = await reminder(profileId, invoice, controller.signal)
+      if (controller.signal.aborted) return
+      if (!suggestion.startsWith(current + '\n\n')) throw Error(checkBalance)
+      try {
+        await navigator.clipboard.writeText(suggestion)
+        setCopied(true)
+        setError('')
+      } catch {
+        setError('Selecciona el borrador y pulsa ⌘C para copiarlo.')
+      }
     } catch {
-      setError('Selecciona el borrador y pulsa ⌘C para copiarlo.')
+      if (!controller.signal.aborted) {
+        discard()
+        setError(checkBalance)
+      }
+    } finally {
+      if (job.current === controller) job.current = undefined
     }
   }
 

@@ -17,8 +17,8 @@ interface Window {
     os: 'darwin'
     nativeCommands: boolean
     assistantWorkspace?: (active: boolean) => void
-    assistant?: import('./assistant/model').Bridge
-    assistantTurn?: import('./assistant/dialogue').TurnBridge
+    assistant?: import('./assistant/native').Bridge
+    assistantTurn?: import('./assistant/native').TurnBridge
     assistantClose?: (profile: string, session: string) => void
     backups?: import('./types/backup').CloudBackups
   }

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { formatCurrency, formatDate } from '../utils'
 import { previewDocument } from '../utils/billing'
-import type { Chat, Reply } from './conversation'
+import type { Chat } from './conversation'
+import type { Reply } from './domain/conversation'
 
 type Props = { chat: Chat; reply: Extract<Reply, { type: 'repeat' }> }
 const units = { hours: 'h', days: 'días', service: 'servicio' }

@@ -1,13 +1,31 @@
 import { z } from 'zod'
+import type { Exchange, Focus, TaskContext } from './domain/conversation'
 
-export type Exchange = { user: string; assistant: string }
-export type Focus = 'invoices' | 'budgets' | 'invoice-schedules' | 'query' | 'accounting' | 'lookup'
-export type TaskContext = {
-  draft?: 'invoices' | 'budgets' | 'invoice-schedules'
-  missing?: ('cliente' | 'concepto' | 'horas' | 'precio')[]
-  customer?: 'unverified' | 'selected'
-  search?: 'none' | 'one' | 'many'
+export type Task = 'status' | 'route' | 'chat' | 'amend' | 'draft' | 'query' | 'expense' | 'rewrite' | 'reminder'
+export type Bridge = (profile: string, key: string, task: Task | 'cancel', prompt: string) => Promise<unknown>
+
+export async function request<T>(id: string, task: Task, prompt: string, schema: z.ZodType<T>, signal: AbortSignal) {
+  const bridge = window.invoicesDesktop?.assistant
+  if (!bridge) throw Error('Se necesita Facturamas para macOS.')
+  const key = crypto.randomUUID()
+  const cancel = () => { void bridge(id, key, 'cancel', '').catch(() => {}) }
+  signal.throwIfAborted()
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    const result = await bridge(id, key, task, prompt)
+    signal.throwIfAborted()
+    const failure = z.object({ error: z.string() }).safeParse(result)
+    if (failure.success) throw Error(failure.data.error)
+    const parsed = schema.safeParse(result)
+    if (!parsed.success && task === 'expense') throw Error('Prueba con otra imagen o registra el gasto manualmente.')
+    if (!parsed.success) throw Error('No se pudieron interpretar los datos. Prueba con una frase más sencilla.')
+    return parsed.data
+  } finally { signal.removeEventListener('abort', cancel) }
 }
+
+export const statusSchema = z.object({ available: z.boolean(), reason: z.string().optional() })
+export type ModelStatus = z.infer<typeof statusSchema>
+
 export type TurnBridge = (profile: string, session: string, key: string, prompt: string,
   history: Exchange[], onPartial: (text: string) => void, focus?: Focus, context?: TaskContext) => Promise<unknown>
 export type Dialogue = { context?: TaskContext; focus?: Focus; session?: string; recent?: Exchange[]; onPartial?: (text: string) => void }

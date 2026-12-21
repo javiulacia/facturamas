@@ -1,16 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
+import { useRefreshOnChange } from '../workspace/refresh'
 import { ArrowUp, Building2, ChartColumn, Lightbulb, LockKeyhole, Pencil, Sparkles, Square, SquarePen } from 'lucide-react'
 import ChatWelcome from './ChatWelcome'
 import CompareYears from './CompareYears'
 import { comparisonYears, type ComparisonYears } from './comparison'
 import { followUp, reportContinuation } from './reports'
-import { nextContext, remember, type Work } from './workContext'
+import { nextContext, remember } from './workContext'
+import type { Work, Reply } from './domain/conversation'
 import { selectCustomer } from './customerTool'
-import { respond, type Chat, type Reply } from './conversation'
+import { respond, type Chat } from './conversation'
 import { changeClient } from './editProposal'
-import { draftQuestion, type Proposal as DraftProposal } from './draftTurns'
-import { closeChat } from './dialogue'
+import { draftQuestion } from './draftTurns'
+import type { Proposal as DraftProposal } from './domain/documents'
+import { closeChat } from './native'
 import Proposal from './Proposal'
 import SalesAnswer from './SalesAnswer'
 import LookupAnswer from './LookupAnswer'
@@ -54,6 +57,7 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
   const [pending, setPending] = useState('')
   const [examplesOpen, toggleExamples] = useState(false)
   const [context, setContext] = useState<Work>({})
+  const [revision, setRevision] = useState(0)
   const counter = useRef(0)
   const field = useRef<HTMLTextAreaElement>(null)
   const feed = useRef<HTMLDivElement>(null)
@@ -62,6 +66,22 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
   const latest = history[history.length - 1]
   const report = context.report
   const comparing = latest?.reply.type === 'compare'
+  useRefreshOnChange(() => {
+    // Invalidate all old cards, including ZIP actions and customer choices.
+    // Keep unsaved work, but never silently submit a previous user's query.
+    if (job.current) stop()
+    if (session.current) closeChat(profileId, session.current)
+    session.current = undefined
+    setRevision(n => n + 1)
+    setContext(({ proposal, undo }) => ({ proposal, undo, focus: proposal?.kind }))
+    setHistory(entries => entries.map(entry => {
+      switch (entry.reply.type) {
+        case 'report': case 'lookup': case 'calendar': case 'repeat': case 'compare': case 'client-change':
+          return { ...entry, reply: { type: 'message', text: 'Los datos del perfil han cambiado. Edita el mensaje para volver a consultar.' } }
+        default: return entry
+      }
+    }))
+  })
   useEffect(() => () => {
     job.current?.abort()
     if (session.current) closeChat(profileId, session.current)
@@ -150,8 +170,9 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
     compose('')
     try {
       if (chat) session.current ??= crypto.randomUUID()
-      const reply = await respond(profileId, text, controller.signal, report?.reference, chat?.profile, context.taxId,
-        { ...context, session: session.current, onPartial: setPartial })
+      const reply = await respond(profileId, text, controller.signal, {
+        profile: chat?.profile, work: context, session: session.current, onPartial: setPartial,
+      })
       if (controller.signal.aborted) return
       if (reply.type === 'undo') {
         if (!context.undo) throw Error('Ya estás en la primera versión disponible de esta propuesta.')
@@ -217,8 +238,9 @@ export default function Queries({ profileId, profileName, currency, chat }: Prop
                 <button className="prefs-btn" onClick={() => apply('Conservar conceptos y precios',
                   changeClient(context.proposal!, reply.cliente, true, reply.sourceTaxId), context.proposal)}>Conservar conceptos y precios</button>
                 <button className="prefs-btn" onClick={() => apply('Mantener cliente actual', context.proposal!, context.undo)}>Mantener cliente actual</button>
-              </div> : <Proposal chat={chat} reply={context.proposal} previous={context.undo}
+              </div> : <Proposal key={revision} chat={chat} reply={context.proposal} previous={context.undo}
                 undo={() => apply('Deshacer último cambio', context.undo!)}
+                useHistory={draft => apply('Usar sugerencia del historial', { ...context.proposal!, draft }, context.proposal)}
                 select={draft => apply('Elegir cliente', { ...context.proposal!, draft }, context.proposal)} />
             )}
             {reply.type === 'error' && <button className="ai-retry" disabled={!!pending}

@@ -14,7 +14,7 @@ private func folded(_ text: String) -> String {
 }
 
 @available(macOS 26, *)
-func query(_ prompt: String, model: SystemLanguageModel) async throws -> [String: Any] {
+func query(_ prompt: String, model: SystemLanguageModel) async throws -> Reply {
     let text = folded(prompt)
     if text.contains(#/\b(?:borr(?:a|ar|ame|alas|as)|elimin\w*|crea\w*|facturame|facturale|preparame|hazme una factura|modific\w*|rectific\w*|anul\w*|emitir|emite\w*|cambi[ae]\w*|marca\w*|envi[ae]\w*|paga|actualiz\w*|quita\w*)\b/#) {
         return ["error": "Aquí solo puedes consultar. Para preparar una factura, elige Factura y revisa el borrador."]
@@ -46,7 +46,7 @@ func query(_ prompt: String, model: SystemLanguageModel) async throws -> [String
     return interpret(prompt, intent)
 }
 
-private func interpret(_ prompt: String, _ intent: Question) -> [String: Any] {
+private func interpret(_ prompt: String, _ intent: Question) -> Reply {
     let text = folded(prompt)
     let clarify = ["error": "No he podido determinar qué facturas buscas. Indica el cliente, el periodo o el importe que quieres consultar."]
     let clientError = ["error": "No he identificado un único cliente. Escribe su nombre entre comillas o consulta cada cliente por separado."]
@@ -105,7 +105,7 @@ private func interpret(_ prompt: String, _ intent: Question) -> [String: Any] {
     guard [base, gross, vat, withholding].filter({ $0 }).count <= 1,
           !filters.contains(#/\b(?:con y sin|sin y con|sin (?:irpf|retencion\w*)|iva (?:a pagar|a ingresar)|porcentaje|tipo de iva|beneficio|margen|net[oa]s?)\b/#)
     else { return ["error": "Pregunta por un solo importe cada vez, por ejemplo base, cuota de IVA, retenciones o total final."] }
-    var answer: [String: Any] = ["accion": action, "cliente": client, "estado": status]
+    var answer: Reply = ["accion": action, "cliente": client, "estado": status]
     if base || gross || vat || withholding {
         answer["metrica"] = base ? "base" : vat ? "vat" : withholding ? "withholding" : "total"
     }

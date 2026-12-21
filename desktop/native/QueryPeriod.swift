@@ -2,7 +2,7 @@
 import Foundation
 
 // Keep relative periods symbolic. The UI resolves them on the Mac at query time.
-func applyPeriod(_ input: String, to result: inout [String: Any]) -> String? {
+func applyPeriod(_ input: String, to result: inout Reply) -> String? {
     let unclear = "Indica un solo periodo. Puedes indicar un trimestre, un mes o un intervalo como «de enero a marzo de 2026»."
     let specific = "Consulta por mes, trimestre o año. Las fechas concretas no están admitidas."
     let months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",

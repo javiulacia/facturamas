@@ -1,6 +1,6 @@
 import { LineWriting } from '../assistant/Writing'
 import { useTabStatus } from '../workspace/refresh'
-import type { AssistantDraft } from '../assistant/model'
+import type { AssistantDraft } from '../assistant/domain/documents'
 import { deadline, DocumentAssistant, draftLineError, initialBilling, useDocumentClients, type DocumentAssistantProps } from '../components/DocumentAssistant'
 import { useDocument } from '../hooks/useDocument'
 import LoadError from '../components/LoadError'

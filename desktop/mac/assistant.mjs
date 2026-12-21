@@ -135,13 +135,16 @@ function conversation(child, remove) {
 }
 
 export function createAssistant({ origin, current, executable, run = runAssistant, spawnSession = spawnConversation }) {
-  const jobs = new Map()
+  const jobs = new Set()
   const sessions = new Map()
   const load = () => jobs.size + [...sessions.values()].filter(session => session.worker.active).length
+  function cancelJob(job) {
+    jobs.delete(job)
+    job.controller.abort()
+  }
   function stop() {
     for (const { worker } of sessions.values()) worker.close()
-    for (const controller of jobs.values()) controller.abort()
-    jobs.clear()
+    for (const job of jobs) cancelJob(job)
   }
   function attach(contents) {
     function authorized(event) {
@@ -152,8 +155,10 @@ export function createAssistant({ origin, current, executable, run = runAssistan
     }
     function detach() {
       for (const item of sessions.values()) if (item.contents === contents) item.worker.close()
+      for (const job of jobs) if (job.contents === contents) cancelJob(job)
     }
     contents.once?.('destroyed', detach)
+    contents.on?.('render-process-gone', detach)
     contents.on?.('did-start-navigation', details => {
       if (details.isMainFrame && !details.isSameDocument) detach()
     })
@@ -200,23 +205,26 @@ export function createAssistant({ origin, current, executable, run = runAssistan
     contents.ipc.handle('assistant:local', async (event, id, key, task, prompt) => {
       if (!authorized(event) || !profileId(id) ||
           typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key)) return invalid
-      const job = id + ':' + key
+      const existing = [...jobs].find(job => job.contents === contents && job.id === id && job.key === key)
       if (task === 'cancel') {
-        jobs.get(job)?.abort()
+        if (existing) cancelJob(existing)
         return {}
       }
       if (!['status', 'route', 'chat', 'amend', 'draft', 'query', 'expense', 'rewrite', 'reminder'].includes(task) || typeof prompt !== 'string' || prompt.length > (task === 'expense' ? 8 * 1024 * 1024 : 4000) ||
           (task !== 'status' && !prompt.trim())) return { error: 'Solicitud no válida.' }
-      if (jobs.has(job) || load() >= (task === 'status' ? 4 : 3)) return busy
+      if (existing || load() >= (task === 'status' ? 4 : 3)) return busy
       const controller = new AbortController()
-      jobs.set(job, controller)
+      // The next document may reuse the same key before this child exits.
+      // Cleanup must remove this exact request, never its replacement.
+      const job = { contents, id, key, controller }
+      jobs.add(job)
       try {
         const response = await run(executable, { task, prompt }, controller.signal)
         if (authorized(event) && !controller.signal.aborted) return response
       } catch {
         if (!controller.signal.aborted) return { error: 'El asistente local no pudo completar la solicitud. Vuelve a intentarlo.' }
       } finally {
-        if (jobs.get(job) === controller) jobs.delete(job)
+        jobs.delete(job)
       }
       return cancelled
     })

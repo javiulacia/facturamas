@@ -1,7 +1,6 @@
-import type { Reply, Thread } from './conversation'
-import type { Proposal } from './draftTurns'
+import type { Reply, Work, Search } from './domain/conversation'
+import type { Proposal } from './domain/documents'
 import { findCustomers } from './profileTools'
-import type { Search } from './workContext'
 
 type Selection = Proposal | Extract<Reply, { type: 'client-change' }>
 type CustomerRequest = { term: string; assign: boolean }
@@ -26,7 +25,7 @@ export function selectCustomer(proposal: Proposal, cliente: string, sourceTaxId:
   return { ...proposal, draft: { ...draft, cliente, sourceTaxId } }
 }
 
-export async function customerTool(id: string, question: string, request: CustomerRequest, thread: Thread,
+export async function customerTool(id: string, question: string, request: CustomerRequest, thread: Work,
   signal: AbortSignal): Promise<Reply> {
   const { proposal, search: prior } = thread
   // The model cannot invent an identifier, choose the profile or query all

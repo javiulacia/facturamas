@@ -1,6 +1,7 @@
 import { Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AssistantDraft, DraftLine } from '../assistant/model'
+import { matchingDraftClients } from '../assistant/domain/customers'
+import type { AssistantDraft, DraftLine } from '../assistant/domain/documents'
 import { useCollection } from '../hooks/useCollection'
 import { apiClient, clientsAPI } from '../services/api'
 import type { Client, ClientData, Invoice, Profile } from '../types'
@@ -55,17 +56,6 @@ export function deadline(issueDate: string, days?: number | null) {
   const date = new Date(issueDate + 'T00:00:00Z')
   date.setUTCDate(date.getUTCDate() + days)
   return date.getUTCFullYear() <= 9999 ? date.toISOString().slice(0, 10) : ''
-}
-
-function normalize(value: string) {
-  return value.trim().normalize('NFC').replace(/\s+/g, ' ').toLocaleLowerCase('es')
-}
-
-export function matchingDraftClients(clients: Client[], profileId: string, draft: Pick<AssistantDraft, 'cliente' | 'sourceTaxId'>) {
-  const key = normalize(draft.sourceTaxId ?? draft.cliente)
-  if (!profileId || !key) return []
-  return clients.filter(client => client.profileId === profileId &&
-    (normalize(client.taxId) === key || (draft.sourceTaxId === undefined && normalize(client.name) === key)))
 }
 
 export function useDocumentClients(

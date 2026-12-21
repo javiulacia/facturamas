@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Profile } from '../types'
-import { continueDraft, DraftPhraseError, draftQuestion, type Proposal } from './draftTurns'
+import { continueDraft, DraftPhraseError, draftQuestion } from './draftTurns'
+import type { Proposal } from './domain/documents'
 
 const profile = { id: 'a'.repeat(24), defaultCurrency: 'EUR' } as Profile
 const signal = new AbortController().signal

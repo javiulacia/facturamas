@@ -1,12 +1,8 @@
-import type { Reply, Thread, ReportAnswer } from './conversation'
-import type { TaskContext } from './dialogue'
-import { draftQuestion, type Proposal } from './draftTurns'
-import { singleCustomer } from './reports'
+import type { Reply, Work, TaskContext } from './domain/conversation'
+import { draftQuestion } from './draftTurns'
+import { singleCustomer } from './domain/sales'
 
-export type Work = Thread & { undo?: Proposal; report?: ReportAnswer; taxId?: string }
-export type Search = { term: string; outcome: NonNullable<TaskContext['search']>; assign: boolean }
-
-export function taskContext({ proposal, search }: Thread): TaskContext | undefined {
+export function taskContext({ proposal, search }: Work): TaskContext | undefined {
   if (!proposal && !search) return
   const context: TaskContext = {}
   if (search) context.search = search.outcome
@@ -26,7 +22,7 @@ export function taskContext({ proposal, search }: Thread): TaskContext | undefin
 
 const documentNames = { invoices: 'la factura', budgets: 'el presupuesto', 'invoice-schedules': 'la programación' }
 
-export function recap(thread: Thread, text?: string): Reply {
+export function recap(thread: Work, text?: string): Reply {
   if (text) return { type: 'recap', text }
   const { proposal, search } = thread
   if (!proposal) return { type: 'message', text: search
@@ -84,8 +80,8 @@ export function nextContext(previous: Work, question: string, reply: Reply): Wor
       return { ...work, focus: reply.quarter || reply.pendingList === 'expense' || reply.pendingList === 'bank' ? 'accounting' : 'lookup',
         quarter: reply.quarter, pendingList: reply.pendingList, taxId: reply.result.customerTaxId }
     case 'client-change': return { ...previous, recent }
-    case 'proposal': return { recent, focus: reply.kind, proposal: reply, undo: previous.proposal }
-    case 'undo': return { recent, focus: previous.undo?.kind, proposal: previous.undo }
+    case 'proposal': return { recent, focus: reply.kind, proposal: reply, undo: previous.proposal, taxId: reply.draft.sourceTaxId }
+    case 'undo': return { recent, focus: previous.undo?.kind, proposal: previous.undo, taxId: previous.undo?.draft.sourceTaxId }
     default: return work
   }
 }

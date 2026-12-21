@@ -22,4 +22,21 @@ export default [{
     'prefer-const': 'error',
     'use-isnan': 'error',
   },
+}, {
+  files: ['src/assistant/domain/**/*.ts'],
+  rules: {
+    'no-restricted-imports': ['error', { patterns: [{
+      regex: '^(?!\\./[a-zA-Z]|\\.\\./\\.\\./(?:types|utils)$|zod$)',
+      message: 'Keep UI, network access and Apple Intelligence outside the assistant domain.',
+    }] }],
+    'no-restricted-globals': ['error', 'window', 'document', 'fetch', 'localStorage', 'sessionStorage', 'indexedDB'],
+  },
+}, {
+  files: ['src/assistant/*.{ts,tsx}'],
+  ignores: ['**/*.test.*', '**/profileReader.ts', '**/SalesAnswer.tsx'],
+  rules: {
+    'no-restricted-imports': ['error', { paths: [{
+      name: '../services/api', message: 'Use profileReader for scoped, read-only assistant queries.',
+    }] }],
+  },
 }]

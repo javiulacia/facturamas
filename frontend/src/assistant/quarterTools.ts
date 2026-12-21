@@ -1,15 +1,14 @@
 import { isDocument, quarter, rangeFor, today, type Snapshot } from '../accounting/model'
 import { cents, currencyOf, documentDay } from '../pages/dashboardForecast'
 import { openBalances, quarterMetrics } from '../pages/dashboardMetrics'
-import { apiClient } from '../services/api'
+import { readList } from './profileReader'
 import type { Invoice, Profile } from '../types'
 import { formatCurrency, formatDate } from '../utils'
 import { ledgerRows, readBooks } from './accountingTools'
 import { accountingIntent, accountingPeriod } from './accountingToolsQuery'
-import type { Lookup } from './LookupAnswer'
-import { mentionedCurrencies } from './model'
+import type { Lookup, QuarterContext } from './domain/lookup'
+import { mentionedCurrencies } from './domain/documents'
 
-export type QuarterContext = { metric: 'overview' | 'vat' | 'result' | 'balance'; period: string; currency: string }
 type Request = { quarter: QuarterContext; reference?: string }
 type Row = Lookup['rows'][number] & { amount?: number }
 const titles = { overview: 'Resumen trimestral', vat: 'IVA trimestral', result: 'Resultado contable', balance: 'Saldos pendientes' }
@@ -101,8 +100,7 @@ function parse(question: string, previous: QuarterContext | undefined, current: 
 
 async function invoices(profileId: string, signal: AbortSignal) {
   // Unlike readDashboard, this GET doesn't first POST to issue overdue schedules.
-  const { data } = await apiClient.get<Invoice[]>('/invoices', { signal, headers: { 'X-Profile-Id': profileId } })
-  signal.throwIfAborted()
+  const data = await readList(profileId, '/invoices', signal)
   if (!Array.isArray(data) || data.some(i => !i?.id || i.profileId !== profileId ||
     !['issued', 'paid'].includes(i.status) || !currencyOf(i.currency) || !documentDay(i.issueDate) ||
     (i.dueDate && !documentDay(i.dueDate)) || typeof i.client?.name !== 'string' ||

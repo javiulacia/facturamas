@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../services/api'
 import type { Profile } from '../types'
-import type { TurnBridge } from './dialogue'
+import type { TurnBridge } from './native'
 import Assistant from './Assistant'
 import { AvailabilityContext, setEnabled } from './model'
 
@@ -169,10 +169,15 @@ it('identifies homonyms only on demand and keeps the selected NIF out of the mod
   assistant.mockResolvedValueOnce({ cliente: 'Taller Norte', concepto: 'soporte', precioHora: 65, horas: 8, vencimientoDias: null })
   await say('Prepara una factura de soporte para Taller Norte por 8 horas a 65 €/h')
   expect(api).not.toHaveBeenCalled()
-  const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: ['UNO', 'DOS', 'OTRO'].map((taxId, i) => ({
+  const rows = ['UNO', 'DOS', 'OTRO'].map((taxId, i) => ({
     name: 'Taller Norte', id: String(i), profileId: i === 2 ? other.id : profile.id, taxId,
-  })) })
+  }))
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: rows }).mockResolvedValueOnce({ data: rows.slice(0, 2) })
   fireEvent.click(screen.getByRole('button', { name: 'Comprobar cliente' }))
+  // Reject the whole mixed response, then allow an explicit retry.
+  const retry = await screen.findByRole('button', { name: 'Reintentar búsqueda' })
+  expect(screen.queryByRole('button', { name: /Elegir Taller Norte/ })).toBeNull()
+  fireEvent.click(retry)
   fireEvent.click(await screen.findByRole('button', { name: 'Elegir Taller Norte · DOS' }))
   expect(get).toHaveBeenCalledWith('/clients', expect.objectContaining({ headers: { 'X-Profile-Id': profile.id } }))
   await say('Súmale dos horas')

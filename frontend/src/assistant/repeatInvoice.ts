@@ -1,5 +1,5 @@
 import { currencyOf, documentDay } from '../pages/dashboardForecast'
-import { apiClient } from '../services/api'
+import { readList } from './profileReader'
 import type { Client, Invoice, Profile } from '../types'
 import { getDefaultInvoiceDates } from '../utils'
 import { clientSnapshot, previewDocument } from '../utils/billing'
@@ -144,10 +144,9 @@ export async function invoiceSources(profile: Profile, question: string, signal:
   }
   // No listInvoices(), duplicateInvoice() or generate-due: selecting a
   // source must not emit anything, even when a schedule is overdue.
-  const config = { signal, headers: { 'X-Profile-Id': profileId } }
-  const [{ data: invoices }, { data: clients }] = await Promise.all([
-    apiClient.get<Invoice[]>('/invoices', config),
-    apiClient.get<Client[]>('/clients', config),
+  const [invoices, clients] = await Promise.all([
+    readList(profileId, '/invoices', signal),
+    readList(profileId, '/clients', signal),
   ])
   signal.throwIfAborted()
   if (!Array.isArray(invoices) || !Array.isArray(clients)

@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { apiClient } from '../services/api'
 import { TabContext } from '../workspace/refresh'
-import type { AssistantDraft } from '../assistant/model'
+import type { AssistantDraft } from '../assistant/domain/documents'
 import type { Client, Profile } from '../types'
 import { formatCurrency } from '../utils'
 import { newLine } from '../utils/billing'
@@ -51,6 +51,21 @@ function openForm(Form: typeof InvoiceForm, aiDraft?: AssistantDraft, clients: C
 }
 
 const field = (name: string) => document.querySelector<HTMLInputElement>(`[name="${name}"]`)!
+
+test('una URL antigua no puede convertir un borrador heredado en una emisión', async () => {
+  const writes = vi.fn()
+  apiClient.defaults.adapter = async config => {
+    if (config.method !== 'get') writes()
+    const data = config.url === '/clients' ? [client] : { id: 'legacy', status: 'draft', client, lines: [] }
+    return { data, status: 200, statusText: 'OK', headers: {}, config }
+  }
+  render(<MemoryRouter initialEntries={['/invoices/legacy/edit']}><Routes>
+    <Route path="/invoices/:id/edit" element={<InvoiceForm mode="edit" activeProfile={profile} settings={profile} />} />
+  </Routes></MemoryRouter>)
+  await screen.findByText(/no consta como emitido/)
+  expect(document.querySelector('form')).toBeNull()
+  expect(writes).not.toHaveBeenCalled()
+})
 
 test('conserva la clave de emisión cuando se pierde la respuesta del servidor', async () => {
   openForm(InvoiceForm, draft)

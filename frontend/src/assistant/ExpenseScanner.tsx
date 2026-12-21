@@ -1,22 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ScanLine } from 'lucide-react'
-import { z } from 'zod'
-import { request } from './model'
-
-// Extract only reviewable fields. Neither raw OCR text, paths nor model-supplied
-// identities can become part of the record sent to the finance API.
-const amount = z.number().min(-1e11).max(1e11).nullable().transform(value => value ?? undefined)
-const expenseSchema = z.object({
-  vendor: z.string().trim().max(250),
-  taxId: z.string().trim().max(64),
-  expenseDate: z.union([z.iso.date(), z.literal('')]),
-  invoiceNumber: z.string().trim().max(120),
-  category: z.string().trim().max(120),
-  currency: z.string().trim().toUpperCase().regex(/^([A-Z]{3})?$/),
-  amount,
-  baseAmount: amount,
-  vatAmount: amount,
-})
+import { expenseSchema, type ExpenseSuggestion } from './domain/expenses'
+import { request } from './native'
 
 const limit = 6 * 1024 * 1024
 const signatures = [
@@ -49,7 +34,7 @@ interface Props {
   scanning: boolean
   disabled: boolean
   setScanning: (value: boolean) => void
-  review: (data: z.infer<typeof expenseSchema>) => void
+  review: (data: ExpenseSuggestion) => void
 }
 
 export function ExpenseScanner({ profileId, scanning, disabled, setScanning, review }: Props) {

@@ -3,7 +3,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../services/api'
 import Queries from './Queries'
-import { refineQuestion, type Intent } from './reports'
+import { refineQuestion } from './reports'
+import type { Intent } from './domain/sales'
 
 const id = 'a'.repeat(24)
 const common: Intent = { accion: 'list', cliente: '', estado: 'all', periodo: 'all', mes: null, anio: null, minimo: null }
@@ -80,9 +81,27 @@ it('rejects conflicting periods before reading and checks profile and monetary f
   expect((await screen.findByRole('alert')).textContent).toMatch(/interpretar/)
   expect(get).not.toHaveBeenCalled()
   ask(example)
-  await screen.findByText('Perfil incorrecto.')
+  await screen.findByText('No se pudieron verificar las facturas del perfil.')
   ask(example)
   await screen.findByText(/Faltan importes/)
+})
+
+it('keeps ZIP generation manual and bound to the profile that produced the report', async () => {
+  const post = vi.spyOn(apiClient, 'post').mockRejectedValue(Error('Test only'))
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: {
+    totals: [{ currency: 'EUR', amount: 121, count: 1 }], ranking: [],
+    items: [{ id: '1', profileId: id, client: { name: 'Taller Norte', taxId: 'DEMO' }, number: 'P-1',
+      status: 'issued', issueDate: '2025-10-15', grandTotal: 121, currency: 'EUR' }],
+  } })
+  show({ ...common, accion: 'zip', cliente: 'Taller Norte' })
+  ask('Descargar facturas de Taller Norte')
+  const button = await screen.findByRole('button', { name: 'Descargar ZIP de Taller Norte' })
+  expect(post).not.toHaveBeenCalled()
+  fireEvent.click(button)
+  await screen.findByRole('alert')
+  expect(post).toHaveBeenCalledExactlyOnceWith('/invoices/download-zip', {
+    ids: ['1'], clientName: 'Taller Norte', taxId: 'DEMO',
+  }, expect.objectContaining({ headers: { 'X-Profile-Id': id }, responseType: 'blob' }))
 })
 
 it('inherits the last year only for a named month or quarter, and never inherits a download', () => {
@@ -159,4 +178,26 @@ it('separates VAT on sales from quarterly VAT in the profile ledger', async () =
   expect(await screen.findByText('IVA trimestral')).toBeTruthy()
   expect(get.mock.calls.map(args => args[0])).toEqual(['/reports/invoices', '/reports/invoices', '/accounting'])
   expect(assistant).toHaveBeenCalledTimes(2)
+})
+
+it('invalidates results and ZIP actions on return after edits in another tab without resubmitting', async () => {
+  const { TabContext, dataChanged } = await import('../workspace/refresh')
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: {
+    totals: [{ currency: 'EUR', amount: 121, count: 1 }], ranking: [],
+    items: [{ id: '1', profileId: id, client: { name: 'Empresa', taxId: 'DEMO' }, number: 'P-1',
+      status: 'issued', issueDate: '2025-10-15', grandTotal: 121, currency: 'EUR' }],
+  } })
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant: async () => common }
+  const view = (active: boolean) => <MemoryRouter><TabContext.Provider value={{ active, report: vi.fn() }}>
+    <Queries profileId={id} />
+  </TabContext.Provider></MemoryRouter>
+  const { rerender } = render(view(true))
+  ask('Facturas emitidas')
+  await screen.findByText('Descargar ZIP de Empresa')
+  rerender(view(false))
+  dataChanged()
+  rerender(view(true))
+  await screen.findByText(/datos del perfil han cambiado/)
+  expect(screen.queryByText(/Descargar ZIP/)).toBeNull()
+  expect(get).toHaveBeenCalledOnce()
 })

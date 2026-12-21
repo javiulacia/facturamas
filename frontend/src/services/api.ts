@@ -159,8 +159,10 @@ export const invoicesAPI = {
   getInvoice: (id: string, signal?: AbortSignal) => apiClient.get<Invoice>(`/invoices/${id}`, { signal }),
   getInvoicePdfUrl: (id: string, profileId?: string) => withProfileQuery(`/api/invoices/${id}/pdf`, profileId),
   downloadInvoicePdf: (id: string) => apiClient.get(`/invoices/${id}/pdf/download`, { responseType: 'blob' }),
-  downloadZip: (ids: string[], clientName: string, taxId: string) =>
-    apiClient.post<Blob>('/invoices/download-zip', { ids, clientName, taxId }, { timeout: FILE_TIMEOUT, responseType: 'blob' }),
+  downloadZip: (ids: string[], clientName: string, taxId: string, profileId?: string) =>
+    apiClient.post<Blob>('/invoices/download-zip', { ids, clientName, taxId }, {
+      timeout: FILE_TIMEOUT, responseType: 'blob', ...(profileId && { headers: { 'X-Profile-Id': profileId } }),
+    }),
   createInvoice: (invoice: Invoice, key: string) =>
     apiClient.post<Invoice>('/invoices', invoice, { headers: { 'Idempotency-Key': key } }),
   setStatus: (id: string, status: Invoice['status']) => apiClient.put<Invoice>(`/invoices/${id}`, { status }),

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { apiClient } from '../services/api'
-import type { Intent } from './reports'
+import type { Intent } from './domain/sales'
 import { compareSales } from './salesCompare'
 
 const profile = 'a'.repeat(24)

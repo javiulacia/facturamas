@@ -1,42 +1,7 @@
-import { z } from 'zod'
 import type { Profile } from '../types'
-import { checkCurrency, request } from './model'
-import { continueDraft, DraftPhraseError, type Proposal } from './draftTurns'
-
-const amendment = z.object({
-  field: z.enum(['horas', 'precioHora', 'concepto', 'cliente', 'vencimientoDias', 'unknown']),
-  value: z.string().trim().max(250),
-  change: z.enum(['replace', 'add']),
-})
-
-const normalize = (text: string) => text.normalize('NFC').trim().toLocaleLowerCase('es')
-
-// A model suggestion must quote the user's value, without selecting part of
-// another number, splitting a range, or silently dropping a second amount.
-function command(text: string, patch: z.infer<typeof amendment>, previous: Proposal) {
-  const { field, value, change } = patch
-  if (field === 'unknown' || !value || (change === 'add' && field !== 'horas')) return
-  const quote = normalize(value)
-  const original = normalize(text)
-  const pos = original.indexOf(quote)
-  if (pos < 0 || /[\p{L}\d.,+\-]$/u.test(original.slice(0, pos)) ||
-    /^[\p{L}\d]|^[.,]\d/u.test(original.slice(pos + quote.length))) return
-  const rest = original.slice(0, pos) + ' ' + original.slice(pos + quote.length)
-  if (/\d|%|\b(iva|irpf|descuento|menos|resta|quita|entre|o|no)\b/u.test(rest)) return
-  if (field === 'concepto' || field === 'cliente') {
-    if (!/\p{L}/u.test(value) || /[€$£%]/u.test(value)) return
-    return (field === 'cliente' ? 'cliente ' : 'concepto ') + text.normalize('NFC').slice(pos, pos + quote.length)
-  }
-  if (field === 'horas' && /^(?:\d+(?:[.,]\d{1,2})?|[a-z]+)$/.test(quote)) {
-    if (/€|\b(euros?|días?|tarifa|precio)\b/.test(rest)) return
-    return (change === 'add' ? 'súmale ' : '') + quote + ' horas'
-  }
-  if (field === 'vencimientoDias' && /^\d+$/.test(quote) && /\b(días?|dias?|validez|plazo)\b/.test(rest)) return quote + ' días'
-  if (field === 'precioHora' && /^\d+(?:[.,]\d{1,2})?$/.test(quote) &&
-    /€|\b(euros?|precio|tarifa|cobro|importe)\b/.test(rest)) {
-    return (previous.draft.precioFijo ? 'precio fijo ' : 'tarifa ') + quote
-  }
-}
+import { amendment, checkCurrency, verifiedAmendment, type Proposal } from './domain/documents'
+import { request } from './native'
+import { continueDraft, DraftPhraseError } from './draftTurns'
 
 export async function editProposal(profile: Profile, previous: Proposal, text: string, signal: AbortSignal, mode: string) {
   const { draft } = previous
@@ -66,7 +31,7 @@ export async function editProposal(profile: Profile, previous: Proposal, text: s
   if (draft.lines?.length) throw Error('Indica el número de línea y el dato que quieres corregir.')
   checkCurrency(text, profile.defaultCurrency || 'EUR')
   const patch = await request(profile.id!, 'amend', text, amendment, signal)
-  const verified = command(text, patch, previous)
+  const verified = verifiedAmendment(text, patch, previous)
   if (verified) {
     const next = apply(verified)
     if (next) return next

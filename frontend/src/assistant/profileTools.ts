@@ -1,9 +1,9 @@
 import { currencyOf, documentDay } from '../pages/dashboardForecast'
-import { apiClient } from '../services/api'
-import type { Budget, Client, InvoiceSchedule } from '../types'
+import { readList, readInvoiceReport } from './profileReader'
+import type { Budget, InvoiceSchedule } from '../types'
 import { formatCurrency, formatDate, getDefaultInvoiceDates } from '../utils'
-import type { Lookup as Result } from './LookupAnswer'
-import type { Report, ReportItem } from './reports'
+import type { Lookup as Result } from './domain/lookup'
+import type { ReportItem } from './domain/sales'
 
 type BudgetFilter = 'abiertos' | 'enviados' | 'aceptados' | 'borradores'
 type Lookup =
@@ -63,14 +63,6 @@ export function profileTool(question: string): string | null {
   return lookup(question)?.name ?? null
 }
 
-function verified<T extends { profileId?: string }>(data: T[] | null, profileId: string): T[] {
-  if (data === null) return [] // An empty Go slice can be encoded as null.
-  if (!Array.isArray(data) || data.some(item => item?.profileId !== profileId)) {
-    throw Error('No se pudo verificar el perfil de los resultados.')
-  }
-  return data
-}
-
 function response(title: string, detail: string, rows: Row[]): Result {
   const count = rows.length > limit ? 'Primeros ' + limit + ' de ' + rows.length + '. '
     : rows.length ? '' : 'Sin coincidencias en este perfil. '
@@ -115,9 +107,7 @@ export async function findCustomers(profileId: string, term: string, signal: Abo
   if (parts.join('').length < 3) {
     return { title: 'Clientes', detail: 'Escribe al menos tres letras o cifras del nombre, el NIF o el correo completo.', rows: [] }
   }
-  const { data } = await apiClient.get<Client[] | null>('/clients', { signal, headers: { 'X-Profile-Id': profileId } })
-  signal.throwIfAborted()
-  const records = verified(data, profileId)
+  const records = await readList(profileId, '/clients', signal)
   // Count across the entire profile before filtering or truncating. A second
   // spelling of the same NIF can belong to a record with another legal name.
   const counts = new Map<string, number>()
@@ -211,23 +201,16 @@ export async function runProfileTool(profileId: string, question: string, signal
   const tool = lookup(question)
   if (!tool) throw Error('No se ha identificado una consulta local.')
   if (!objectId.test(profileId)) throw Error('Selecciona un perfil válido.')
-  // The regular list helpers can POST generate-due. A chat lookup must only read.
-  async function get<T>(path: string) {
-    const { data } = await apiClient.get<T>(path, { signal, headers: { 'X-Profile-Id': profileId } })
-    signal.throwIfAborted()
-    return data
-  }
   switch (tool.name) {
     case 'Clientes':
       return findCustomers(profileId, tool.term, signal)
     case 'Factura por número': {
-      const report = await get<Report>('/reports/invoices')
-      if (!Array.isArray(report?.items)) throw Error('Falta el listado de facturas.')
-      return invoices(verified(report.items, profileId), tool.number)
+      const report = await readInvoiceReport(profileId, signal)
+      return invoices(report.items, tool.number)
     }
     case 'Presupuestos':
-      return budgets(verified(await get<Budget[] | null>('/budgets'), profileId), tool.state)
+      return budgets(await readList(profileId, '/budgets', signal), tool.state)
     case 'Programaciones':
-      return schedules(verified(await get<InvoiceSchedule[] | null>('/invoice-schedules'), profileId))
+      return schedules(await readList(profileId, '/invoice-schedules', signal))
   }
 }

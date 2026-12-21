@@ -1,8 +1,6 @@
 import type { Profile } from '../types'
-import type { Reply } from './conversation'
-import { checkCurrency, draftSchema, mentionedCurrencies, type AssistantDraft, type DraftLine } from './model'
+import { checkCurrency, draftSchema, mentionedCurrencies, type AssistantDraft, type DraftLine, type Proposal } from './domain/documents'
 
-export type Proposal = Extract<Reply, { type: 'proposal' }>
 export class DraftPhraseError extends Error {}
 
 function unit(text: string) {

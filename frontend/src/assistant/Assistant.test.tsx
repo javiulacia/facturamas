@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { Profile } from '../types'
 import Assistant from './Assistant'
-import { AvailabilityContext, checkCurrency, draftSchema, setEnabled, useModelStatus } from './model'
+import { AvailabilityContext, setEnabled, useModelStatus } from './model'
+import { checkCurrency, draftSchema } from './domain/documents'
 
 const profile = { id: 'a'.repeat(24), name: 'Ficticio', defaultCurrency: 'EUR' } as Profile
 const draft = { cliente: 'Taller Norte', concepto: 'Soporte', horas: 8, precioHora: 65, vencimientoDias: null }
@@ -108,4 +109,28 @@ it('offers historical rates through the chat without sending records to the mode
     expect(assistant).toHaveBeenCalledOnce()
     expect(review).toHaveBeenCalledWith('invoices', { ...draft, prompt, sourceTaxId: 'DEMO' })
   } finally { get.mockRestore() }
+})
+
+it('retains the chat on a transient focus failure, but respects an explicit loss of model availability', async () => {
+  const assistant = vi.fn().mockResolvedValueOnce({ available: true }).mockRejectedValueOnce(Error('Busy'))
+    .mockResolvedValueOnce({ available: false, reason: 'Incompatible' })
+  window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant,
+    assistantTurn: async () => ({ mode: 'chat', text: 'Seguimos en esta pestaña' }) }
+  setEnabled(profile.id!, true)
+  function Screen() {
+    return <AvailabilityContext.Provider value={useModelStatus(profile.id!)}>
+      <Assistant profile={profile} review={vi.fn()} />
+    </AvailabilityContext.Provider>
+  }
+  render(<Screen />)
+  const input = await screen.findByRole('textbox', { name: 'Mensaje' })
+  fireEvent.change(input, { target: { value: 'Hola' } })
+  fireEvent.click(screen.getByText('Enviar'))
+  await screen.findByText('Seguimos en esta pestaña')
+  fireEvent.focus(window)
+  const retry = await screen.findByText('Volver a comprobar el modelo')
+  expect(screen.getByText('Seguimos en esta pestaña')).toBeTruthy()
+  fireEvent.click(retry)
+  await screen.findByText('Incompatible')
+  expect(screen.queryByRole('textbox')).toBeNull()
 })

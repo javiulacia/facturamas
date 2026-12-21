@@ -37,6 +37,12 @@ const source = {
 const writes = []
 const reports = []
 const sourceReads = []
+const historicalService = {
+  ...source, id: '1'.repeat(24), number: 'SIM-00029', billingUnit: 'service',
+  client: { ...company, name: 'Brisa anterior' },
+  lines: [{ ...source.lines[0], description: 'Mantenimiento anual', quantity: 1, unitPrice: 100 }],
+  subtotal: 100, vatAmount: 21, grandTotal: 121,
+}
 const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS' }
 async function fixture(request) {
@@ -67,7 +73,7 @@ async function fixture(request) {
   }
   if (url.pathname === '/api/invoices') {
     sourceReads.push(request.headers.get('X-Profile-Id'))
-    return Response.json([source], { headers })
+    return Response.json([source, historicalService], { headers })
   }
   const data = url.pathname === '/api/profiles' ? [profile] : url.pathname === '/api/clients' ? [client, company, namesake] : []
   return Response.json(data, { headers })
@@ -170,6 +176,15 @@ app.whenReady().then(async () => {
       assert.match(summary, /presupuesto/i)
       assert.match(await evaluate(quote), /2\.?400,00/)
       assert.ok((await evaluate(quote)).includes(company.name))
+      assert.deepEqual(sourceReads, [])
+      await clickVisible('Consultar historial')
+      await clickVisible('Usar en el chat')
+      await until(quote + "?.includes('Mantenimiento anual') && !" + quote + "?.includes('Usar en el chat')")
+      assert.match(await evaluate(quote), /2\.?400,00/)
+      assert.ok((await evaluate(quote)).includes(company.name))
+      assert.deepEqual(sourceReads, [profile.id])
+      await clickVisible('Deshacer último cambio')
+      await until(quote + "?.includes('Concepto por completar')")
       await submit('El concepto es consultoría')
       await until(done + " && " + quote + "?.toLowerCase().includes('consultoría')")
       assert.ok((await evaluate(quote)).includes(company.taxId))

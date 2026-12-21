@@ -5,7 +5,8 @@ import InvoiceScheduleForm from '../pages/InvoiceScheduleForm'
 import { apiClient } from '../services/api'
 import type { Profile } from '../types'
 import { newLine } from '../utils/billing'
-import RecurringPlan, { isRecurringPlan } from './RecurringPlan'
+import RecurringPlan from './RecurringPlan'
+import { isRecurringPlan } from './domain/recurrence'
 
 const profile = { id: 'a'.repeat(24), name: 'Laboratorio ficticio', type: 'company', defaultCurrency: 'EUR' } as Profile
 const question = 'Prepara las facturas recurrentes de diciembre de 2026'

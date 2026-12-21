@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Undo2 } from 'lucide-react'
 import DraftMemory from './DraftMemory'
 import type { Chat } from './conversation'
-import type { Proposal as DraftProposal } from './draftTurns'
-import type { AssistantDraft } from './model'
+import type { AssistantDraft, Proposal as DraftProposal } from './domain/documents'
 import { calculateLineAmounts, formatCurrency } from '../utils'
-import { apiClient } from '../services/api'
-import { matchingDraftClients } from '../components/DocumentAssistant'
+import { readList } from './profileReader'
+import { matchingDraftClients } from './domain/customers'
 import type { Client } from '../types'
 
 const labels = { invoices: 'factura', budgets: 'presupuesto', 'invoice-schedules': 'programación' }
@@ -16,6 +15,7 @@ type Props = {
   previous?: DraftProposal
   undo?: () => void
   select?: (draft: AssistantDraft) => void
+  useHistory?: (draft: AssistantDraft) => void
 }
 
 function IdentifyClient({ chat, reply: { draft }, select }: Props) {
@@ -31,11 +31,9 @@ function IdentifyClient({ chat, reply: { draft }, select }: Props) {
     job.current = controller
     setState('loading')
     try {
-      const { data } = await apiClient.get<Client[]>('/clients', {
-        headers: { 'X-Profile-Id': id }, signal: controller.signal,
-      })
+      const data = await readList(id, '/clients', controller.signal)
       if (!controller.signal.aborted) {
-        setMatches(matchingDraftClients(data ?? [], id, draft))
+        setMatches(matchingDraftClients(data, id, draft))
         setState('waiting')
       }
     } catch {
@@ -93,7 +91,7 @@ export default function Proposal(props: Props) {
       {previous && undo && <button className="prefs-btn" onClick={undo}><Undo2 size={15} /> Deshacer último cambio</button>}
       {!schedule && <IdentifyClient {...props} />}
     </div>
-    {!schedule && !draft.lines && !draft.sourceTaxId && <DraftMemory profile={chat.profile} draft={draft}
-      onReview={proposal => chat.review(kind, proposal)} />}
+    {!schedule && !draft.lines && !draft.repeat && <DraftMemory profile={chat.profile} draft={draft}
+      onApply={draft.sourceTaxId ? props.useHistory : undefined} onReview={proposal => chat.review(kind, proposal)} />}
   </section>
 }

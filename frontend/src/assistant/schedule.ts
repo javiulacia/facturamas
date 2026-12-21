@@ -1,13 +1,5 @@
-import type { InvoiceScheduleFrequency } from '../types'
-import type { AssistantDraft } from './model'
+import type { AssistantDraft, ScheduleRule } from './domain/documents'
 import { getDefaultInvoiceDates } from '../utils'
-
-export interface ScheduleRule {
-  frequency: InvoiceScheduleFrequency
-  interval: number
-  startDate: string
-  servicePrice: number | null
-}
 
 const weekdays = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado']
 const guidance = 'Indica una sola frecuencia, por ejemplo «cada lunes», «cada día 1» o «cada 2 meses». Elige las fechas de inicio y fin en el formulario.'

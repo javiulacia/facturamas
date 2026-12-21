@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, CalendarClock, FilePenLine, FileText, MessageCircle, Search, Sparkles } from 'lucide-react'
 import type { Profile } from '../types'
 import { AssistantSettings } from './AssistantSettings'
-import { useAvailability, useEnabled, type AssistantDraft, type DraftKind, type AssistantMode } from './model'
+import { useAvailability, useEnabled } from './model'
+import type { AssistantDraft, DraftKind, AssistantMode } from './domain/documents'
 import Queries from './Queries'
 import { prepareDraft } from './conversation'
 import './assistant.css'
@@ -67,7 +68,9 @@ function Workspace({ profile, initial = 'chat', review }: Props) {
           <Icon size={16} aria-hidden="true" />{name}
         </button>)}
       </nav>
-      <span className="ai-online" title="Apple Intelligence disponible en este Mac">En este Mac</span>
+      {availability.status?.stale
+        ? <button className="prefs-btn" onClick={availability.refresh}>Volver a comprobar el modelo</button>
+        : <span className="ai-online" title="Apple Intelligence disponible en este Mac">En este Mac</span>}
     </header>
     {conversational ? <Queries key={kind} profileId={id} profileName={profile.name} currency={profile.defaultCurrency}
       chat={kind === 'chat' ? { profile, review } : undefined} /> :

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../services/api'
 import { customerTool, selectCustomer } from './customerTool'
-import type { Proposal } from './draftTurns'
+import type { Proposal } from './domain/documents'
 import { nextContext, taskContext } from './workContext'
 
 const id = 'a'.repeat(24)

@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../services/api'
 import type { Profile } from '../types'
-import type { TurnBridge } from './dialogue'
+import type { TurnBridge } from './native'
 import Queries from './Queries'
 
 const profileId = 'a'.repeat(24)
@@ -134,4 +134,41 @@ it('keeps the original unverified quote editable when the customer directory is 
   await ask(concept)
   reviewBudget(review, 'Brisa')
   verifyReads(1)
+})
+
+it('can apply a historical concept to a verified customer, retain it beyond the transcript and undo locally', async () => {
+  const { get, review, turns } = openChat()
+  const source = {
+    number: 'F-88', profileId, issueDate: '2026-01-03', currency: 'EUR', billingUnit: 'service',
+    status: 'paid', client: { name: 'Antigua razón social', taxId: client.taxId },
+    lines: [{ description: 'Trabajo confidencial', quantity: 1, unitPrice: 819 }],
+  }
+  get.mockResolvedValueOnce({ data: [client] }).mockResolvedValueOnce({ data: [
+    source, { ...source, client: { name: client.name, taxId: 'DEMO-OTRO' },
+      lines: [{ ...source.lines[0], description: 'Concepto ajeno' }] },
+  ] })
+  await ask(budget)
+  await ask(search)
+  expect(get).toHaveBeenCalledTimes(1)
+  fireEvent.click(within(preview()).getByText('Consultar historial'))
+  const apply = await screen.findByRole('button', { name: /Usar en el chat · Trabajo confidencial/ })
+  expect(get).toHaveBeenLastCalledWith('/invoices', { headers: { 'X-Profile-Id': profileId }, signal: expect.any(AbortSignal) })
+  expect(screen.queryByText(/Concepto ajeno/)).toBeNull()
+  fireEvent.click(apply)
+  for (let n = 0; n < 5; n++) await ask('hola')
+  await ask(recap)
+  expect(preview().textContent).toContain(client.name)
+  expect(preview().textContent).toContain('Trabajo confidencial')
+  expect(turns[turns.length - 1][7]).toMatchObject({ draft: 'budgets', missing: [], customer: 'selected' })
+  // Session/turn UUIDs can contain the digits of a price by coincidence.
+  const payloads = turns.map(([, , , prompt, history, , focus, context]) => ({ prompt, history, focus, context }))
+  for (const value of ['Trabajo confidencial', client.name, client.taxId, '819', 'F-88']) {
+    expect(JSON.stringify(payloads)).not.toContain(value)
+    expect(JSON.stringify(localStorage)).not.toContain(value)
+  }
+  fireEvent.click(within(preview()).getByText('Deshacer último cambio'))
+  expect(preview().textContent).toContain('Concepto por completar')
+  expect(preview().textContent).toContain(client.name)
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(review).not.toHaveBeenCalled()
 })

@@ -1,4 +1,4 @@
-import type { AssistantDraft, AssistantMode } from '../assistant/model'
+import type { AssistantDraft, AssistantMode } from '../assistant/domain/documents'
 
 type TabInput = { draft?: AssistantDraft; mode?: AssistantMode }
 export type Tab = { id: number; path: string; input?: TabInput; dirty?: boolean; number?: string }

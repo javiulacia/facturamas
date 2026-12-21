@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, type ReactNode, useCallback, useMemo, type Dispatch, type MouseEvent } from 'react'
 import { createPath, Router, Routes, Route, type Navigator, type To } from 'react-router-dom'
-import { useEnabled, type DraftKind } from '../assistant/model'
+import { useEnabled } from '../assistant/model'
+import type { DraftKind } from '../assistant/domain/documents'
 import DashboardPage from '../pages/DashboardPage'
 // Settings consumes section shortcuts on the first render.
 import Settings, { type SettingsSection } from '../pages/Settings'

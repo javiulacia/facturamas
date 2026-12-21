@@ -1,6 +1,7 @@
 import { formatDate, getDefaultInvoiceDates } from '../utils'
-import type { Lookup } from './LookupAnswer'
-import { dates, metrics, readSales, reportCents, states, type Intent } from './reports'
+import type { Lookup } from './domain/lookup'
+import { dates, metrics, states, type Intent } from './domain/sales'
+import { readSales, reportCents } from './reports'
 
 const periodHint = 'Elige primero un mes, trimestre o año de ventas para compararlo con el anterior.'
 

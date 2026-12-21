@@ -2,17 +2,17 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 3.4.1 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 3.4.2 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 3.4.1
+## Novedades de la versión 3.4.2
 
-Las búsquedas de clientes conservan el documento en curso. Puedes precisar un nombre, elegir una ficha y seguir preparando el presupuesto sin repetir el importe.
+El asistente distingue el saldo pendiente del total, conserva los borradores heredados fuera de las ventas y permite reutilizar conceptos con su factura de origen.
 
-El asistente recibe en cada turno el contexto de la tarea y un historial breve de la pestaña. Puede distinguir entre buscar una ficha y usarla en la propuesta. Cuando pides completar el nombre y la coincidencia es inequívoca, el borrador utiliza la razón social y el NIF de la ficha. Si hay varias, elige la correcta. Puedes deshacer el cambio antes de abrir el formulario.
+En un recordatorio de cobro o en la revisión bancaria, comprueba el importe restante. Con contabilidad activa se contrasta con el diario y se descuentan los pagos parciales. Si el saldo no se puede verificar, se omite la propuesta. Sin libros se utiliza el total de la factura pendiente.
 
-[Plan del asistente](PLAN_ASISTENTE.md) · [Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v3.4.1)
+[Arquitectura de la IA y memoria local](ARQUITECTURA_IA.md) · [Plan del asistente](PLAN_ASISTENTE.md) · [Guía de contabilidad](CONTABILIDAD.md) · [Plan y alcance](PLAN_CONTABILIDAD.md) · [Notas de la versión](https://github.com/javiulacia/facturamas/releases/tag/v3.4.2)
 
 La contabilidad se activa por perfil. Las hojas de caja y módulos son simulaciones. Antes de utilizar los resultados para declarar, revisa los límites de la versión y contrasta los importes con tu asesoría.
 
@@ -51,7 +51,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v3.4.1` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v3.4.2` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -178,6 +178,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 3.4.2 | El asistente distingue el saldo pendiente del total, conserva los borradores heredados fuera de las ventas y permite reutilizar conceptos con su factura de origen. | [v3.4.2](https://github.com/javiulacia/facturamas/tree/v3.4.2) |
 | 3.4.1 | Las búsquedas de clientes conservan el documento en curso. Puedes precisar un nombre, elegir una ficha y seguir preparando el presupuesto sin repetir el importe. | [v3.4.1](https://github.com/javiulacia/facturamas/tree/v3.4.1) |
 | 3.4.0 | Prepara facturas y presupuestos en varios mensajes, revisa los cambios y deshaz la última corrección antes de abrir el formulario. | [v3.4.0](https://github.com/javiulacia/facturamas/tree/v3.4.0) |
 | 3.3.0 | El chat permite explorar el resumen de un trimestre, consultar el IVA de los libros y comparar los resultados con otro periodo. | [v3.3.0](https://github.com/javiulacia/facturamas/tree/v3.3.0) |

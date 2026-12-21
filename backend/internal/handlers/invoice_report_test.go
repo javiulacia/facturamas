@@ -105,6 +105,9 @@ func TestInvoiceReport(t *testing.T) {
 	add(3, "EUR", "Taller Norte", "B123", .1, domain.InvoiceIssued, past)
 	add(2, "eur", "Taller Antiguo", "b-1.23", .2, domain.InvoicePaid, past)
 	add(1, "EUR", "Taller Norte", "B345", .25, domain.InvoiceIssued, now)
+	// Neither the full report nor issued, overdue, totals and ranking may
+	// treat an explicit legacy draft as a completed sale.
+	add(1, "EUR", "Taller Norte", "B345", 250, domain.InvoiceDraft, past)
 	t.Run("separate currencies, exact cents and distinct namesakes", func(t *testing.T) {
 		r := read("", id, 200)
 		if len(r.Items) != 5 || len(r.Totals) != 2 || len(r.Ranking) != 4 ||

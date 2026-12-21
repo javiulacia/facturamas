@@ -1,12 +1,13 @@
 import { statements } from '../accounting/annual'
 import { asSnapshot, eur, quarter, type Snapshot, type Source } from '../accounting/model'
 import { inRange, manualVAT, quarterStatus, type Dates } from '../accounting/reportData'
-import { apiClient } from '../services/api'
+import { readJournal } from './profileReader'
 import { formatCurrency, formatDate } from '../utils'
 import { accountingIntent, accountingPeriod, type Tool } from './accountingToolsQuery'
+import type { Lookup, LookupRow } from './domain/lookup'
 
-type Row = { label: string; value: string; to?: string; amount?: number }
-type Answer = { title: string; detail: string; rows: Row[] }
+type Row = LookupRow & { amount?: number }
+type Answer = Lookup & { rows: Row[] }
 const names = {
   vat: 'IVA trimestral', result: 'Resultado contable',
   expense: 'Gastos sin contabilizar', bank: 'Movimientos sin conciliar',
@@ -98,10 +99,9 @@ export function ledgerRows(books: Snapshot, tool: Tool, dates: Dates, detail: st
 
 // A GET reads this profile without generating any scheduled invoices.
 export async function readBooks(profileId: string, signal: AbortSignal) {
-  const response = await apiClient.get<Snapshot>('/accounting', { signal, headers: { 'X-Profile-Id': profileId } })
-  signal.throwIfAborted()
-  const books = asSnapshot(response.data)
-  if (response.data.pending === undefined || response.data.entries === undefined || !Array.isArray(books.pending)) {
+  const data = await readJournal(profileId, signal)
+  const books = asSnapshot(data)
+  if (data.pending === undefined || data.entries === undefined || !Array.isArray(books.pending)) {
     throw Error('La respuesta de Contabilidad está incompleta. Inténtalo de nuevo.')
   }
   if (books.config && !dated(books.config.start)) throw Error('Revisa la fecha de inicio de la contabilidad.')

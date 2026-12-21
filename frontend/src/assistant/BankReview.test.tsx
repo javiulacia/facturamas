@@ -4,14 +4,19 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../services/api'
 import { analyzeBank, type BankMovement } from './bankAnalysis'
 import BankReview from './BankReview'
-import type { ReportItem } from './reports'
+import type { Receivable } from './receivables'
+import { formatCurrency } from '../utils'
 
 const profileId = 'a'.repeat(24)
-const invoice: ReportItem = {
+const invoice: Receivable = {
   id: 'b'.repeat(24), profileId, status: 'issued', number: 'F-2026-0020', currency: 'EUR',
   issueDate: '2026-03-05', dueDate: '2026-03-31', grandTotal: 65.55,
-  client: { name: 'Taller Rápido', taxId: 'B12345674' },
+  client: { name: 'Taller Rápido', taxId: 'B12345674' }, remainingCents: 6555,
 }
+const inactive = { revision: 0, config: null, pending: null, entries: null }
+const entry = { kind: 'sale', sourceId: invoice.id, total: 6555, remaining: 1555, reversed: false,
+  date: invoice.issueDate, number: invoice.number, party: invoice.client.name, taxId: invoice.client.taxId }
+const active = { revision: 3, config: { start: '2026-01-01' }, pending: null, entries: [entry] }
 const movement: BankMovement = {
   id: 'c'.repeat(24), profileId, currency: 'eur', date: '2026-03-06', account: 'Cuenta',
   totalCents: 6555, description: 'TRANSFERENCIA TALLER RAPIDO',
@@ -69,15 +74,20 @@ it('requires five non-zero entries in the same direction for the median and guar
   expect(analyzeBank(profileId, [large, large], []).overflow).toBe(true)
 })
 
-it('reads only the scoped report on demand and links to manual review', async () => {
-  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [invoice] } })
+it('reads the scoped report and books on demand and links to manual review', async () => {
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: { items: [invoice] } })
+    .mockResolvedValueOnce({ data: inactive })
   render(<MemoryRouter><BankReview profileId={profileId} rows={[movement]} /></MemoryRouter>)
   expect(get).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Revisar conciliación' }))
   const link = await screen.findByRole('link', { name: invoice.number })
   expect(link.getAttribute('href')).toBe('/invoices/' + invoice.id)
-  expect(get).toHaveBeenCalledExactlyOnceWith('/reports/invoices', {
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(get).toHaveBeenCalledWith('/reports/invoices', {
     headers: { 'X-Profile-Id': profileId }, params: { status: 'issued' }, signal: expect.any(AbortSignal),
+  })
+  expect(get).toHaveBeenCalledWith('/accounting', {
+    headers: { 'X-Profile-Id': profileId }, signal: expect.any(AbortSignal),
   })
 })
 
@@ -85,6 +95,7 @@ it('rejects a response from a different profile and permits retry', async () => 
   vi.spyOn(apiClient, 'get')
     .mockResolvedValueOnce({ data: { items: [{ ...invoice, profileId: 'other' }] } })
     .mockResolvedValueOnce({ data: { items: [invoice] } })
+    .mockResolvedValueOnce({ data: inactive })
   render(<MemoryRouter><BankReview profileId={profileId} rows={[movement]} /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Revisar conciliación' }))
   await screen.findByRole('alert')
@@ -92,3 +103,27 @@ it('rejects a response from a different profile and permits retry', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
   await screen.findByRole('link', { name: invoice.number })
 })
+
+it('matches only the remaining balance and skips already posted deposits', async () => {
+  const deposit = { ...movement, id: 'deposit', totalCents: 1555 }
+  const booked = { ...deposit, id: 'linked', reference: 'Already posted' }
+  vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: { items: [invoice] } })
+    .mockResolvedValueOnce({ data: { ...active, entries: [entry,
+      { kind: 'settle', date: deposit.date, reversed: false, bankId: booked.id }] } })
+  render(<MemoryRouter><BankReview profileId={profileId} rows={[movement, deposit, booked]} /></MemoryRouter>)
+  fireEvent.click(screen.getByRole('button', { name: 'Revisar conciliación' }))
+  await screen.findByRole('link', { name: invoice.number })
+  expect(screen.getByText(/^Pendiente /).textContent).toContain(formatCurrency(15.55))
+  expect(screen.getByText('Sugerencias · 1')).toBeTruthy()
+})
+
+it.each([[], [entry, entry], [{ ...entry, reversed: true }], [{ ...entry, remaining: 6556 }],
+  [{ ...entry, total: 1555 }], [{ ...entry, historicPaid: true }]].map(entries => ({ entries })))(
+  'omits unverified balances instead of matching the full invoice', async ({ entries }) => {
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: { items: [invoice] } })
+      .mockResolvedValueOnce({ data: { ...active, entries } })
+    render(<MemoryRouter><BankReview profileId={profileId} rows={[movement]} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar conciliación' }))
+    await screen.findByText(/Facturas excluidas por saldo sin verificar/)
+    expect(screen.queryByRole('link')).toBeNull()
+  })

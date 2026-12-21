@@ -1,33 +1,18 @@
 import { useCallback, useState } from 'react'
 import LoadError from '../components/LoadError'
 import { useRead } from '../hooks/useRead'
-import { apiClient } from '../services/api'
+import { readInvoiceReport } from './profileReader'
 import type { ComparisonYears } from './comparison'
-import type { Report } from './reports'
+import { annualTotals, type Summary } from './domain/sales'
 
-type Summary = { invoiced: bigint; paid: bigint }
 type Comparison = { currency: string; base: Summary; compared: Summary }
 type Periods = { profileId: string } & ComparisonYears
 
 async function annual(profileId: string, year: number, signal: AbortSignal) {
   const from = year + '-01-01'
   const to = year + '-12-31'
-  const { data } = await apiClient.get<Report>('/reports/invoices', {
-    headers: { 'X-Profile-Id': profileId }, params: { from, to }, signal,
-  })
-  const totals = new Map<string, Summary>()
-  for (const invoice of data.items) {
-    const cents = Math.round(invoice.grandTotal * 100)
-    if (invoice.profileId !== profileId || invoice.issueDate < from || invoice.issueDate > to ||
-      !/^[A-Z]{3}$/.test(invoice.currency) || !Number.isSafeInteger(cents) || Math.abs(cents) >= 2 ** 52) {
-      throw Error('Informe incorrecto.')
-    }
-    const summary = totals.get(invoice.currency) ?? { invoiced: 0n, paid: 0n }
-    summary.invoiced += BigInt(cents)
-    if (invoice.status === 'paid') summary.paid += BigInt(cents)
-    totals.set(invoice.currency, summary)
-  }
-  return totals
+  const data = await readInvoiceReport(profileId, signal, { from, to })
+  return annualTotals(data.items, profileId, from, to)
 }
 
 // Keep cents exact even if the difference between two annual totals is large.

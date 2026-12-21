@@ -258,7 +258,7 @@ func prepareBackup(b *domain.BackupData) (map[string][]any, error) {
 		if b.Scope == "profile" && v.Emitter.ProfileID != "" && v.Emitter.ProfileID != b.ProfileID {
 			return nil, errors.New("el emisor de una factura pertenece a otro perfil")
 		}
-		v.Status = normalizeInvoiceStatus(v.Status)
+		v.Status = storedInvoiceStatus(v.Status)
 		if err := add("invoices", &v.ID, &v.ProfileID, v, validateInvoiceInput(v)); err != nil {
 			return nil, fmt.Errorf("factura %s: %w", v.Number, err)
 		}

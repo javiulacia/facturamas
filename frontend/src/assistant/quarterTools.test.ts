@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../services/api'
 import type { Profile } from '../types'
 import { formatCurrency } from '../utils'
-import { quarterTool, type QuarterContext } from './quarterTools'
+import { quarterTool } from './quarterTools'
+import type { QuarterContext } from './domain/lookup'
 
 const profile = { id: 'a'.repeat(24), defaultCurrency: 'EUR' } as Profile
 const signal = new AbortController().signal

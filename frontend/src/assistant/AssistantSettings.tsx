@@ -10,7 +10,7 @@ export function AssistantSettings({ profile }: { profile: Profile }) {
     <h2><Sparkles />Apple Intelligence</h2>
     <p>La IA trabaja en este Mac con el texto que envías o el justificante que elijas en Gastos. Revisa cada propuesta antes de guardarla.</p>
     {window.invoicesDesktop?.assistant ? <>
-      <label className="flex items-center gap-2"><input type="checkbox" disabled={!status?.available} checked={enabled}
+      <label className="flex items-center gap-2"><input type="checkbox" disabled={!status?.available || (status.stale && !enabled)} checked={enabled}
         onChange={event => setEnabled(id, event.target.checked)} />Usar el asistente en {profile.name}</label>
       <Availability status={status} refresh={refresh} />
     </> : <p>Disponible en Facturamas para macOS con Apple Intelligence.</p>}
@@ -20,7 +20,9 @@ export function AssistantSettings({ profile }: { profile: Profile }) {
 
 export function Availability({ status, refresh }: ReturnType<typeof useAvailability>) {
   if (!status) return <p role="status">Comprobando el modelo local…</p>
-  if (status.available) return <p className="flex items-center gap-2"><ShieldCheck size={16} />Modelo disponible en este Mac</p>
+  if (status.available && !status.stale) return <p className="flex items-center gap-2"><ShieldCheck size={16} />Modelo disponible en este Mac</p>
+  if (status.stale) return <div role="status">No se pudo actualizar el estado del modelo. <button className="prefs-btn"
+    onClick={refresh}>Volver a comprobar</button></div>
   return <div role="status"><p>{status.reason || 'Apple Intelligence no está disponible.'}</p>
     <button className="prefs-btn" onClick={refresh}>Volver a comprobar</button></div>
 }

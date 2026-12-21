@@ -1,39 +1,27 @@
 import { invoiceSources, isRepeat } from './repeatInvoice'
-import { isRecurringPlan } from './RecurringPlan'
-import { quarterTool, type QuarterContext } from './quarterTools'
+import { isRecurringPlan } from './domain/recurrence'
+import { quarterTool } from './quarterTools'
 import { compareSales } from './salesCompare'
 import { accountingIntent } from './accountingToolsQuery'
 import { accountingTool, runAccountingTool } from './accountingTools'
-import type { Lookup } from './LookupAnswer'
 import { profileTool, runProfileTool } from './profileTools'
-import type { Profile, Invoice } from '../types'
-import { checkCurrency, draftSchema, request, type AssistantDraft, type DraftKind } from './model'
+import type { Profile } from '../types'
+import { checkCurrency, draftSchema, type AssistantDraft, type DraftKind } from './domain/documents'
+import type { Work, Reply } from './domain/conversation'
 import { scheduleDraft, scheduleRule } from './schedule'
-import { converse, type Dialogue } from './dialogue'
-import type { Proposal } from './draftTurns'
+import { converse, request } from './native'
 import { customerTool } from './customerTool'
-import { recap, taskContext, type Search } from './workContext'
+import { recap, taskContext } from './workContext'
 import { editProposal } from './editProposal'
-import { consult, followUp, reportContinuation, salesFilter, type Intent } from './reports'
+import { consult, followUp, reportContinuation, salesFilter } from './reports'
 
 export type Chat = { profile: Profile; review: (kind: DraftKind, draft: AssistantDraft) => void }
-export type ReportAnswer = Awaited<ReturnType<typeof consult>>
-export type Thread = Dialogue & {
-  proposal?: Proposal
-  search?: Search
-  quarter?: QuarterContext
-  pendingList?: 'bank' | 'expense' | 'budgets'
+type TurnOptions = {
+  profile?: Profile
+  work?: Work
+  session?: string
+  onPartial?: (text: string) => void
 }
-export type Reply =
-  | { type: 'message'; text: string; reset?: boolean }
-  | { type: 'recap'; text: string }
-  | { type: 'calendar'; question: string }
-  | { type: 'repeat'; question: string; sources: Invoice[] }
-  | { type: 'lookup'; question: string; result: Lookup; search?: Search; applied?: Proposal; quarter?: QuarterContext; pendingList?: Thread['pendingList']; retainReport?: boolean }
-  | { type: 'report'; report: ReportAnswer }
-  | { type: 'undo' }
-  | { type: 'client-change'; cliente: string; sourceTaxId?: string }
-  | { type: 'proposal'; kind: DraftKind; draft: AssistantDraft }
 
 const clarify = '¿Quieres consultar facturas o preparar una factura, un presupuesto o una programación? Indica una sola tarea o elige el modo arriba.'
 
@@ -55,36 +43,46 @@ export async function prepareDraft(profile: Profile, kind: DraftKind, prompt: st
 }
 
 export async function respond(id: string, question: string, signal: AbortSignal,
-  previous?: Intent, profile?: Profile, previousTaxId?: string, thread: Thread = {}): Promise<Reply> {
+  { profile, work = {}, session, onPartial }: TurnOptions = {}): Promise<Reply> {
+  const previous = work.report?.reference
   signal.throwIfAborted()
   if (profile && profile.id !== id) throw Error('Vuelve a elegir tu perfil.')
   if (!profile) {
     if (profileTool(question)) return { type: 'lookup', question, result: await runProfileTool(id, question, signal) }
     return { type: 'report', report: await consult(id, question, signal, previous) }
   }
-  const decision = await converse(id, question, signal, { ...thread, context: taskContext(thread) })
+  const decision = await converse(id, question, signal, {
+    session, onPartial, focus: work.focus, recent: work.recent, context: taskContext(work),
+  })
+  // Neither a chat response nor a recap authorizes a profile read. An
+  // explicit correction can still be checked against the in-memory draft.
+  if (decision.mode === 'chat') {
+    const change = work.proposal && await editProposal(profile, work.proposal, question.trim(), signal, decision.mode)
+    return change || { type: 'message', text: decision.text }
+  }
+  if (decision.mode === 'recap') return recap(work, decision.text)
 
   // The model requests an operation. The local adapter must independently
   // validate its arguments before it is allowed to read any profile data.
   const text = question.trim()
   if ('edit' in decision && decision.edit === 'undo') {
-    if (thread.proposal?.kind === decision.mode) return { type: 'undo' }
+    if (work.proposal?.kind === decision.mode) return { type: 'undo' }
     throw Error('Esta conversación no tiene un cambio de borrador que se pueda deshacer.')
   }
-  if (decision.mode === 'customer') return customerTool(id, text, decision, thread, signal)
+  if (decision.mode === 'customer') return customerTool(id, text, decision, work, signal)
   const continuation = previous && reportContinuation(text)
   if (previous) {
     const result = await compareSales(id, text, signal, previous, decision.mode)
     if (result) return { type: 'lookup', question, result, retainReport: true }
   }
   if (!continuation) {
-    const specific = contextualList(text, thread.pendingList)
-    if (specific) return { type: 'lookup', question, pendingList: thread.pendingList,
-      result: thread.pendingList === 'budgets'
+    const specific = contextualList(text, work.pendingList)
+    if (specific) return { type: 'lookup', question, pendingList: work.pendingList,
+      result: work.pendingList === 'budgets'
         ? await runProfileTool(id, specific, signal) : await runAccountingTool(id, specific, signal) }
-    const quarterly = await quarterTool(profile, text, signal, thread.quarter, decision.mode)
+    const quarterly = await quarterTool(profile, text, signal, work.quarter, decision.mode)
     if (quarterly) return { type: 'lookup', question, ...quarterly }
-    if (!thread.quarter && /^[¿ ]*y (?:el )?iva[?.! ]*$/i.test(text)) {
+    if (!work.quarter && /^[¿ ]*y (?:el )?iva[?.! ]*$/i.test(text)) {
       return { type: 'message', text: '¿Quieres consultar el IVA de las ventas o el desglose de los libros de un trimestre?' }
     }
     const lookup = profileTool(text)
@@ -93,19 +91,17 @@ export async function respond(id: string, question: string, signal: AbortSignal,
         pendingList: lookup === 'Presupuestos' ? 'budgets' : undefined }
     }
     if (isRepeat(text)) {
-      return { type: 'repeat', question, sources: await invoiceSources(profile, text, signal, previousTaxId) }
+      return { type: 'repeat', question, sources: await invoiceSources(profile, text, signal, work.taxId) }
     }
     if (isRecurringPlan(text)) return { type: 'calendar', question: text }
-    if (thread.proposal) {
-      const change = await editProposal(profile, thread.proposal, text, signal, decision.mode)
+    if (work.proposal) {
+      const change = await editProposal(profile, work.proposal, text, signal, decision.mode)
       if (change) return change
     }
-    if (decision.mode === 'recap') return recap(thread, decision.text)
     if (decision.mode === 'clarify' && decision.text?.endsWith('?')) {
       checkAction(text)
       return { type: 'message', text: decision.text }
     }
-    if (decision.mode === 'chat') return { type: 'message', text: decision.text }
     if (accountingTool(text)) {
       const tool = accountingIntent(text)
       return { type: 'lookup', question, result: await runAccountingTool(id, text, signal),
@@ -136,7 +132,7 @@ export async function respond(id: string, question: string, signal: AbortSignal,
 
 // Expand only a complete filter of the current list. An independent request
 // must never inherit the previous list or silently lose one of its filters.
-function contextualList(question: string, list: Thread['pendingList']) {
+function contextualList(question: string, list: Work['pendingList']) {
   if (!list) return
   const filter = question.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
     .replace(/^[¿¡ ]+|[?!. ]+$/g, '').replace(/^(?:y )?(?:ahora )?(?:solo )?(?:los |las )?/, '')

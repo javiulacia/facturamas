@@ -1,4 +1,4 @@
-import type { ReportItem } from './reports'
+import type { Receivable } from './receivables'
 
 export type BankMovement = {
   id?: string
@@ -12,7 +12,7 @@ export type BankMovement = {
 }
 
 type Summary = { currency: string; income: number; outflow: number }
-type Candidate = { invoice: ReportItem; evidence: string }
+type Candidate = { invoice: Receivable; evidence: string }
 type Review = {
   movement: BankMovement
   cents: number
@@ -35,11 +35,11 @@ function median(values: number[]) {
   return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2
 }
 
-export function analyzeBank(profileId: string, rows: BankMovement[], invoices: ReportItem[]) {
-  const byAmount = new Map<string, ReportItem[]>()
+export function analyzeBank(profileId: string, rows: BankMovement[], invoices: Receivable[], posted = new Set<string>()) {
+  const byAmount = new Map<string, Receivable[]>()
   for (const invoice of invoices) {
     if (invoice.profileId !== profileId || invoice.status !== 'issued') continue
-    const cents = Math.round(invoice.grandTotal * 100)
+    const cents = invoice.remainingCents
     if (!withinRange(cents) || cents <= 0) continue
     const key = invoice.currency.toUpperCase() + cents
     if (!byAmount.has(key)) byAmount.set(key, [])
@@ -81,7 +81,7 @@ export function analyzeBank(profileId: string, rows: BankMovement[], invoices: R
       if (first) duplicate.add(first).add(review)
       else fingerprints.set(key, review)
     }
-    if (cents <= 0) continue
+    if (cents <= 0 || (movement.id && posted.has(movement.id))) continue
     const text = ' ' + reference + ' | ' + description + ' '
     const numbered: Candidate[] = []
     const named: Candidate[] = []

@@ -6,16 +6,27 @@ import { formatCurrency } from '../utils'
 import type { Invoice, Profile } from '../types'
 import InvoiceForm from '../pages/InvoiceForm'
 import BudgetForm from '../pages/BudgetForm'
-import { AvailabilityContext, setEnabled, type Bridge } from './model'
+import { AvailabilityContext, setEnabled } from './model'
+import type { Bridge } from './native'
 import { LineWriting, PaymentReminder } from './Writing'
 
 const profile = { id: 'a'.repeat(24), type: 'company', name: 'Ficticio', defaultCurrency: 'EUR' } as Profile
 const invoice = {
-  status: 'issued', number: 'F-2026-009', client: { name: 'Taller Norte' }, profileId: profile.id,
+  id: 'b'.repeat(24), issueDate: '2026-12-01',
+  status: 'issued', number: 'F-2026-009', client: { name: 'Taller Norte', taxId: 'B123' }, profileId: profile.id,
   dueDate: '2026-12-29', currency: 'EUR', grandTotal: 125.5,
 } as Invoice
 const availability = { status: { available: true }, refresh: vi.fn() }
 const adapter = apiClient.defaults.adapter
+const sale = { kind: 'sale', sourceId: invoice.id, total: 12550, remaining: 2550, reversed: false,
+  date: invoice.issueDate, number: invoice.number, party: invoice.client.name, taxId: invoice.client.taxId }
+const books = { revision: 3, config: { start: '2026-01-01' }, pending: null, entries: [sale] }
+
+function readBalances(journal: unknown) {
+  vi.spyOn(apiClient, 'get').mockImplementation(async path => ({
+    data: path === '/reports/invoices' ? { items: [invoice] } : journal,
+  }))
+}
 
 function enable(assistant: Bridge) {
   window.invoicesDesktop = { platform: 'desktop', os: 'darwin', nativeCommands: true, assistant }
@@ -28,6 +39,7 @@ afterEach(() => {
   delete window.invoicesDesktop
   localStorage.clear()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 it.each([InvoiceForm, BudgetForm])('propone la descripción y espera confirmación en %s', async Form => {
@@ -75,6 +87,7 @@ it('descarta cambios de cifras y cancela la tarea al editar la línea', async ()
 })
 
 it('monta los datos de cobro en local y solo copia por acción expresa', async () => {
+  readBalances({ revision: 0, config: null, pending: null, entries: null })
   const assistant = vi.fn(async () => ({ text: 'Si ya ha realizado el pago, puede ignorar este aviso.' }))
   enable(assistant)
   const writeText = vi.fn().mockResolvedValue(undefined)
@@ -90,6 +103,42 @@ it('monta los datos de cobro en local y solo copia por acción expresa', async (
   fireEvent.click(screen.getByText('Copiar borrador'))
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(message))
   fireEvent.click(screen.getByText('Descartar'))
+  expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+it('redacta solo el saldo restante y descarta el mensaje si se cobra antes de copiar', async () => {
+  const assistant = vi.fn(async () => ({ text: 'Si ya ha realizado el pago, puede ignorar este aviso.' }))
+  enable(assistant)
+  const journal = { ...books, entries: [{ ...sale }] }
+  readBalances(journal)
+  const writeText = vi.fn()
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  render(<AvailabilityContext.Provider value={availability}>
+    <PaymentReminder profileId={profile.id} invoice={invoice} />
+  </AvailabilityContext.Provider>)
+  fireEvent.click(screen.getByText('Redactar recordatorio de cobro'))
+  const message = (await screen.findByRole('textbox') as HTMLTextAreaElement).value
+  expect(message).toContain(formatCurrency(25.50))
+  expect(message).not.toContain(formatCurrency(125.50))
+  expect(assistant).toHaveBeenCalledWith(profile.id, expect.any(String), 'reminder', 'Cortesía')
+  journal.entries[0].remaining = 0
+  fireEvent.click(screen.getByText('Copiar borrador'))
+  await screen.findByRole('alert')
+  expect(writeText).not.toHaveBeenCalled()
+  expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+it.each([null, { ...books, entries: [] }, { ...books, entries: [{ ...sale, remaining: 0 }] },
+  { ...books, entries: [{ ...sale, party: 'Otro' }] }])('evita reclamar un saldo sin verificar', async journal => {
+  const assistant = vi.fn()
+  enable(assistant)
+  readBalances(journal)
+  render(<AvailabilityContext.Provider value={availability}>
+    <PaymentReminder profileId={profile.id} invoice={invoice} />
+  </AvailabilityContext.Provider>)
+  fireEvent.click(screen.getByText('Redactar recordatorio de cobro'))
+  await screen.findByRole('alert')
+  expect(assistant).not.toHaveBeenCalled()
   expect(screen.queryByRole('textbox')).toBeNull()
 })
 

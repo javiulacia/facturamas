@@ -1,6 +1,5 @@
+import type { Lookup } from './domain/lookup'
 import { Link } from 'react-router-dom'
-
-export type Lookup = { customerTaxId?: string; title: string; detail: string; rows: { customerTaxId?: string; label: string; value: string; to?: string }[] }
 
 export default function LookupAnswer({ result, selection }: {
   result: Lookup

@@ -1,5 +1,5 @@
 import type { Dates } from '../accounting/reportData'
-import { dates, type Intent } from './reports'
+import { dates, type Intent } from './domain/sales'
 
 export type Tool = 'vat' | 'result' | 'bank' | 'expense'
 

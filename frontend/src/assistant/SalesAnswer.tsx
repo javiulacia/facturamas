@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom'
 import { invoicesAPI } from '../services/api'
 import { formatCurrency as money, formatDate } from '../utils'
 import { downloadFile } from '../utils/download'
-import type { ReportAnswer } from './conversation'
-import { singleCustomer } from './reports'
+import { singleCustomer, type ReportAnswer } from './domain/sales'
 
 export default function Result({ answer }: { answer: ReportAnswer }) {
   const { question, filters, data, query, metric } = answer
@@ -34,7 +33,8 @@ export default function Result({ answer }: { answer: ReportAnswer }) {
     setBusy(true)
     fail('')
     try {
-      const result = await invoicesAPI.downloadZip(items.map(item => item.id), customer.name, customer.taxId)
+      const result = await invoicesAPI.downloadZip(items.map(item => item.id), customer.name, customer.taxId,
+        answer.reference.resolved.profileId)
       if (result.data.type !== 'application/zip' || !result.data.size) throw Error()
       if (mounted.current) downloadFile(result.data, decodeURIComponent(result.headers['x-archive-name'] || 'facturas.zip'))
     } catch { fail('No se pudo preparar el ZIP. Revisa la selección en Facturas.') }

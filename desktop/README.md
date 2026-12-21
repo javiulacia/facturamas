@@ -125,7 +125,7 @@ Tras `npm run package:mac --prefix desktop`, ejecuta desde la raíz el primer co
 
 ```bash
 npm run dmg:mac --prefix desktop
-MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.4.1-arm64.dmg" npm run notarize:dmg --prefix desktop
+MAC_DMG_PATH="/ruta/absoluta/Facturamas-3.4.2-arm64.dmg" npm run notarize:dmg --prefix desktop
 ```
 
 El primer comando selecciona la única identidad válida de distribución. Si hay varias, indica la huella exacta en `MAC_CODESIGN_IDENTITY`. Se firma una copia en una carpeta nueva `desktop/out/distribution-…/`. Usa `MAC_OUT_DIR` si la compilación original está en otra carpeta. Mantén juntos el paquete de Electron, `LICENSE` y `LICENSES.chromium.html`.
@@ -201,6 +201,10 @@ xcodebuild -exportArchive -archivePath "$MAS_ARCHIVE_DIR/Facturamas.xcarchive" \
 
 Tras el [envío de la compilación](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/), espera a que Apple termine de procesarla. Revisa los avisos en App Store Connect antes de seleccionar una compilación para revisión y publicación.
 
+## Arquitectura actual del asistente
+
+El [mapa de dominios y flujo de datos](../ARQUITECTURA_IA.md) distingue la sesión de conversación, las tareas puntuales y las lecturas del perfil. Las secciones siguientes describen la evolución por versión. En el árbol de desarrollo, `native/Assistant.swift` despacha las tareas y `native/AssistantModel.swift` reúne disponibilidad, límites y extracción guiada. El comando de compilación incluye todos los archivos `native/*.swift`. La extensión de Atajos se compila aparte.
+
 ## Borradores con Apple Intelligence · 1.8.0
 
 El ejecutable Swift `bin/facturamas-assistant` se compila con `npm run build:assistant` desde desktop. Foundation Models se enlaza de forma débil. El proceso comprueba versión, disponibilidad e idioma en cada solicitud. El puente IPC solo acepta el marco principal desbloqueado del origen local. Una sesión nueva procesa cada texto por entrada estándar, con un límite de 4000 caracteres y 60 segundos. El bloqueo cancela las tareas. Los datos del borrador pasan por un esquema de validación y la API conserva el control de numeración e impuestos.
@@ -229,7 +233,7 @@ Con Xcode completo, `scripts/build-intents-mac.mjs` compila y valida los metadat
 
 ## Libros locales por perfil
 
-La versión 3.4.1 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
+La versión 3.4.2 incluye el [módulo contable](../CONTABILIDAD.md) en la API local. No requiere Apple Intelligence. Haz una copia de cada emisor antes de cambiar de versión. Las versiones anteriores a 2.1 no interpretan el historial contable.
 
 ## Chat local desde 2.6.0
 
@@ -237,7 +241,7 @@ El modo predeterminado combina peticiones de borrador e informes de ventas. La t
 
 ## Conversación local desde 3.2.0
 
-Cada conversación utiliza un proceso Swift con `--session` y una sesión de Foundation Models. Electron limita la concurrencia y conserva hasta cuatro procesos abiertos. El intercambio de mensajes JSON por entrada y salida estándar lleva un identificador de turno y otro de conversación en el puente de Electron. La interfaz reemplaza el texto parcial con la instantánea más reciente. Al cancelar, cerrar o bloquear, Electron termina el proceso correspondiente. La UI puede restaurar hasta cuatro intercambios recientes de ayuda, con un máximo conjunto de 4.000 caracteres.
+Cada conversación utiliza un proceso Swift con `--session` y una sesión de Foundation Models. Electron limita la concurrencia y conserva hasta cuatro procesos abiertos. El intercambio de mensajes JSON por entrada y salida estándar lleva un identificador de turno y otro de conversación en el puente de Electron. La interfaz reemplaza el texto parcial con la instantánea más reciente. Al cancelar, cerrar o bloquear, Electron termina el proceso correspondiente. La interfaz transmite hasta cuatro intercambios recientes con un máximo conjunto de 4.000 unidades UTF-16. Swift reconstruye el historial con pares completos hasta 2.000 unidades UTF-16.
 
 El modelo sugiere una operación mediante generación guiada. Los módulos de Facturamas validan sus parámetros. Las búsquedas de clientes, los informes y la repetición de facturas usan lecturas con el identificador de perfil explícito. Para repetir, se valida la ficha por NIF y se recalculan los importes antes de abrir un alta. El modelo no selecciona identificadores de documentos ni recibe el historial de facturación. Las sugerencias y previsiones se descartan al cerrar el chat.
 

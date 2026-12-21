@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { apiClient } from '../services/api'
-import { consult, dates, followUp, refineQuestion, reportContinuation, singleCustomer, type Intent, type ReportItem } from './reports'
+import { consult, followUp, refineQuestion, reportContinuation } from './reports'
+import { dates, singleCustomer, type Intent, type ReportItem } from './domain/sales'
 
 afterEach(() => {
   vi.useRealTimers()

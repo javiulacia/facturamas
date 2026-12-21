@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../services/api'
-import type { ReportItem } from './reports'
+import type { ReportItem } from './domain/sales'
 import CompareYears from './CompareYears'
 
 const current = new Date().getFullYear()
@@ -79,7 +79,7 @@ it('rejects another profile and aborts both requests when the view changes or un
   await screen.findByRole('alert')
   expect(screen.queryByRole('table')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
-  view.rerender(<CompareYears profileId="new-profile" />)
+  view.rerender(<CompareYears profileId={'b'.repeat(24)} />)
   expect(get.mock.calls.slice(2, 4).every(([, config]) => config?.signal?.aborted)).toBe(true)
   expect(get).toHaveBeenCalledTimes(6)
   view.unmount()

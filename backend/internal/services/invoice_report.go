@@ -140,6 +140,9 @@ func (s *InvoiceService) Report(ctx context.Context, id primitive.ObjectID, filt
 		if inv.ProfileID != id.Hex() {
 			return nil, errors.New("factura de otro perfil")
 		}
+		if inv.Status == domain.InvoiceDraft {
+			continue
+		}
 		issued := inv.IssueDate.Format(time.DateOnly)
 		if issued < filter.From || (filter.To != "" && issued > filter.To) {
 			continue

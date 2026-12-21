@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../services/api'
 import type { Profile } from '../types'
 import DraftMemory from './DraftMemory'
-import type { AssistantDraft } from './model'
+import type { AssistantDraft } from './domain/documents'
 
 const profile = { id: 'a'.repeat(24), defaultCurrency: 'EUR' } as Profile
 const draft: AssistantDraft = {
@@ -135,4 +135,31 @@ it('hides lookup when enough data is given, or the requested currency differs', 
   expect(screen.queryByRole('button')).toBeNull()
   rerender(<DraftMemory profile={profile} draft={{ ...draft, prompt: 'Servicio por 35 USD' }} onReview={vi.fn()} />)
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+it('ranks by distinct invoices with newest source, separates rates and ignores ineligible rows', async () => {
+  const change = (unitPrice: number) => ({ ...invoice.lines[0], unitPrice })
+  const later = { ...invoice, number: 'F-2', issueDate: '2026-03-05' }
+  const last = { ...invoice, number: 'F-3', issueDate: '2026-04-04', lines: [change(95), change(95), change(95)] }
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [
+    last, later, invoice, invoice, { ...last, number: 'F-4', status: 'draft' },
+    { ...last, number: 'F-5', currency: 'USD' }, { ...invoice, number: 'F-6', lines: [change(65)] },
+  ] })
+  render(<DraftMemory profile={profile} draft={draft} onReview={vi.fn()} />)
+  consult()
+  await screen.findByText(/2 facturas · Última F-2 · 05\/03\/2026/)
+  const choices = screen.getAllByRole('button', { name: /Revisar con/ })
+  expect(choices.map(button => button.textContent?.split(' · ')[1].slice(0, 5))).toEqual(['75,00', '95,00', '65,00'])
+})
+
+it.each([
+  ['missing NIF', { ...invoice, client: { ...invoice.client, taxId: '' } }],
+  ['different NIF', { ...invoice, client: { ...invoice.client, taxId: 'DEMO' } }],
+  ['another issuer', { ...invoice, emitter: { profileId: 'b'.repeat(24) } }],
+])('never falls back to the same name for a selected customer with %s', async (_title, row) => {
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [row] })
+  render(<DraftMemory profile={profile} draft={{ ...draft, sourceTaxId: 'NIF-1' }} onReview={vi.fn()} />)
+  consult()
+  await screen.findByText(/^No /)
+  expect(screen.queryByText(/Revisar con/)).toBeNull()
 })

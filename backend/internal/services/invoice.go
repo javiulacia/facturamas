@@ -220,8 +220,9 @@ func (s *InvoiceService) GetInvoice(ctx context.Context, profileID string, id st
 		return nil, err
 	}
 
-	invoice.Status = normalizeInvoiceStatus(invoice.Status)
-	return invoice, nil
+	result := *invoice
+	result.Status = storedInvoiceStatus(result.Status)
+	return &result, nil
 }
 
 // ListInvoices retrieves all invoices
@@ -236,11 +237,17 @@ func (s *InvoiceService) ListInvoices(ctx context.Context, profileID string) ([]
 		return nil, err
 	}
 
-	for i := range invoices {
-		invoices[i].Status = normalizeInvoiceStatus(invoices[i].Status)
+	// This list feeds sales totals and the legacy two-state invoice UI.
+	// Original drafts remain available by ID and in unfiltered backups.
+	sales := make([]domain.Invoice, 0, len(invoices))
+	for _, invoice := range invoices {
+		if invoice.Status != domain.InvoiceDraft {
+			invoice.Status = normalizeInvoiceStatus(invoice.Status)
+			sales = append(sales, invoice)
+		}
 	}
 
-	return invoices, nil
+	return sales, nil
 }
 
 // UpdateInvoice updates an existing invoice and recalculates totals
@@ -556,6 +563,15 @@ func validateInvoiceInput(invoice *domain.Invoice) error {
 	}
 
 	return nil
+}
+
+// A draft from an older database is distinct from a missing legacy status.
+// Keep the normal defaults for newly issued invoices and schedules.
+func storedInvoiceStatus(status domain.InvoiceStatus) domain.InvoiceStatus {
+	if status == domain.InvoiceDraft {
+		return status
+	}
+	return normalizeInvoiceStatus(status)
 }
 
 func normalizeInvoiceStatus(status domain.InvoiceStatus) domain.InvoiceStatus {
