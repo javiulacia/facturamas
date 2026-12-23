@@ -1,305 +1,147 @@
-import { Profile } from '../types'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, CalendarDays, CheckCheck, ChevronDown, Settings2 } from 'lucide-react'
+import type { Profile } from '../types'
+import { calendar, displayDate, guidance, order, periodName, type CalendarRow } from '../hacienda/calendar'
+import { initialYear, saveYear, useFiscalBooks, useYear, years, type Checked, type RecordYear } from '../hacienda/records'
+import '../hacienda/hacienda.css'
 
-interface FiscalCalendarPageProps {
-  activeProfile: Profile | null
-}
+const settings = (year: number, missing?: string) => '/settings#hacienda/' + year + '/' + (missing || 'territory')
+const pending = 'Pendiente de publicación'
 
-interface FiscalDeadline {
-  period: string
-  dueDate: string
-  models: string[]
-  details: string
-  optional?: boolean
-}
-
-interface FiscalSection {
-  title: string
-  note: string
-  deadlines: FiscalDeadline[]
-}
-
-const selfEmployedSections: FiscalSection[] = [
-  {
-    title: 'Fechas trimestrales de referencia para autónomos',
-    note: 'Aplican cuando facturas como persona fisica. Algunas solo corresponden si tienes empleados, alquiler con retencion u operaciones intracomunitarias.',
-    deadlines: [
-      {
-        period: '1T 2026',
-        dueDate: '1 al 20 de abril de 2026',
-        models: ['130', '303', '111', '115'],
-        details: 'Pago fraccionado de IRPF, IVA trimestral y retenciones. Los modelos 111 y 115 solo aplican si corresponde.',
-      },
-      {
-        period: '2T 2026',
-        dueDate: '1 al 20 de julio de 2026',
-        models: ['130', '303', '111', '115'],
-        details: 'Segundo trimestre con la misma estructura: IRPF, IVA y retenciones si las tienes.',
-      },
-      {
-        period: '3T 2026',
-        dueDate: '1 al 20 de octubre de 2026',
-        models: ['130', '303', '111', '115'],
-        details: 'Tercer trimestre de IRPF, IVA y retenciones asociadas a tu actividad personal.',
-      },
-      {
-        period: '4T 2026',
-        dueDate: '1 al 30 de enero de 2027',
-        models: ['130', '303', '390'],
-        details: 'Cuarto trimestre de IRPF e IVA. El modelo 390 es el resumen anual de IVA si te aplica.',
-      },
-    ],
-  },
-  {
-    title: 'Obligaciones anuales y complementarias',
-    note: 'Este perfil representa tus obligaciones como persona fisica. La sociedad, si existe, mantiene su propio calendario separado.',
-    deadlines: [
-      {
-        period: 'Renta 2025',
-        dueDate: '8 de abril al 30 de junio de 2026',
-        models: ['IRPF anual'],
-        details: 'Campana de Renta 2025 para tu declaracion anual como persona fisica.',
-      },
-      {
-        period: 'Resumen anual de retenciones 2025',
-        dueDate: '1 de enero al 2 de febrero de 2026',
-        models: ['190', '180'],
-        details: 'Resumen anual de retenciones de trabajo/profesionales y de alquileres, solo si durante 2025 presentaste 111 o 115.',
-        optional: true,
-      },
-      {
-        period: 'Declaracion anual de operaciones',
-        dueDate: '1 de febrero al 2 de marzo de 2026',
-        models: ['347'],
-        details: 'Declaracion anual de operaciones con terceras personas si superas los umbrales y no estas excluido.',
-        optional: true,
-      },
-      {
-        period: 'Operaciones intracomunitarias',
-        dueDate: 'Segun periodicidad mensual, trimestral o anual',
-        models: ['349'],
-        details: 'Se presenta cuando haces operaciones intracomunitarias. La AEAT fija plazos segun el periodo que te corresponda.',
-        optional: true,
-      },
-      {
-        period: 'Madrid - IAE',
-        dueDate: 'Normalmente exento para personas fisicas',
-        models: ['IAE'],
-        details: 'Consulta la información municipal de Madrid para tu actividad.',
-        optional: true,
-      },
-    ],
-  },
-]
-
-const companySections: FiscalSection[] = [
-  {
-    title: 'Obligaciones trimestrales de la sociedad',
-    note: 'Este perfil refleja las obligaciones de la sociedad en regimen general. Los modelos 111 y 115 solo aplican si tienes empleados, profesionales con retencion o alquiler con retencion.',
-    deadlines: [
-      {
-        period: '1T 2026',
-        dueDate: '1 al 20 de abril de 2026',
-        models: ['303', '111', '115', '202'],
-        details: 'IVA, retenciones trimestrales y primer pago fraccionado del Impuesto sobre Sociedades si te corresponde.',
-      },
-      {
-        period: '2T 2026',
-        dueDate: '1 al 20 de julio de 2026',
-        models: ['303', '111', '115'],
-        details: 'Segundo trimestre de IVA y retenciones de la sociedad.',
-      },
-      {
-        period: '3T 2026',
-        dueDate: '1 al 20 de octubre de 2026',
-        models: ['303', '111', '115', '202'],
-        details: 'Tercer trimestre de IVA y retenciones, mas segundo pago fraccionado de Sociedades si aplica.',
-      },
-      {
-        period: '4T 2026',
-        dueDate: '1 al 30 de enero de 2027',
-        models: ['303', '390'],
-        details: 'Cuarto trimestre y resumen anual de IVA, cuando proceda.',
-      },
-      {
-        period: 'Pago fraccionado de diciembre',
-        dueDate: '1 al 21 de diciembre de 2026',
-        models: ['202'],
-        details: 'Tercer pago fraccionado del Impuesto sobre Sociedades.',
-        optional: true,
-      },
-    ],
-  },
-  {
-    title: 'Obligaciones anuales y complementarias',
-    note: 'Pensado para una S.L. o S.L.U. con cierre a 31 de diciembre. Si tu ejercicio es distinto, la fecha del modelo 200 cambia.',
-    deadlines: [
-      {
-        period: 'Impuesto sobre Sociedades 2025',
-        dueDate: '1 al 27 de julio de 2026',
-        models: ['200'],
-        details: 'Declaracion anual del Impuesto sobre Sociedades del ejercicio 2025.',
-      },
-      {
-        period: 'Resumen anual de retenciones 2025',
-        dueDate: '1 de enero al 2 de febrero de 2026',
-        models: ['190', '180'],
-        details: 'Resumen anual de retenciones de trabajo/profesionales y alquileres, solo si durante 2025 presentaste 111 o 115.',
-        optional: true,
-      },
-      {
-        period: 'Declaracion anual de operaciones',
-        dueDate: '1 de febrero al 2 de marzo de 2026',
-        models: ['347'],
-        details: 'Declaracion anual de operaciones con terceras personas si superas los umbrales y no estas excluido.',
-        optional: true,
-      },
-      {
-        period: 'Operaciones intracomunitarias',
-        dueDate: 'Segun periodicidad mensual, trimestral o anual',
-        models: ['349'],
-        details: 'Declaracion recapitulativa de operaciones intracomunitarias cuando existan.',
-        optional: true,
-      },
-      {
-        period: 'Madrid - IAE',
-        dueDate: '1 de octubre al 1 de diciembre de 2026',
-        models: ['IAE'],
-        details: 'Solo si la sociedad no esta exenta. Muchas sociedades no pagan IAE si su cifra de negocios es inferior a 1.000.000 EUR.',
-        optional: true,
-      },
-    ],
-  },
-]
-
-const officialSources = [
-  {
-    label: 'AEAT - Campana Renta 2025',
-    href: 'https://sede.agenciatributaria.gob.es/Sede/ayuda/calendario-contribuyente/calendario-contribuyente-2026/recuerde/fechas-campana-renta-patrimonio.html',
-  },
-  {
-    label: 'AEAT - Modelo 303',
-    href: 'https://sede.agenciatributaria.gob.es/Sede/iva/presentar-declaracion-iva-modelo-303/plazo-presentacion-modelo-303.html',
-  },
-  {
-    label: 'AEAT - Modelo 130',
-    href: 'https://sede.agenciatributaria.gob.es/Sede/impuestos-tasas/impuesto-sobre-renta-personas-fisicas/modelo-130-irpf______esionales-estimacion-directa-fraccionado_/instrucciones.html',
-  },
-  {
-    label: 'AEAT - Modelo 190',
-    href: 'https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/declaraciones-informativas/modelo-190-decla_____moniales-imputaciones-rentas-anual_/plazos-presentacion.html',
-  },
-  {
-    label: 'AEAT - Modelo 180',
-    href: 'https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/declaraciones-informativas/modelo-180-decla_____arrendamiento-inmuebles-urbanos-anual_/plazos-presentacion.html',
-  },
-  {
-    label: 'AEAT - Modelo 349',
-    href: 'https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/declaraciones-informativas/modelo-349-decla_____n-recapitulativa-operaciones-intracomunitarias_/plazos-presentacion.html',
-  },
-  {
-    label: 'AEAT - Modelo 347',
-    href: 'https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/declaraciones-informativas/modelo-347-decla_____racion-anual-operaciones-personas_/plazo-presentacion-modelo-347.html',
-  },
-  {
-    label: 'AEAT - Modelo 200',
-    href: 'https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos/manual-sociedades-2024/capitulo-01-cuestiones-generales/presentacion-declaracion-impuesto-sobre-sociedades/plazo-presentar-declaracion.html',
-  },
-  {
-    label: 'AEAT - Modelo 202',
-    href: 'https://sede.agenciatributaria.gob.es/Sede/impuesto-sobre-sociedades/pagos-fraccionados-impuesto-sobre-sociedades/plazo-presentacion-pagos-fraccionados.html',
-  },
-  {
-    label: 'Ayuntamiento de Madrid - IAE',
-    href: 'https://agenciatributaria.madrid.es/portales/contribuyente/es/Gestiones-y-tramites/Otras-gestiones/Impuesto-sobre-Actividades-Economicas-IAE-/?vgnextchannel=fe72e5bcc9c78710VgnVCM1000008a4a900aRCRD&vgnextfmt=default',
-  },
-]
-
-function DeadlineCard({ deadline }: { deadline: FiscalDeadline }) {
-  return (
-    <article className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600">{deadline.period}</p>
-          <h3 className="mt-2 text-lg font-semibold text-gray-900">{deadline.models.join(' · ')}</h3>
-        </div>
-        {deadline.optional ? (
-          <span className="inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
-            Solo si aplica
-          </span>
-        ) : (
-          <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-            Obligacion habitual
-          </span>
-        )}
+function DeadlineRow({ item, year, manual, confirm, available }: {
+  item: CalendarRow
+  year: number
+  manual?: RecordYear['checked'][string]
+  confirm: (status: Checked | '') => void
+  available: boolean
+}) {
+  const { model, period, dates, status, concept } = item
+  const unresolved = period === 'Por determinar' || (model === '200' && !item.close)
+  const unknown = status === 'No aplica' ? 'No procede' : 'Por determinar'
+  const filing = dates.to ? (dates.from ? displayDate(dates.from) + ' – ' : '') + displayDate(dates.to)
+    : unresolved ? unknown : pending
+  const debit = !dates.acceptsDebit ? 'No procede' : dates.debit ? 'Hasta el ' + displayDate(dates.debit)
+    : unresolved ? unknown : pending
+  return <li className="tax-line">
+    <div className="tax-row">
+      <div className="tax-model"><strong>Modelo {model}</strong><span>{concept}</span></div>
+      <span className="tax-period">{periodName(period)} · {year}</span>
+      <div><small>Presentación</small><span>{filing}</span></div>
+      <div><small>Domiciliación</small><span>{debit}</span></div>
+      <div className="tax-states">
+        <span className="tax-chip" data-result={status} title="Sugerencia local">{status}</span>
+        {manual && <small><CheckCheck /> Manual · {manual.status}</small>}
       </div>
-
-      <p className="mt-4 text-sm font-medium text-gray-900">{deadline.dueDate}</p>
-      <p className="mt-2 text-sm leading-6 text-gray-600">{deadline.details}</p>
-    </article>
-  )
+      <a href={dates.source} target="_blank" rel="noreferrer" aria-label={'Plazo oficial del ' + model + ' · ' + periodName(period)}>AEAT <ArrowUpRight /></a>
+    </div>
+    <details>
+      <summary><ChevronDown /> Por qué <span>· Contrastar con el censo</span></summary>
+      <div className="tax-detail">
+        <div>
+          <p><b>Sugerencia local · {status}</b></p>
+          <p>{item.why}</p>
+          {dates.note && <p>{dates.note}</p>}
+          <div className="tax-links">
+            {item.missing && <Link to={settings(year, item.missing)}>Revisar pregunta pendiente</Link>}
+            <a href={item.source} target="_blank" rel="noreferrer">Instrucciones del modelo <ArrowUpRight /></a>
+          </div>
+        </div>
+        <div>
+          <p><b>Comprobación manual</b></p>
+          <p>Consulta «Mis obligaciones» y revisa el período. La anotación es tuya y conserva la sugerencia local.</p>
+          <select aria-label={'Comprobación manual ' + model + ' ' + period} value={manual?.status ?? ''} disabled={!available}
+            onChange={event => confirm(event.currentTarget.value as Checked | '')}>
+            <option value="">Sin comprobar</option>
+            <option value="Aplica">He comprobado que aplica</option>
+            <option value="No aplica">He comprobado que no aplica</option>
+          </select>
+          {manual && <p role="status">Registrado por ti el {new Date(manual.at).toLocaleString('es-ES')}.</p>}
+        </div>
+      </div>
+    </details>
+  </li>
 }
 
-export default function FiscalCalendarPage({ activeProfile }: FiscalCalendarPageProps) {
-  const isCompanyProfile = activeProfile?.type === 'company'
-  const title = isCompanyProfile ? 'Calendario fiscal de la sociedad' : 'Calendario fiscal del autónomo'
-  const intro = isCompanyProfile
-    ? 'Fechas de referencia para sociedades con cierre a 31 de diciembre.'
-    : 'Fechas orientativas. Comprueba qué modelos corresponden a tu actividad y régimen.'
-  const sections = isCompanyProfile ? companySections : selfEmployedSections
+function Calendar({ profile, selected }: { profile: Profile; selected?: number }) {
+  const [year, setYear] = useState(() => selected && years.includes(selected) ? selected : initialYear())
+  const [period, setPeriod] = useState('')
+  const [status, setStatus] = useState('')
+  const [model, setModel] = useState('')
+  const [error, setError] = useState('')
+  const { books } = useFiscalBooks(profile.id!)
+  const { key, answers, stored } = useYear(profile, year, books)
+  const list = calendar(profile, answers, year)
+  const rows = list.filter(row => (!period || row.period === period) && (!model || model === row.model)
+    && (!status || (status === 'manual' ? stored?.checked[row.key] : row.status === status)))
+  const adjust = (next: number) => {
+    setYear(next)
+    setPeriod('')
+    setStatus('')
+    setModel('')
+    setError('')
+  }
+  useEffect(() => { if (selected && years.includes(selected)) adjust(selected) }, [selected])
 
-  return (
-    <div className="space-y-8">
-      <section className="rounded-2xl bg-slate-900 px-6 py-8 text-white shadow-sm sm:px-8">
-        <div className="max-w-4xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-300">Calendario fiscal 2026</p>
-          <h1 className="mt-3 text-3xl font-bold">{title}</h1>
-          <p className="mt-4 text-sm leading-6 text-slate-200 sm:text-base">{intro}</p>
-          <p className="mt-4 text-sm leading-6 text-slate-300">
-            Perfil activo: <span className="font-semibold text-white">{activeProfile?.name || 'Sin perfil seleccionado'}</span>
-          </p>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900">
-        Esta guía recoge fechas de 2026 y no se adapta a la configuración contable del perfil.
-        {new Date().getFullYear() !== 2026 && ' El calendario corresponde a otro ejercicio.'}
-        {' '}Verifica las fechas de tu ejercicio en las fuentes oficiales antes de presentar modelos.
-      </section>
-
-      {sections.map((section) => (
-        <section key={section.title} className="space-y-4">
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">{section.title}</h2>
-            <p className="mt-2 text-sm leading-6 text-gray-600">{section.note}</p>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            {section.deadlines.map((deadline) => (
-              <DeadlineCard key={`${section.title}-${deadline.period}-${deadline.models.join('-')}`} deadline={deadline} />
-            ))}
-          </div>
-        </section>
-      ))}
-
-      <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <h2 className="text-xl font-bold text-gray-900">Fuentes oficiales</h2>
-        <p className="mt-2 text-sm leading-6 text-gray-600">
-          Fechas verificadas con AEAT y Ayuntamiento de Madrid para el calendario 2026. Puedes abrir estas referencias si quieres contrastar un modelo concreto.
-        </p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {officialSources.map((source) => (
-            <a
-              key={source.href}
-              href={source.href}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-lg border border-gray-200 px-4 py-3 text-sm font-medium text-blue-700 transition hover:border-blue-200 hover:bg-blue-50"
-            >
-              {source.label}
-            </a>
-          ))}
-        </div>
-      </section>
+  function confirm(row: CalendarRow, value: Checked | '') {
+    const checked = { ...stored?.checked }
+    if (value) checked[row.key] = { status: value, at: new Date().toISOString() }
+    else delete checked[row.key]
+    try {
+      saveYear(key, stored, answers, checked)
+      setError('')
+    } catch (reason) { setError((reason as Error).message) }
+  }
+  const total = (name: string) => list.filter(r => r.status === name).length
+  return <div className="tax-calendar">
+    <div className="tax-head">
+      <div><h1>Calendario fiscal</h1>
+        <p>{profile.name} · {profile.type === 'company' ? 'Sociedad' : 'Autónomo'} · Ejercicio {year}</p></div>
+      <Link to={settings(year)} className="prefs-btn"><Settings2 /> Obligaciones fiscales</Link>
     </div>
-  )
+    {stored === undefined && <p role="alert">No se han podido leer los datos fiscales guardados. Se muestran solo sugerencias provisionales.</p>}
+    {answers.territory !== 'common' && <p className="tax-callout">
+      {answers.territory === 'foral' || answers.territory === 'other'
+        ? 'Fuera de cobertura. Confirma la administración competente. Las fechas estatales se muestran solo como referencia.'
+        : 'Completa el cuestionario del perfil para personalizar los modelos y sus plazos.'}
+      {' '}<Link to={settings(year)}>Revisar territorio</Link>
+    </p>}
+    <div className="tax-filters">
+      <label>Ejercicio<select value={year} onChange={e => adjust(Number(e.target.value))}>
+        {years.map(y => <option key={y} value={y}>{y}</option>)}
+      </select></label>
+      <label>Período<select value={period} onChange={e => setPeriod(e.target.value)}>
+        <option value="">Todos</option>
+        {order.filter(p => p === period || list.some(r => r.period === p)).map(p => <option value={p} key={p}>{periodName(p)}</option>)}
+      </select></label>
+      <label>Modelo<select value={model} onChange={e => setModel(e.target.value)}>
+        <option value="">Todos</option>
+        {[...new Set(list.map(r => r.model))].sort().map(m => <option key={m}>{m}</option>)}
+      </select></label>
+      <label>Estado<select value={status} onChange={e => setStatus(e.target.value)}>
+        <option value="">Todos los estados</option>
+        {['Aplica','Por confirmar','No aplica'].map(s => <option value={s} key={s}>{s} ({total(s)})</option>)}
+        <option value="manual">Con anotación manual</option>
+      </select></label>
+    </div>
+    <div className="tax-intro">
+      <p><CalendarDays /> {rows.length} plazos · Sugerencias locales por vencimiento</p>
+      <a href={guidance} target="_blank" rel="noreferrer">Cómo consultar «Mis obligaciones» <ArrowUpRight /></a>
+    </div>
+    <p>El ejercicio corresponde al período fiscal, aunque venza al año siguiente. Domiciliación solo si procede el ingreso. Revisa festivos locales y cambios normativos.</p>
+    {year === 2025 && <p>Vista parcial de 2025 con vencimientos de 2026.</p>}
+    {error && <p role="alert">{error}</p>}
+    <ol>{rows.map(item => <DeadlineRow key={key + item.key} item={item} year={year} available={stored !== undefined}
+      manual={stored?.checked[item.key]} confirm={value => confirm(item, value)} />)}</ol>
+    {!rows.length && <p role="status">Sin coincidencias para estos filtros. <button onClick={() => adjust(year)}>Ver todos los plazos</button></p>}
+    <footer>
+      <p><strong>Ámbito estatal</strong> · AEAT, territorio común. Revisión del 23/12/2026. Se excluyen regímenes forales y particularidades territoriales.</p>
+      <p><strong>Ámbito municipal</strong> · Consulta el IAE, las tasas y sus plazos en el ayuntamiento o entidad recaudadora competente.</p>
+    </footer>
+  </div>
+}
+
+export default function FiscalCalendarPage({ activeProfile, calendarYear }: { activeProfile: Profile | null; calendarYear?: number }) {
+  if (!activeProfile?.id) return <p role="status">Selecciona un perfil para consultar el calendario fiscal.</p>
+  return <Calendar key={activeProfile.id} profile={activeProfile} selected={calendarYear} />
 }

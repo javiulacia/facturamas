@@ -18,6 +18,7 @@ const resources = new Set([
   '/mac', '/mac/access.mjs', '/mac/security.mjs', '/mac/window.mjs', '/mac/lock.html', '/mac/lock.cjs',
   '/bin/facturamas-assistant', '/mac/assistant.mjs', '/mac/assistant-links.mjs', '/mac/backups.mjs', '/mac/backup-scheduler.mjs', '/mac/icloud.mjs',
   '/mac/documents.mjs', '/mac/document-files.mjs',
+  '/mac/aeat.mjs', '/mac/hacienda.mjs', '/bin/facturamas-hacienda',
   '/frontend-dist', '/frontend-dist/index.html', '/frontend-dist/accent.css',
   '/frontend-dist/assets', '/frontend-dist/brand', '/frontend-dist/brand/facturamas-icon.png',
   '/frontend-dist/brand/favicon-16.png', '/frontend-dist/brand/favicon-32.png',

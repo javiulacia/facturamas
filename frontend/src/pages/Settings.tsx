@@ -4,7 +4,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { formResolver } from '../utils/formResolver'
 import {
-  Building2, Cloud, ContactRound, Database, Landmark, ReceiptText, Save,
+  Building2, Cloud, ContactRound, Database, Landmark, ReceiptText, Save, ClipboardList,
   Monitor, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, UserRound,
 } from 'lucide-react'
 import { TabContext, useTabStatus } from '../workspace/refresh'
@@ -21,6 +21,7 @@ import ProfileLogo from './ProfileLogo'
 import './settings.css'
 
 const AccountingSettings = lazy(() => import('../accounting/AccountingSettings'))
+const TaxSettings = lazy(() => import('../hacienda/TaxSettings'))
 // The original filename and preview only belong to the unsaved form.
 const profileSchema = SettingsSchema.omit({ logoUrl: true }).extend({
   logo: z.union([SettingsSchema.shape.logoUrl, z.object({ name: z.string(), src: z.string() })]),
@@ -31,7 +32,7 @@ function profileForm({ logoUrl, ...settings }: Settings): ProfileForm {
   return { phone: '', iban: '', ...settings, logo: logoUrl ?? '' }
 }
 
-export type SettingsSection = 'backups' | 'accounting'
+export type SettingsSection = 'backups' | 'accounting' | 'hacienda' | `hacienda/${string}`
 
 interface SettingsProps {
   activeProfile: Profile
@@ -42,6 +43,7 @@ interface SettingsProps {
 const pages = [
   { key: 'profile', name: 'Perfil y facturación', Icon: SlidersHorizontal },
   { key: 'accounting', name: 'Configuración contable', Icon: Settings2 },
+  { key: 'hacienda', name: 'Hacienda', Icon: ClipboardList },
   { key: 'backups', name: 'Copias de seguridad', Icon: Cloud },
   { key: 'security', name: 'Seguridad', Icon: ShieldCheck },
   { key: 'ai', name: 'Apple Intelligence', Icon: Sparkles },
@@ -49,7 +51,9 @@ const pages = [
 ] as const
 
 export default function Settings({ activeProfile: profile, onProfileUpdated, settingsSection }: SettingsProps) {
-  const [page, setPage] = useState<typeof pages[number]['key']>(settingsSection ?? 'profile')
+  const [page, setPage] = useState<typeof pages[number]['key']>('profile')
+  const [taxTarget, setTaxTarget] = useState<{ path: string }>()
+  const [taxDirty, setTaxDirty] = useState(false)
   const { active } = useContext(TabContext)
   const [accountingDirty, setAccountingDirty] = useState(false)
   const [scheduleDirty, setScheduleDirty] = useState(false)
@@ -65,8 +69,15 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
     resolver: formResolver<ProfileForm>(profileSchema),
   })
 
-  useTabStatus(isDirty || scheduleDirty || accountingDirty || securityDirty || documentsDirty)
-  useEffect(() => { if (settingsSection) setPage(settingsSection) }, [settingsSection])
+  useTabStatus(isDirty || scheduleDirty || accountingDirty || securityDirty || documentsDirty || taxDirty)
+  useEffect(() => {
+    if (!settingsSection) return
+    if (settingsSection === 'accounting' || settingsSection === 'backups') setPage(settingsSection)
+    else {
+      setPage('hacienda')
+      setTaxTarget({ path: settingsSection })
+    }
+  }, [settingsSection])
 
   const applySettings = useCallback(({ data }: { data: Settings }) => {
     reset(profileForm(data))
@@ -119,7 +130,7 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
         <Icon />{name}
         {((key === 'profile' && isDirty) || (key === 'backups' && scheduleDirty) ||
           (key === 'accounting' && accountingDirty) || (key === 'security' && securityDirty) ||
-          (key === 'data' && documentsDirty)) && <i aria-label="Cambios sin guardar" />}
+          (key === 'hacienda' && taxDirty) || (key === 'data' && documentsDirty)) && <i aria-label="Cambios sin guardar" />}
       </button>)}
     </nav>
 
@@ -189,6 +200,12 @@ export default function Settings({ activeProfile: profile, onProfileUpdated, set
           <AccountingSettings key={profile.id} profile={profile} />
         </Suspense>
       </TabContext.Provider>
+    </div>}
+    {(page === 'hacienda' || taxDirty) && <div hidden={page !== 'hacienda'}>
+      <Suspense fallback={<p role="status">Cargando las obligaciones fiscales…</p>}>
+        <TaxSettings key={profile.id} profile={profile} visible={active && page === 'hacienda'}
+          target={taxTarget} onDirty={setTaxDirty} />
+      </Suspense>
     </div>}
     <div id="backups" hidden={page !== 'backups'} className="prefs-columns">
       <CloudSchedule profileId={profile.id!} visible={page === 'backups'} onDirty={setScheduleDirty} />

@@ -47,7 +47,7 @@ export function verifyApp(appPath, teamId) {
   // Deep verification alone doesn't check all executables packaged as resources.
   const binaries = executablePaths(app)
   const bin = join(app, 'Contents/Resources/app.asar.unpacked/bin')
-  for (const name of ['facturamas-backend', 'facturamas-assistant', 'mongodb/mongod']) {
+  for (const name of ['facturamas-backend', 'facturamas-assistant', 'facturamas-hacienda', 'mongodb/mongod']) {
     if (!binaries.has(join(bin, name))) throw new Error(`Falta el ejecutable de ${name} en Facturamas.app`)
   }
   for (const binary of binaries) verifySignature(binary, teamId)

@@ -23,5 +23,6 @@ interface Window {
     backups?: import('./types/backup').CloudBackups
     documents?: import('./types/documents').DocumentBridge
     security?: import('./types/security').SecurityBridge
+    hacienda?: import('./hacienda/identity').HaciendaBridge
   }
 }

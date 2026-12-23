@@ -241,6 +241,7 @@ export function createMacWindow({ options, url, start, stop, menu, configure, on
       preview.loadURL(pdfUrl).catch(() => { if (!preview.isDestroyed()) preview.close() })
     },
     get contents() { return access.state === 'open' ? workspace.webContents : null },
+    get unlockedContents() { return available() && access.active() ? workspace?.webContents : null },
     get menuItems() {
       return [
         { label: 'Bloquear Facturamas', accelerator: 'Cmd+Ctrl+L', click: access.lock },

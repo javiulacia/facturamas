@@ -22,6 +22,14 @@ contextBridge.exposeInMainWorld('invoicesDesktop', {
   platform: 'desktop',
   os: process.platform,
   nativeCommands: true,
+  hacienda: {
+    inspect: id => ipcRenderer.invoke('hacienda:identity', 'inspect', id),
+    select: (id, revision) => ipcRenderer.invoke('hacienda:identity', 'select', id, revision),
+    import: (id, revision) => ipcRenderer.invoke('hacienda:identity', 'import', id, revision),
+    check: (id, revision) => ipcRenderer.invoke('hacienda:identity', 'check', id, revision),
+    unlink: (id, revision) => ipcRenderer.invoke('hacienda:identity', 'unlink', id, revision),
+    leave: () => ipcRenderer.send('hacienda:leave'),
+  },
   assistantWorkspace: active => ipcRenderer.send('assistant:workspace', active === true),
   assistant: (id, key, task, prompt) => ipcRenderer.invoke('assistant:local', id, key, task, prompt),
   async assistantTurn(profile, session, key, prompt, history, onPartial, focus, context) {

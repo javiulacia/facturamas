@@ -2,11 +2,19 @@
 
 Facturamas es una aplicación de facturación local para autónomos y sociedades. Permite gestionar varios perfiles, emitir facturas y presupuestos, registrar gastos y consultar movimientos bancarios. Los datos se guardan en la cuenta del usuario del Mac.
 
-**Versión 3.9.4 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
+**Versión 4.0.0 · Apple Silicon (arm64) · macOS 14 o posterior.** Desde la versión 1.7.0 el desarrollo y el empaquetado de escritorio se centran exclusivamente en macOS. El soporte de Windows ha finalizado.
 
 [Guía rápida](GUIA_RAPIDA.md) · [Wiki](https://github.com/javiulacia/facturamas/wiki) · [Versiones en GitHub](https://github.com/javiulacia/facturamas/releases) · [Historial](#historial-de-versiones) · [Documentación de escritorio](desktop/README.md)
 
-## Novedades de la versión 3.9.4
+## Novedades de la versión 4.0.0
+
+En **Configuración → Hacienda** puedes revisar las obligaciones de cada ejercicio para un autónomo o una sociedad. El calendario evalúa 17 modelos del régimen común de la AEAT. Separa los plazos de presentación y domiciliación de 2026 y 2027, explica las sugerencias y permite registrar una comprobación manual por período. Funciona sin certificado, sin conexión a Internet y con la contabilidad desactivada.
+
+Puedes vincular un certificado del Llavero o importar un archivo `.p12` o `.pfx`. El botón **Probar conexión con la AEAT** comprueba la identidad local y la conexión pública por separado. La identificación se verifica personalmente en la sede electrónica. Las respuestas y anotaciones fiscales se guardan en este Mac, fuera de las copias JSON. [Notas de la versión 4.0.0](https://github.com/javiulacia/facturamas/releases/tag/v4.0.0)
+
+[Guía de Hacienda y pruebas](HACIENDA.md) · [Matriz de modelos](MODELOS_AEAT.md) · [Plazos de 2026 y 2027](PLAZOS_AEAT.md) · [Certificado digital en macOS](desktop/LLAVERO_HACIENDA.md)
+
+### Pago e identidad desde la versión 3.9.4
 
 En **Configuración → Perfil y facturación**, el IBAN se configura en **Pago** y el logotipo en **Identidad**. Puedes elegir un archivo del Mac y revisar la miniatura o pegar la URL pública de la imagen. Al pulsar **Guardar configuración**, Facturamas guarda una copia local para ese perfil.
 
@@ -79,7 +87,7 @@ npm ci --prefix frontend
 npm ci --prefix desktop
 ```
 
-Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v3.9.4` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
+Si ya tienes el código fuente, abre la carpeta que contiene `backend/`, `frontend/` y `desktop/` y ejecuta los dos comandos `npm ci`. Para reproducir la versión etiquetada, ejecuta `git switch --detach v4.0.0` antes de instalar las dependencias. Los scripts para generar el DMG se incluyen en esta etiqueta.
 
 ### 3. Compilar y comprobar la aplicación
 
@@ -144,7 +152,7 @@ Si habías seleccionado una etiqueta con `--detach`, vuelve a la rama con `git s
 | Presupuestos | Crear presupuestos con numeración propia y convertirlos en facturas. |
 | Programaciones | Buscar por nombre o cliente, consultar el total estimado y la próxima emisión y configurar facturas semanales o mensuales. El servicio comprueba las emisiones pendientes al arrancar y al cargar la lista. |
 | [Contabilidad](CONTABILIDAD.md) | Revisar compras, cobros y pagos. Consultar Diario, Mayor, IVA e IRPF. Gestionar activos, periodificaciones y cierres por perfil. |
-| Finanzas | Adjuntar, digitalizar y descargar justificantes de gastos, revisar coincidencias de cobros y avisos bancarios, y consultar el calendario fiscal orientativo. |
+| Finanzas | Adjuntar, digitalizar y descargar justificantes de gastos, revisar coincidencias de cobros y avisos bancarios y consultar el [calendario fiscal por perfil](HACIENDA.md). |
 | Agenda | Buscar, ordenar y editar los clientes y contactos del perfil activo en pestañas independientes. Cada emisor mantiene su propia agenda. |
 | [Seguridad](GUIA_RAPIDA.md#configurar-el-bloqueo) | Elegir cómo desbloquear Facturamas, configurar el acceso al iniciar y los bloqueos automáticos o bloquear ahora con **⌃⌘L**. |
 
@@ -174,6 +182,7 @@ Después de compilar el paquete, puedes usar su motor en las pruebas de integrac
 ```bash
 export FACTURAMAS_TEST_MONGOD="$PWD/desktop/out/Facturamas-darwin-arm64/Facturamas.app/Contents/Resources/app.asar.unpacked/bin/mongodb/mongod"
 bash scripts/check.sh
+npm run test:mac:hacienda --prefix desktop
 npm run test:mac:window --prefix desktop
 npm run test:mac:assistant --prefix desktop
 ```
@@ -208,6 +217,7 @@ Las etiquetas de [`main` en GitHub](https://github.com/javiulacia/facturamas/tag
 
 | Versión | Cambio principal | Código |
 | --- | --- | --- |
+| 4.0.0 | Hacienda por perfil, calendario fiscal de 2026 y 2027, certificados del Llavero y comprobación de la conexión pública con la AEAT. | [v4.0.0](https://github.com/javiulacia/facturamas/tree/v4.0.0) |
 | 3.9.4 | Bloques separados de Pago e Identidad. Logotipo por archivo o URL con copia local por perfil. | [v3.9.4](https://github.com/javiulacia/facturamas/tree/v3.9.4) |
 | 3.9.3 | Confirmación escrita del borrado por perfil y acceso a copias de seguridad. Se retira la sincronización de agenda entre perfiles. | [v3.9.3](https://github.com/javiulacia/facturamas/tree/v3.9.3) |
 | 3.9.2 | Adjunta justificantes PDF, PNG o JPEG a los gastos y elige una carpeta del disco local o de iCloud Drive por perfil. | [v3.9.2](https://github.com/javiulacia/facturamas/tree/v3.9.2) |

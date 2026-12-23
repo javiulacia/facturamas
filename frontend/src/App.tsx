@@ -11,6 +11,7 @@ import { ProfileSetup } from './workspace/ProfileSetup'
 import { hasProfileId } from './utils/newProfile'
 import { TabBar } from './workspace/TabBar'
 import { ViewPane } from './workspace/ViewPane'
+import type { SettingsSection } from './pages/Settings'
 import { Launcher, Popup } from './workspace/Launcher'
 import Outline from './workspace/Outline'
 import './styles/obsidian-content.css'
@@ -37,6 +38,10 @@ function currentPath() {
 function destination(url: string) {
   const [path, hash] = url.split('#')
   return path === '/accounting-setup' ? { path: '/settings', hash: 'accounting' } : { path, hash }
+}
+
+function isSettingsSection(value?: string): value is SettingsSection {
+  return value === 'backups' || value === 'accounting' || value === 'hacienda' || /^hacienda\/\d{4}\/\w+$/.test(value ?? '')
 }
 
 function readSaved(key: string) {
@@ -106,8 +111,11 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
     return () => window.removeEventListener('popstate', pop)
   }, [active.path, open])
   useEffect(() => {
-    if (active.path !== '/settings' || !anchor) return
-    document.getElementById('pane-' + active.id)?.scrollTo(0, 0)
+    if (!anchor) return
+    if (anchor.startsWith('year/') && active.path === '/fiscal-calendar') return
+    if (active.path === '/settings' && (!anchor.startsWith('hacienda/') || anchor.endsWith('/territory'))) {
+      document.getElementById('pane-' + active.id)?.scrollTo(0, 0)
+    }
     setAnchor(undefined)
   }, [active.id, active.path, anchor])
 
@@ -158,7 +166,7 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
   }, [dialog])
 
   return <AvailabilityContext.Provider value={availability}>
-    <div className={'fm-workspace' + (collapsed ? ' is-compact' : '') + (mac ? ' is-mac' : '') + (right ? ' with-outline' : '')}>
+    <div data-profile={profile.id} className={'fm-workspace' + (collapsed ? ' is-compact' : '') + (mac ? ' is-mac' : '') + (right ? ' with-outline' : '')}>
     <Sidebar collapsed={collapsed} toggle={toggle} profiles={profiles} profile={profile} active={active.path}
       saved={saved} remove={bookmark} open={open} show={show}
       selectProfile={id => {
@@ -174,7 +182,8 @@ function Workspace({ profile, profiles, selectProfile, reloadProfiles, addProfil
       {import.meta.env.VITE_MAC_APP_STORE !== '1' && <div className="fm-page"><UpdateNotice /></div>}
       {state.tabs.map(tab => <ViewPane key={tab.id} tab={tab} active={active.id === tab.id} open={open}
         profile={profile} dispatch={dispatch} reloadProfiles={reloadProfiles}
-        settingsSection={tab.id === active.id && (anchor === 'backups' || anchor === 'accounting') ? anchor : undefined} />)}
+        calendarYear={tab.id === active.id && anchor?.startsWith('year/') ? Number(anchor.slice(5)) : undefined}
+        settingsSection={tab.id === active.id && isSettingsSection(anchor) ? anchor : undefined} />)}
     </main>
     {right && <Outline tab={active} tabs={state.tabs} select={id => dispatch({ type: 'select', id })} close={() => setRight(false)} />}
     {dialog === 'new-profile' && <ProfileSetup keepDrafts={modified} close={() => show(null)}

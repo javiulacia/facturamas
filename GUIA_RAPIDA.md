@@ -10,10 +10,10 @@ Para compilar la integración con Apple Intelligence necesitas el SDK de macOS 2
 
 Para generar las cuatro acciones de Siri y Atajos, instala Xcode completo en `/Applications/Xcode.app` o configura `DEVELOPER_DIR` con su carpeta `Contents/Developer`. El paquete generado solo con las herramientas de línea de comandos permite abrir las mismas vistas mediante enlaces de Atajos. [Consulta las frases y los enlaces](https://github.com/javiulacia/facturamas/wiki/Asistente-local).
 
-Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 3.9.4, ejecuta lo siguiente.
+Guarda tus cambios y sal de Facturamas con **⌘Q** si está abierta. Desde Terminal, para obtener e instalar la versión 4.0.0, ejecuta lo siguiente.
 
 ```bash
-git clone --branch v3.9.4 https://github.com/javiulacia/facturamas.git
+git clone --branch v4.0.0 https://github.com/javiulacia/facturamas.git
 cd facturamas
 npm ci --prefix frontend
 npm ci --prefix desktop
@@ -50,6 +50,18 @@ Abre **Configuración → Perfil y facturación** y comprueba el emisor de la ca
 Elige una imagen **PNG, JPEG o GIF** de hasta **5 MiB**, **16 megapíxeles** y **8192 píxeles por lado**. Puedes mover el archivo original después de guardar.
 
 Para sustituir la imagen, pulsa **Cambiar archivo**. Para dejar las nuevas facturas sin imagen, pulsa **Quitar logotipo** y guarda. **Descartar cambios** recupera los últimos valores guardados de todo el formulario, incluido el IBAN.
+
+## Revisar las obligaciones fiscales y el acceso a Hacienda
+
+Desde la 4.0.0, el calendario fiscal se puede consultar sin conexión a Internet y con la contabilidad desactivada.
+
+1. Selecciona tu perfil. En **Configuración → Hacienda → Obligaciones fiscales**, elige el ejercicio y confirma el territorio. Introduce el alta fiscal de la actividad aunque los libros empiecen en otra fecha. Usa **No lo sé** si tienes dudas.
+2. Pulsa **Guardar respuestas → Ver calendario**. Elige el ejercicio de la operación. Para consultar el cuarto trimestre de 2026, selecciona **2026** y **4T**, incluso si el plazo termina en 2027.
+3. Abre **Por qué** en una fila. Allí puedes revisar una pregunta pendiente y consultar las instrucciones de la AEAT. La opción de comprobación manual guarda tu anotación para ese modelo y período.
+4. Para vincular una identidad, vuelve a **Hacienda → Certificado digital**. Elige **Seleccionar del Llavero** o **Importar .p12 o .pfx**. Revisa el titular y la entidad antes de confirmar. Puedes consultar el calendario sin realizar este paso.
+5. Pulsa **Probar conexión con la AEAT** para comprobar la identidad local y la conexión pública. Para identificarte, pulsa **Abrir la sede para verificar el acceso**. Selecciona el certificado en el navegador y comprueba el contribuyente y sus obligaciones en **Área personal → Mis datos censales → Mis obligaciones**.
+
+Las respuestas y anotaciones se guardan en este Mac, por perfil y ejercicio, fuera de las copias JSON. El vínculo al Llavero se configura por perfil y Mac. Consulta la [guía de Hacienda](HACIENDA.md) para conocer el alcance, las fechas pendientes y las limitaciones de la comprobación.
 
 ## Configurar el bloqueo
 

@@ -6,7 +6,8 @@ import { executablePaths } from './dmg/verify.mjs'
 
 const appPath = resolve(process.env.MAC_APP_PATH || join(process.env.MAC_OUT_DIR || 'out', 'Facturamas-darwin-arm64/Facturamas.app'))
 const bin = join(appPath, 'Contents', 'Resources', 'app.asar.unpacked', 'bin')
-const binaries = [join(bin, 'facturamas-backend'), join(bin, 'facturamas-assistant'), join(bin, 'mongodb', 'mongod')]
+const mongod = join(bin, 'mongodb', 'mongod')
+const binaries = [join(bin, 'facturamas-backend'), join(bin, 'facturamas-assistant'), join(bin, 'facturamas-hacienda'), mongod]
 const intents = join(appPath, 'Contents', 'Extensions', 'FacturamasIntents.appex')
 const entitlements = resolve(import.meta.dirname, '..', 'native', 'Intents.entitlements')
 const hasIntents = existsSync(intents)
@@ -44,7 +45,7 @@ if (identity) {
     optionsForFile(file) {
       const options = { hardenedRuntime: true, ...(local ? { timestamp: 'none' } : {}) }
       if (file === intents || file.startsWith(intents + '/')) return { ...options, entitlements }
-      if (file === binaries[2]) {
+      if (file === mongod) {
         return { ...options, entitlements: ['com.apple.security.cs.allow-unsigned-executable-memory'] }
       }
       // Only Electron needs V8 JIT. Native services and shared libraries need no exceptions.

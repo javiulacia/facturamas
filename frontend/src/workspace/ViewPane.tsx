@@ -52,13 +52,14 @@ interface PaneProps {
   open: (path: string, duplicate?: boolean) => void
   reloadProfiles: () => void
   settingsSection?: SettingsSection
+  calendarYear?: number
 }
 
 const href = (to: To) => typeof to === 'string' ? to : createPath(to)
 
 // Each mounted router has its own location. Navigating inside one tab does
 // not change useParams(), form state or scroll position in any other tab.
-export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles, settingsSection }: PaneProps) {
+export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles, settingsSection, calendarYear }: PaneProps) {
   const { id, path, dirty } = tab
   const enabled = useEnabled(profile.id!)
   const assistant = (kind: DraftKind) => enabled && path === '/' + kind + '/new'
@@ -123,7 +124,7 @@ export function ViewPane({ tab, active, profile, dispatch, open, reloadProfiles,
                   <Route path="/expenses" element={<FinancePage kind="expenses" profileId={profile.id!} />} />
                   <Route path="/bank-movements" element={<FinancePage kind="bank-movements" profileId={profile.id!} />} />
                   <Route path="/settings" element={<Settings activeProfile={profile} onProfileUpdated={reloadProfiles} settingsSection={settingsSection} />} />
-                  <Route path="/fiscal-calendar" element={<FiscalCalendarPage activeProfile={profile} />} />
+                  <Route path="/fiscal-calendar" element={<FiscalCalendarPage activeProfile={profile} calendarYear={calendarYear} />} />
                   {accountingRoutes.map(route =>
                     <Route key={route} path={route} element={<AccountingPage profile={profile} />} />
                   )}

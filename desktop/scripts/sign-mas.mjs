@@ -70,7 +70,7 @@ try {
   rmSync(stage, { recursive: true, force: true })
 }
 
-// Check every nested executable, including the three command-line tools.
+// Check every nested executable, including the command-line tools.
 const requirement = `anchor apple generic and certificate leaf[subject.OU] = "${team}"`
 for (const file of [app, intents, ...binaries]) {
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', '-R=' + requirement, file])

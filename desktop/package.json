@@ -1,6 +1,6 @@
 {
   "name": "facturamas-desktop",
-  "version": "3.9.4",
+  "version": "4.0.0",
   "config": {
     "appBundleId": "com.deepcom.facturamas",
     "macMongoVersion": "8.2.12"
@@ -17,10 +17,12 @@
     "build:frontend": "cd ../frontend && VITE_APP_VERSION=$npm_package_version VITE_API_URL=http://127.0.0.1:3001/api npm run build -- --outDir ../desktop/frontend-dist --emptyOutDir",
     "build:desktop": "npm run build:desktop:mac",
     "build:assistant": "mkdir -p bin && xcrun swiftc -parse-as-library -target arm64-apple-macosx14.0 -O native/*.swift -o bin/facturamas-assistant",
-    "build:desktop:mac": "npm run build:frontend && npm run build:backend:mac && npm run build:assistant",
-    "test:mac": "node --test ../tests/local-server.test.mjs ../tests/mac-access.test.mjs ../tests/mac-security.test.mjs ../tests/lock-screen.test.mjs ../tests/mac-distribution.test.mjs ../tests/mas-pack.test.mjs ../tests/backup-scheduler.test.mjs ../tests/icloud.test.mjs ../tests/documents.test.mjs ../tests/assistant*.test.mjs",
+    "build:hacienda": "mkdir -p bin && xcrun swiftc -parse-as-library -target arm64-apple-macosx14.0 -O native/hacienda/*.swift -o bin/facturamas-hacienda",
+    "build:desktop:mac": "npm run build:frontend && npm run build:backend:mac && npm run build:assistant && npm run build:hacienda",
+    "test:mac": "node --test ../tests/local-server.test.mjs ../tests/mac-access.test.mjs ../tests/mac-security.test.mjs ../tests/lock-screen.test.mjs ../tests/mac-distribution.test.mjs ../tests/mas-pack.test.mjs ../tests/backup-scheduler.test.mjs ../tests/icloud.test.mjs ../tests/documents.test.mjs ../tests/hacienda.test.mjs ../tests/assistant*.test.mjs",
     "test:mac:assistant": "env -u ELECTRON_RUN_AS_NODE electron ../tests/mac-assistant-window.mjs",
     "test:mac:window": "env -u ELECTRON_RUN_AS_NODE electron ../tests/mac-lock-window.mjs",
+    "test:mac:hacienda": "bash native/hacienda/test.sh",
     "start": "npm run build:desktop && env -u ELECTRON_RUN_AS_NODE electron .",
     "dev": "npm run build:desktop && env -u ELECTRON_RUN_AS_NODE electron .",
     "package": "npm run package:mac",

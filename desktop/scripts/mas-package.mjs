@@ -7,7 +7,7 @@ import { prepareMongo } from './prepare-mongo-mac.mjs'
 import { verifyBuild } from './dmg/verify.mjs'
 
 const category = 'public.app-category.business'
-const nativeTools = ['facturamas-assistant', 'facturamas-backend']
+const nativeTools = ['facturamas-assistant', 'facturamas-backend', 'facturamas-hacienda']
 const infoPath = bundle => join(bundle, 'Contents', 'Info.plist')
 
 export function masBuild({ MAC_OUT_DIR, MAS_BUILD_NUMBER: build } = process.env) {

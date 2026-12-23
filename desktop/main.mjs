@@ -3,6 +3,7 @@ import { createLocalServer } from './local-server.mjs'
 import { createMacWindow } from './mac/window.mjs'
 import { createAssistant } from './mac/assistant.mjs'
 import { createDocuments } from './mac/documents.mjs'
+import { createHacienda } from './mac/hacienda.mjs'
 import { createMacBackups } from './mac/backups.mjs'
 import { app, BrowserWindow, dialog, Menu, shell } from 'electron/main'
 import { spawn } from 'node:child_process'
@@ -35,6 +36,7 @@ let mainWindow = null
 let macWindow = null
 let macBackups
 let documents
+let hacienda
 const links = createAssistantLinks({ app, activate, origin: FRONTEND_URL, current: () => macWindow?.contents })
 const assistant = createAssistant({
   origin: FRONTEND_URL, current: () => macWindow?.contents,
@@ -370,6 +372,7 @@ function startMacServices(current) {
 }
 
 function stopMacServices() {
+  hacienda?.stop()
   assistant.stop()
   macToken = undefined
   const stopped = Promise.all([macBackups?.stop(), documents?.stop()])
@@ -531,6 +534,7 @@ function isInvoicePDF(target) {
 function configureWorkspace(contents) {
   macBackups.attach(contents, mainWindow)
   documents.attach(contents, mainWindow)
+  hacienda.attach(contents)
   assistant.attach(contents)
   links.attach(contents)
   // Chromium adds the credential after the renderer has built its request.
@@ -584,6 +588,11 @@ async function createWindow() {
   }
 
   try {
+    hacienda ??= createHacienda({
+      root: app.getPath('userData'), origin: FRONTEND_URL, api: API_ORIGIN,
+      executable: path.join(path.dirname(getBackendExecutable()), 'facturamas-hacienda'),
+      instance: () => macInstance, token: () => macToken, current: () => macWindow?.unlockedContents,
+    })
     documents ??= createDocuments({
       app, dialog, shell, origin: FRONTEND_URL, api: API_ORIGIN,
       instance: () => macInstance, token: () => macToken, current: () => macWindow?.contents,

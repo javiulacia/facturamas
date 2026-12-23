@@ -37,6 +37,8 @@ Al arrancar sin perfiles, `GET /api/profiles` devuelve `[]`. La primera alta con
 
 ### Perfiles y configuración
 
+Desde la 4.0.0, en macOS la lectura de `GET /api/profiles/:id` devuelve también la cabecera de instancia local `X-Facturamas-Instance`. Electron la comprueba al validar el perfil activo para [Hacienda](../HACIENDA.md). La API no recibe el archivo del certificado, su contraseña ni la clave privada.
+
 ```text
 GET    /api/profiles
 POST   /api/profiles

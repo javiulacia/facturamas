@@ -46,7 +46,8 @@ else
   rmdir "$stage"
 fi
 verify_bundle "$installed"
-for item in app.asar app.asar.unpacked/bin/facturamas-backend app.asar.unpacked/bin/mongodb/mongod; do
+for item in app.asar app.asar.unpacked/bin/facturamas-backend app.asar.unpacked/bin/facturamas-assistant \
+  app.asar.unpacked/bin/facturamas-hacienda app.asar.unpacked/bin/mongodb/mongod; do
   cmp "$source_app/Contents/Resources/$item" "$installed/Contents/Resources/$item"
 done
 echo "Facturamas $expected instalada y verificada en $installed"

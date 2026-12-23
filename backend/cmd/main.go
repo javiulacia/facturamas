@@ -119,7 +119,7 @@ func main() {
 	var requests sync.RWMutex
 	router.Use(func(c *gin.Context) {
 		path := c.FullPath()
-		if macDesktop && (path == "/api/settings/backup" || path == "/api/expenses/:id/pdf" || path == "/api/expenses/:id/copied") {
+		if macDesktop && (path == "/api/settings/backup" || path == "/api/expenses/:id/pdf" || path == "/api/expenses/:id/copied" || path == "/api/profiles/:id") {
 			c.Header("X-Facturamas-Instance", os.Getenv("FACTURAMAS_MAC_INSTANCE"))
 		}
 		write := c.Request.Method != http.MethodGet || path == "/api/settings/backup"

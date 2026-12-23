@@ -1,0 +1,91 @@
+.tax-settings, .tax-calendar { --tax-line: var(--doc-line, #393939); }
+.tax-head, .tax-intro, .tax-links, .tax-calendar .tax-intro p,
+.tax-calendar a, .tax-link, .tax-calendar summary, .tax-states small {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.tax-head, .tax-intro { justify-content: space-between; gap: 12px; }
+.tax-calendar a:not(.prefs-btn), .tax-links a, .tax-link, .tax-calendar p button,
+.tax-settings p button, .tax-clear { color: var(--accent-text); }
+.tax-calendar a:not(.prefs-btn):hover, .tax-links a:hover, .tax-link:hover, .tax-clear:hover { text-decoration: underline; }
+.tax-links { margin: 14px 0 0; gap: 8px 18px; }
+.tax-links a { display: inline-flex; gap: 4px; align-items: center; }
+.tax-calendar svg, .tax-links svg { width: 15px; height: 15px; }
+.tax-settings { align-items: start; }
+.tax-jump { display: none; }
+@container page (width < 790px) {
+  .tax-jump { display: flex; margin-top: 12px; }
+}
+.tax-settings :is(p, dl) { margin-top: 12px; }
+.tax-settings h3 { font-weight: 600; font-size: 15px; border-top: 1px solid var(--tax-line); padding-top: 18px; margin-top: 20px; }
+.tax-head label { color: var(--doc-muted); font-weight: 500; }
+.tax-settings :is(select, input:not([type=checkbox])), .tax-calendar select {
+  max-width: 100%; padding: 6px 9px; border: 1px solid var(--tax-line); border-radius: 6px;
+  min-height: 34px; font-size: 13px;
+}
+.tax-field { display: block; min-width: 0; margin-top: 16px; }
+.tax-field > span:first-child { font-weight: 500; }
+.tax-field :is(select, input) { display: block; margin-top: 7px; width: 100%; text-overflow: ellipsis; }
+.tax-field:focus-within > span:first-child { color: var(--accent-text); }
+.tax-hint, .tax-evidence, .tax-clear { display: block; font-size: 12.5px; line-height: 1.5; margin-top: 6px; }
+.tax-hint { color: var(--doc-muted); }
+.tax-evidence { color: var(--doc-positive); }
+.tax-save { position: sticky; bottom: 0; background: var(--doc-panel); margin-top: 20px; padding: 12px 0; border-top: 1px solid var(--tax-line); }
+.tax-save p { margin: 0; font-size: 12px; }
+.tax-save .prefs-actions { margin-top: 10px; }
+.tax-certificate { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 16px; }
+.tax-certificate dd { color: var(--doc-text); overflow-wrap: anywhere; }
+.tax-checks { margin-top: 16px; }
+.tax-checks li { padding-block: 12px; font-size: 13px; border-top: 1px solid var(--tax-line); }
+.tax-checks p { margin: 5px 0; }
+.tax-checks label { cursor: pointer; }
+.tax-settings [role=alert], .tax-calendar [role=alert] { color: var(--doc-negative); }
+.tax-calendar { padding-block: 6px 30px; }
+.tax-calendar :is(p, small, footer) { color: var(--doc-muted); font-size: 13px; }
+.tax-calendar h1 { font-weight: 650; }
+.tax-calendar p { margin-top: 6px; line-height: 1.55; }
+.tax-calendar .tax-callout { background: var(--doc-panel); margin-top: 20px; padding: 12px 15px; border-radius: 7px; color: var(--doc-text); }
+.tax-callout a { display: inline; }
+.tax-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }
+.tax-filters label { font-size: 12px; color: var(--doc-muted); }
+.tax-filters select { display: block; width: 100%; margin-top: 5px; }
+.tax-intro { margin-top: 25px; font-size: 13px; }
+.tax-calendar .tax-intro p { font-weight: 550; color: var(--doc-text); margin: 0; }
+.tax-calendar ol { margin: 18px 0 24px; }
+.tax-line { border-top: 1px solid var(--tax-line); padding: 15px 0 12px; }
+.tax-line:last-child { border-bottom: 1px solid var(--tax-line); }
+.tax-row { display: grid; grid-template-columns: 1.3fr .85fr 1.4fr 1fr .9fr auto; gap: 8px 14px; align-items: center; font-size: 13px; }
+.tax-row > * { min-width: 0; }
+.tax-row small, .tax-model span { display: block; font-size: 12px; color: var(--doc-muted); margin-bottom: 2px; }
+.tax-model strong { font-size: 14px; font-weight: 600; }
+.tax-model span { margin-top: 2px; }
+.tax-chip { display: inline-block; font-weight: 550; font-size: 12px; background: #353535; padding: 3px 8px; border-radius: 6px; }
+.tax-chip[data-result="Aplica"] { background: #203b33; color: var(--doc-positive); }
+.tax-chip[data-result="Por confirmar"] { background: #403522; color: #f0bf74; }
+.tax-states small { display: flex; margin-top: 5px; }
+.tax-calendar summary { list-style: none; width: fit-content; margin-top: 7px; font-size: 12px; cursor: pointer; color: var(--accent-text); }
+.tax-calendar summary::-webkit-details-marker { display: none; }
+.tax-calendar summary span { color: var(--doc-muted); }
+.tax-calendar details[open] summary svg { transform: rotate(180deg); }
+.tax-detail { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; background: var(--doc-panel); border-radius: 7px; padding: 12px 16px 16px; margin-top: 10px; font-size: 13px; }
+.tax-detail b { color: var(--doc-text); font-weight: 550; }
+.tax-detail select { margin-top: 12px; width: 100%; }
+@container page (width < 950px) {
+  .tax-row { grid-template-columns: 1.2fr 1fr 1fr; }
+  .tax-model, .tax-period, .tax-states { grid-row: 1; }
+  .tax-states, .tax-row > a { justify-self: end; }
+}
+@container page (width < 640px) {
+  .tax-filters, .tax-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tax-detail { grid-template-columns: 1fr; }
+  .tax-model { grid-column: 1; }
+  .tax-period { grid-row: auto; }
+  .tax-states { grid-column: 2; }
+  .tax-row > a { justify-self: start; }
+}
+@container page (width < 385px) {
+  .tax-filters { grid-template-columns: minmax(0, 1fr); }
+  .tax-certificate { grid-template-columns: 1fr; }
+}

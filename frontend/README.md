@@ -21,6 +21,7 @@ La compilación de escritorio usa la API local en el puerto 3001 y obtiene `VITE
 | --- | --- |
 | `src/App.tsx` y `src/workspace/` | Primer inicio, selección de perfil, pestañas, favoritos, navegación y atajos. |
 | `src/pages/` | Facturas, presupuestos, programaciones, finanzas, agenda, configuración y copias. |
+| [`src/hacienda/`](src/hacienda/) | Cuestionario por ejercicio, reglas y plazos, anotaciones manuales y panel de acceso al Llavero. Consulta la [guía de Hacienda de la 4.0.0](../HACIENDA.md). |
 | `src/assistant/` | Estado del modelo local, validación de propuestas, lectura de justificantes, consultas por perfil, conciliación y redacción. |
 | `src/components/` | Controles reutilizables y avisos. |
 | `src/services/api.ts` | Cliente HTTP y cabecera de perfil activo. |
